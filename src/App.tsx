@@ -12,6 +12,7 @@ import { ScrollToTop } from "@/components/ScrollToTop";
 import Index from "./pages/Index";
 import DashboardPDV from "./pages/DashboardPDV";
 import Reservations from "./pages/Reservations";
+import ArrivalsDepartures from "./pages/ArrivalsDepartures";
 import RoomMap from "./pages/RoomMap";
 import Guests from "./pages/Guests";
 import OccupancyMap from "./pages/OccupancyMap";
@@ -201,6 +202,7 @@ const App = () => (
               <Route path="/dashboard-pdv" element={<ProtectedRoute><DashboardPDVGuard /></ProtectedRoute>} />
               <Route path="/multi-property" element={<ProtectedRoute><MultiProperty /></ProtectedRoute>} />
               <Route path="/reservations" element={<ProtectedRoute><Reservations /></ProtectedRoute>} />
+              <Route path="/arrivals-departures" element={<ProtectedRoute><ArrivalsDepartures /></ProtectedRoute>} />
               <Route path="/rooms" element={<ProtectedRoute><RoomMap /></ProtectedRoute>} />
               <Route path="/guests" element={<ProtectedRoute><Guests /></ProtectedRoute>} />
               <Route path="/occupancy-map" element={<ProtectedRoute><OccupancyMap /></ProtectedRoute>} />

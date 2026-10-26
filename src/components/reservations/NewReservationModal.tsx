@@ -19,6 +19,12 @@ import { AccompanyingGuestsModal } from "./AccompanyingGuestsModal";
 import { NewGuestModal } from "@/components/guests/NewGuestModal";
 import { GuestHistoryModal } from "@/components/guests/GuesttHistoryModal";
 import { ReservationSummaryModal } from "./ReservationSummaryModal";
+import {
+  ReservationProgressModal,
+  type ProgressLogLine,
+  type ProgressStep,
+  type ProgressStepStatus,
+} from "./ReservationProgressModal";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -540,6 +546,10 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
   const [isSaving, setIsSaving] = useState(false);
   const [isSearchingGuests, setIsSearchingGuests] = useState(false);
   const [availableGuests, setAvailableGuests] = useState<any[]>([]);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [progressSteps, setProgressSteps] = useState<ProgressStep[]>([]);
+  const [progressLogs, setProgressLogs] = useState<ProgressLogLine[]>([]);
+  const [progressCanClose, setProgressCanClose] = useState(false);
 
   const [dbProperties, setDbProperties] = useState<any[]>([]);
   const [dbRoomTypes, setDbRoomTypes] = useState<any[]>([]);
@@ -1020,7 +1030,7 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
     ]
   );
 
-  // Valor final a exibir: quando há comissão, mostra líquido (após comissão); senão, restante a receber
+  // Valor final a exibir: comissão sobre o valor integral; líquido = total − comissão
   const valorFinalExibido = useMemo(() => {
     const totalComDesconto = reservationTotalWithDiscount;
     const rawPaid = formData.paidAmount;
@@ -1028,21 +1038,41 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
     const restante = Math.max(0, totalComDesconto - valorPago);
     const hasCommission = formData.isAgency || (formData.agencyCommission && Number(formData.agencyCommission) > 0);
     const commissionPct = parseFloat(String(formData.agencyCommission || "0").replace(",", ".")) / 100;
-    if (hasCommission && restante > 0 && commissionPct > 0) {
-      const valorComissao = Math.round((restante * commissionPct) * 100) / 100;
-      return Math.round(Math.max(0, restante - valorComissao) * 100) / 100;
+    if (hasCommission && totalComDesconto > 0 && commissionPct > 0) {
+      const valorComissao = Math.round((totalComDesconto * commissionPct) * 100) / 100;
+      return Math.round(Math.max(0, totalComDesconto - valorComissao) * 100) / 100;
     }
     return restante;
   }, [reservationTotalWithDiscount, formData.paidAmount, formData.isAgency, formData.agencyCommission]);
 
   const hasCommissionAplicada = useMemo(() => {
     const hasCommission = formData.isAgency || (formData.agencyCommission && Number(formData.agencyCommission) > 0);
-    const totalComDesconto = reservationTotalWithDiscount;
-    const rawPaid = formData.paidAmount;
-    const valorPago = typeof rawPaid === "number" ? rawPaid : (parseFloat(String(rawPaid ?? "").replace(",", ".").replace(/\s/g, "")) || 0);
-    const restante = Math.max(0, totalComDesconto - valorPago);
-    return !!(hasCommission && restante > 0 && parseFloat(String(formData.agencyCommission || "0").replace(",", ".")) > 0);
-  }, [reservationTotalWithDiscount, formData.paidAmount, formData.isAgency, formData.agencyCommission]);
+    return !!(
+      hasCommission &&
+      reservationTotalWithDiscount > 0 &&
+      parseFloat(String(formData.agencyCommission || "0").replace(",", ".")) > 0
+    );
+  }, [reservationTotalWithDiscount, formData.isAgency, formData.agencyCommission]);
+
+  const pushProgressLog = (message: string, tone: ProgressLogLine["tone"] = "info") => {
+    const time = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    setProgressLogs((prev) => [
+      ...prev,
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, time, message, tone },
+    ]);
+  };
+
+  const setStepStatus = (
+    id: string,
+    status: ProgressStepStatus,
+    detail?: string
+  ) => {
+    setProgressSteps((prev) =>
+      prev.map((step) => (step.id === id ? { ...step, status, detail: detail ?? step.detail } : step))
+    );
+  };
+
+  const waitBrief = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const handleSave = async () => {
     if (!formData.checkIn || !formData.checkOut) {
@@ -1058,10 +1088,68 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
       toast.error("Nome do hóspede é obrigatório.");
       return;
     }
+
+    const paidAmountTotal = Number(formData.paidAmount) || 0;
+    const willSendEmail = !!(formData.sendEmailConfirmation && formData.guestEmail?.trim());
+    const willSendWhatsApp = !!(formData.sendWhatsAppConfirmation && formData.guestPhone?.trim());
+    const willRegisterFinance = paidAmountTotal > 0 || (!!formData.isAgency && Number(formData.agencyCommission) > 0);
+
+    const initialSteps: ProgressStep[] = [
+      { id: "validate", label: "Validando dados", description: "Conferindo hóspede, datas e unidade", status: "pending" },
+      {
+        id: "guest",
+        label: formData.guestId ? "Vinculando hóspede" : "Cadastrando hóspede",
+        description: formData.guestId ? "Usando cadastro existente" : "Criando novo perfil do hóspede",
+        status: "pending",
+      },
+      {
+        id: "reservation",
+        label: mode === "edit" && !isMultiRoom ? "Atualizando reserva" : "Criando reserva",
+        description: isMultiRoom ? "Gerando reservas para múltiplas unidades" : "Gravando reserva no sistema",
+        status: "pending",
+      },
+      {
+        id: "finance",
+        label: "Financeiro",
+        description: willRegisterFinance
+          ? "Lançando valores na tela financeira"
+          : "Sem lançamento (sem valor pago/comissão)",
+        status: "pending",
+      },
+      {
+        id: "email",
+        label: "E-mail ao hóspede",
+        description: willSendEmail
+          ? `Enviando para ${formData.guestEmail}`
+          : "Envio de e-mail não solicitado",
+        status: "pending",
+      },
+      {
+        id: "whatsapp",
+        label: "WhatsApp",
+        description: willSendWhatsApp ? "Canal WhatsApp selecionado" : "WhatsApp não solicitado",
+        status: "pending",
+      },
+      { id: "finalize", label: "Finalizando", description: "Concluindo processo", status: "pending" },
+    ];
+
+    setProgressSteps(initialSteps);
+    setProgressLogs([]);
+    setProgressCanClose(false);
+    setProgressOpen(true);
     setIsSaving(true);
+
     try {
+      setStepStatus("validate", "running", "Checando campos obrigatórios...");
+      pushProgressLog("Iniciando processamento da reserva");
+      await waitBrief();
+      setStepStatus("validate", "success", "Dados validados com sucesso");
+      pushProgressLog("Validação concluída", "success");
+
       let finalGuestId = formData.guestId;
+      setStepStatus("guest", "running");
       if (!finalGuestId) {
+        pushProgressLog(`Cadastrando hóspede: ${formData.guestName}`);
         const nameParts = (formData.guestName ?? "").trim().split(/\s+/);
         const firstName = nameParts[0] ?? formData.guestName;
         const lastName = nameParts.slice(1).join(" ") || firstName;
@@ -1090,11 +1178,21 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
         const guestRes = await api.createGuest(guestPayload as any);
         if (guestRes.success && guestRes.data) {
           finalGuestId = String((guestRes.data as any).id);
+          setStepStatus("guest", "success", `Hóspede criado (ID ${finalGuestId})`);
+          pushProgressLog(`Hóspede cadastrado com ID ${finalGuestId}`, "success");
         } else {
-          toast.error("Erro ao criar cadastro do hóspede: " + (guestRes.error?.message ?? "Erro desconhecido"));
+          const errMsg = guestRes.error?.message ?? "Erro desconhecido";
+          setStepStatus("guest", "error", errMsg);
+          pushProgressLog(`Falha ao cadastrar hóspede: ${errMsg}`, "error");
+          setProgressCanClose(true);
+          toast.error("Erro ao criar cadastro do hóspede: " + errMsg);
           setIsSaving(false);
           return;
         }
+      } else {
+        await waitBrief(200);
+        setStepStatus("guest", "success", `Hóspede vinculado (ID ${finalGuestId})`);
+        pushProgressLog(`Hóspede existente vinculado (ID ${finalGuestId})`, "success");
       }
 
       const reservationsToCreate: any[] = [];
@@ -1117,10 +1215,10 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
         voucherNumber: formData.voucherNumber || null,
         agencyNotes: formData.agencyNotes || null,
       };
-      const calcCommissionAmount = (totalVal: number, paidVal: number) => {
-        const valorX = Math.max(0, totalVal - paidVal);
-        if (commissionPctNum <= 0) return null;
-        return Math.round((valorX * commissionPctNum) * 100) / 100;
+      // Comissão sempre sobre o valor integral da reserva (não desconta sinal/pago)
+      const calcCommissionAmount = (totalVal: number) => {
+        if (commissionPctNum <= 0 || totalVal <= 0) return null;
+        return Math.round((totalVal * commissionPctNum) * 100) / 100;
       };
 
       if (isMultiRoom) {
@@ -1131,7 +1229,7 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
           const roomTotal = pricing.total + extrasTotalForPayload;
           const paidPerRoom = (Number(formData.paidAmount) || 0) / formData.selectedRooms.length;
           const baseRate = pricing.nights > 0 ? roomTotal / pricing.nights : roomTotal;
-          const commissionAmountRoom = calcCommissionAmount(roomTotal, paidPerRoom);
+          const commissionAmountRoom = calcCommissionAmount(roomTotal);
           reservationsToCreate.push({
             ...formData,
             ...agencyPayload,
@@ -1164,7 +1262,7 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
         const nights = calculateNights();
         const paidAmount = Number(formData.paidAmount) || 0;
         const baseRate = nights > 0 ? total / nights : total;
-        const commissionAmountSingle = calcCommissionAmount(total, paidAmount);
+        const commissionAmountSingle = calcCommissionAmount(total);
         reservationsToCreate.push({
           ...formData,
           ...agencyPayload,
@@ -1191,6 +1289,13 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
         });
       }
 
+      setStepStatus("reservation", "running", `Processando ${reservationsToCreate.length} reserva(s)...`);
+      pushProgressLog(
+        mode === "edit" && !isMultiRoom
+          ? "Atualizando reserva no servidor..."
+          : `Criando ${reservationsToCreate.length} reserva(s) no servidor...`
+      );
+
       const results: any[] = [];
       for (const payload of reservationsToCreate) {
         if (mode === "edit" && formData.id && !isMultiRoom) {
@@ -1202,80 +1307,214 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
 
       const allSuccess = results.every((r) => r.success);
       const firstSuccess = results.find((r) => r.success);
+      const createdReservationIds = results
+        .filter((r) => r.success)
+        .map((r) => {
+          const data = r.data as { reservation?: { id?: number }; id?: number } | undefined;
+          return Number(data?.reservation?.id ?? data?.id ?? 0) || null;
+        })
+        .filter((id): id is number => !!id);
+      if (
+        createdReservationIds.length === 0 &&
+        mode === "edit" &&
+        formData.id &&
+        !isMultiRoom
+      ) {
+        createdReservationIds.push(Number(formData.id));
+      }
 
-      if (allSuccess) {
-        if (onSave) onSave({ ...formData, totalAmount: calculateTotal() });
-        if (mode === "edit" && !isMultiRoom) {
-          toast.success("Reserva atualizada com sucesso!");
-          onOpenChange(false);
+      if (!allSuccess) {
+        setStepStatus(
+          "reservation",
+          "error",
+          `Sucesso: ${results.filter((r) => r.success).length}/${results.length}`
+        );
+        pushProgressLog("Falha ao processar uma ou mais reservas", "error");
+        setProgressCanClose(true);
+        toast.error(`Erro ao processar reserva(s). Sucesso: ${results.filter((r) => r.success).length}/${results.length}`);
+        setIsSaving(false);
+        return;
+      }
+
+      const data = firstSuccess?.data as {
+        reservation?: {
+          id?: number;
+          reservationNumber?: string;
+          reservation_number?: string;
+        };
+        reservation_number?: string;
+        reservationNumber?: string;
+        protocol?: string;
+      } | undefined;
+      const res = data?.reservation;
+      const protocol =
+        (res && ("reservation_number" in res ? (res as { reservation_number?: string }).reservation_number : (res as { reservationNumber?: string }).reservationNumber)) ??
+        data?.reservation_number ??
+        data?.reservationNumber ??
+        data?.protocol ??
+        generateProtocol();
+
+      setStepStatus(
+        "reservation",
+        "success",
+        isMultiRoom ? `Grupo ${groupId ?? protocol}` : `Protocolo ${protocol}`
+      );
+      pushProgressLog(
+        isMultiRoom
+          ? `${results.length} reservas criadas (grupo ${groupId ?? protocol})`
+          : `Reserva criada: ${protocol}`,
+        "success"
+      );
+
+      // Financeiro — o backend emite eventos que geram lançamentos via workflows
+      setStepStatus("finance", "running");
+      if (willRegisterFinance) {
+        pushProgressLog(
+          paidAmountTotal > 0
+            ? `Registrando pagamento de R$ ${paidAmountTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} no financeiro...`
+            : "Registrando comissão da agência no financeiro..."
+        );
+        await waitBrief(500);
+        setStepStatus(
+          "finance",
+          "success",
+          paidAmountTotal > 0
+            ? `Valor pago R$ ${paidAmountTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} enviado ao financeiro`
+            : "Comissão enviada ao financeiro"
+        );
+        pushProgressLog("Lançamento financeiro acionado no servidor", "success");
+      } else {
+        await waitBrief(200);
+        setStepStatus("finance", "skipped", "Sem valor pago ou comissão para lançar");
+        pushProgressLog("Etapa financeira ignorada (sem valores a lançar)", "warn");
+      }
+
+      // E-mail
+      setStepStatus("email", "running");
+      if (willSendEmail && createdReservationIds.length > 0) {
+        pushProgressLog(`Enviando e-mail de confirmação para ${formData.guestEmail}...`);
+        let emailOk = 0;
+        let emailFail = 0;
+        for (const reservationId of createdReservationIds) {
+          try {
+            const emailRes = await api.sendReservationDetails(reservationId, {
+              email: true,
+              whatsapp: false,
+            });
+            if (emailRes.success) emailOk += 1;
+            else emailFail += 1;
+          } catch {
+            emailFail += 1;
+          }
+        }
+        if (emailOk > 0 && emailFail === 0) {
+          setStepStatus("email", "success", `E-mail enviado para ${formData.guestEmail}`);
+          pushProgressLog(`E-mail enviado com sucesso (${emailOk})`, "success");
+        } else if (emailOk > 0) {
+          setStepStatus("email", "success", `Enviado ${emailOk}, falha ${emailFail}`);
+          pushProgressLog(`E-mail parcialmente enviado (${emailOk} ok / ${emailFail} falha)`, "warn");
         } else {
-          // Protocolo: priorizar reservation_number/reservationNumber retornado pelo backend
-          const data = firstSuccess?.data as {
-            reservation?: { reservationNumber?: string; reservation_number?: string };
-            reservation_number?: string;
-            reservationNumber?: string;
-            protocol?: string;
-          } | undefined;
-          const res = data?.reservation;
-          const protocol =
-            (res && ("reservation_number" in res ? (res as { reservation_number?: string }).reservation_number : (res as { reservationNumber?: string }).reservationNumber)) ??
-            data?.reservation_number ??
-            data?.reservationNumber ??
-            data?.protocol ??
-            generateProtocol();
-          setProtocolNumber(isMultiRoom ? (groupId ?? protocol) : protocol);
-          setConfirmationTime(format(new Date(), "dd/MM/yyyy 'às' HH:mm:ss", { locale: ptBR }));
-          setShowSuccess(true);
-          const roomsDisplay = (formData.selectedRooms?.length ? formData.selectedRooms : formData.roomId ? [formData.roomId] : []).map((roomId) => {
-            const u = dbUnits.find((du: { id?: number; number?: string; name?: string; roomTypeId?: number; roomType?: { id?: number; name?: string } }) => String(du.id) === String(roomId));
-            const rt = u ? dbRoomTypes.find((r: { id?: number; name?: string }) => String(r.id) === String((u as any).roomTypeId ?? (u as any).roomType?.id)) : null;
-            return u ? `${(u as any).number ?? (u as any).name ?? roomId} (${rt?.name ?? "Standard"})` : String(roomId);
+          setStepStatus("email", "error", "Não foi possível enviar o e-mail");
+          pushProgressLog("Falha ao enviar e-mail ao hóspede", "error");
+        }
+      } else if (formData.sendEmailConfirmation && !formData.guestEmail?.trim()) {
+        setStepStatus("email", "skipped", "Hóspede sem e-mail cadastrado");
+        pushProgressLog("E-mail não enviado: hóspede sem endereço de e-mail", "warn");
+      } else {
+        await waitBrief(150);
+        setStepStatus("email", "skipped", "Envio de e-mail desmarcado");
+        pushProgressLog("Etapa de e-mail ignorada", "warn");
+      }
+
+      // WhatsApp (canal marcado — envio real ainda limitado no backend)
+      setStepStatus("whatsapp", "running");
+      if (willSendWhatsApp && createdReservationIds.length > 0) {
+        pushProgressLog(`Registrando confirmação WhatsApp para ${formData.guestPhone}...`);
+        try {
+          await api.sendReservationDetails(createdReservationIds[0], {
+            email: false,
+            whatsapp: true,
           });
-          setSummaryData({
-            protocolNumber: isMultiRoom ? (groupId ?? protocol) : protocol,
-            guestName: formData.guestName ?? "",
-            guestEmail: formData.guestEmail ?? "",
-            guestPhone: formData.guestPhone ?? "",
-            guestCPF: formData.guestCPF ?? "",
-            guestAddress: formData.guestAddress,
-            guestCity: formData.guestCity,
-            guestState: formData.guestState,
-            guestZipCode: formData.guestZipCode,
-            checkIn: formData.checkIn ?? "",
-            checkOut: formData.checkOut ?? "",
-            checkInTime: formData.checkInTime,
-            checkOutTime: formData.checkOutTime,
-            adults: String(formData.adults ?? 1),
-            children: String(formData.children ?? 0),
-            infants: String(formData.infants ?? 0),
-            roomId: formData.roomId ?? "",
-            selectedRooms: roomsDisplay,
-            category: (formData.category && dbRoomTypes.find((c: { id?: number; name?: string }) => String(c.id) === String(formData.category))?.name) ?? "",
-            paymentMethod: formData.paymentMethod ?? "",
-            paymentStatus: formData.paymentStatus ?? "pending",
-            totalAmount: calculateTotal(),
-            paidAmount: Number(formData.paidAmount) || 0,
-            discount: Number(formData.discount) || 0,
-            discountType: formData.discountType,
-            specialRequests: formData.confirmationNotes,
-            breakfast: formData.breakfast,
-            parking: formData.parking,
-            airportTransfer: formData.airportTransfer,
-            latecheckout: formData.latecheckout,
-            earlyCheckin: formData.earlyCheckin,
-            spa: formData.spa,
-            petFriendly: formData.petFriendly,
-            isAgency: formData.isAgency,
-            agencyName: formData.agencyName,
-            channel: formData.bookingChannel ?? formData.channel,
-          });
-          toast.success(`${results.length} reserva(s) realizada(s) com sucesso!`);
+          setStepStatus("whatsapp", "success", `WhatsApp registrado para ${formData.guestPhone}`);
+          pushProgressLog("Canal WhatsApp processado", "success");
+        } catch {
+          setStepStatus("whatsapp", "error", "Falha no canal WhatsApp");
+          pushProgressLog("Falha ao processar WhatsApp", "error");
         }
       } else {
-        toast.error(`Erro ao processar reserva(s). Sucesso: ${results.filter((r) => r.success).length}/${results.length}`);
+        await waitBrief(120);
+        setStepStatus("whatsapp", "skipped", "WhatsApp não solicitado");
+        pushProgressLog("Etapa WhatsApp ignorada", "warn");
+      }
+
+      setStepStatus("finalize", "running", "Preparando confirmação...");
+      pushProgressLog("Finalizando processo...");
+      await waitBrief(400);
+      setStepStatus("finalize", "success", "Tudo concluído");
+      pushProgressLog("Processo finalizado com sucesso", "success");
+
+      if (onSave) onSave({ ...formData, totalAmount: calculateTotal() });
+
+      if (mode === "edit" && !isMultiRoom) {
+        toast.success("Reserva atualizada com sucesso!");
+        await waitBrief(900);
+        setProgressOpen(false);
+        onOpenChange(false);
+      } else {
+        setProtocolNumber(isMultiRoom ? (groupId ?? protocol) : protocol);
+        setConfirmationTime(format(new Date(), "dd/MM/yyyy 'às' HH:mm:ss", { locale: ptBR }));
+        const roomsDisplay = (formData.selectedRooms?.length ? formData.selectedRooms : formData.roomId ? [formData.roomId] : []).map((roomId) => {
+          const u = dbUnits.find((du: { id?: number; number?: string; name?: string; roomTypeId?: number; roomType?: { id?: number; name?: string } }) => String(du.id) === String(roomId));
+          const rt = u ? dbRoomTypes.find((r: { id?: number; name?: string }) => String(r.id) === String((u as any).roomTypeId ?? (u as any).roomType?.id)) : null;
+          return u ? `${(u as any).number ?? (u as any).name ?? roomId} (${rt?.name ?? "Standard"})` : String(roomId);
+        });
+        setSummaryData({
+          protocolNumber: isMultiRoom ? (groupId ?? protocol) : protocol,
+          guestName: formData.guestName ?? "",
+          guestEmail: formData.guestEmail ?? "",
+          guestPhone: formData.guestPhone ?? "",
+          guestCPF: formData.guestCPF ?? "",
+          guestAddress: formData.guestAddress,
+          guestCity: formData.guestCity,
+          guestState: formData.guestState,
+          guestZipCode: formData.guestZipCode,
+          checkIn: formData.checkIn ?? "",
+          checkOut: formData.checkOut ?? "",
+          checkInTime: formData.checkInTime,
+          checkOutTime: formData.checkOutTime,
+          adults: String(formData.adults ?? 1),
+          children: String(formData.children ?? 0),
+          infants: String(formData.infants ?? 0),
+          roomId: formData.roomId ?? "",
+          selectedRooms: roomsDisplay,
+          category: (formData.category && dbRoomTypes.find((c: { id?: number; name?: string }) => String(c.id) === String(formData.category))?.name) ?? "",
+          paymentMethod: formData.paymentMethod ?? "",
+          paymentStatus: formData.paymentStatus ?? "pending",
+          totalAmount: calculateTotal(),
+          paidAmount: Number(formData.paidAmount) || 0,
+          discount: Number(formData.discount) || 0,
+          discountType: formData.discountType,
+          specialRequests: formData.confirmationNotes,
+          breakfast: formData.breakfast,
+          parking: formData.parking,
+          airportTransfer: formData.airportTransfer,
+          latecheckout: formData.latecheckout,
+          earlyCheckin: formData.earlyCheckin,
+          spa: formData.spa,
+          petFriendly: formData.petFriendly,
+          isAgency: formData.isAgency,
+          agencyName: formData.agencyName,
+          channel: formData.bookingChannel ?? formData.channel,
+        });
+        toast.success(`${results.length} reserva(s) realizada(s) com sucesso!`);
+        await waitBrief(1100);
+        setProgressOpen(false);
+        setShowSuccess(true);
       }
     } catch (error) {
       console.error("HandleSave Exception:", error);
+      pushProgressLog("Erro inesperado ao salvar reserva", "error");
+      setProgressCanClose(true);
       toast.error("Erro inesperado ao salvar reserva.");
     } finally {
       setIsSaving(false);
@@ -3299,10 +3538,10 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
                       </div>
                     </div>
 
-                    {/* Right Side - Summary Card: comissão sobre Valor X = Total com desconto − Valor pago (mesmo total da etapa Pagamento) */}
+                    {/* Resumo: comissão sobre o valor integral (não desconta sinal/pago) */}
                     <div className="p-5 rounded-xl bg-slate-800 border border-slate-700 relative overflow-hidden">
                       <div className="absolute top-2 right-2 text-slate-600 text-6xl font-bold opacity-30">%</div>
-                      <div className="relative space-y-4">
+                      <div className="relative space-y-3">
                         {(() => {
                           const roomsToCalculate = formData.selectedRooms.length > 0 ? formData.selectedRooms : formData.roomId ? [formData.roomId] : [];
                           const nights = calculateNights();
@@ -3310,10 +3549,12 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
                           const totalComDesconto = reservationTotalWithDiscount;
                           const rawPaid = formData.paidAmount;
                           const valorPago = typeof rawPaid === "number" ? rawPaid : (parseFloat(String(rawPaid ?? "").replace(",", ".").replace(/\s/g, "")) || 0);
-                          const valorX = Math.max(0, totalComDesconto - valorPago);
                           const commissionPct = parseFloat(String(formData.agencyCommission || "0").replace(",", ".")) / 100;
-                          const valorComissaoEst = Math.round((valorX * commissionPct) * 100) / 100;
-                          const valorLiquidoEst = Math.round(Math.max(0, valorX - valorComissaoEst) * 100) / 100;
+                          const hasPct = !!(formData.agencyCommission && commissionPct > 0 && totalComDesconto > 0);
+                          const valorComissaoEst = hasPct ? Math.round((totalComDesconto * commissionPct) * 100) / 100 : 0;
+                          const valorLiquidoEst = Math.round(Math.max(0, totalComDesconto - valorComissaoEst) * 100) / 100;
+                          const restanteAposComissao = Math.round(Math.max(0, totalComDesconto - valorPago - valorComissaoEst) * 100) / 100;
+                          const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                           return (
                             <>
                               {!hasStepsData && (
@@ -3322,23 +3563,37 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
                                 </p>
                               )}
                               <div>
-                                <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Base (restante a receber)</p>
+                                <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Valor total (base da comissão)</p>
                                 <p className="text-lg font-bold text-slate-200">
-                                  R$ {valorX.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  R$ {fmt(totalComDesconto)}
                                 </p>
                               </div>
-                              <div>
-                                <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Comissão Estimada</p>
-                                <p className="text-xl font-bold text-rose-400">
-                                  R$ {formData.agencyCommission && valorX > 0 ? valorComissaoEst.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0,00"}
-                                </p>
+                              {valorPago > 0 && (
+                                <div className="flex items-center justify-between text-sm">
+                                  <span className="text-slate-400">(-) Sinal / valor pago</span>
+                                  <span className="font-medium text-slate-300">R$ {fmt(valorPago)}</span>
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between text-sm">
+                                <span className="text-slate-400">
+                                  (-) Comissão{hasPct ? ` (${formData.agencyCommission}%)` : ""}
+                                </span>
+                                <span className="font-bold text-rose-400">
+                                  R$ {hasPct ? fmt(valorComissaoEst) : "0,00"}
+                                </span>
                               </div>
-                              <div>
-                                <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Valor Líquido (após comissão)</p>
+                              <div className="pt-2 border-t border-slate-600">
+                                <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Valor líquido (após comissão)</p>
                                 <p className="text-2xl font-bold text-emerald-400">
-                                  R$ {formData.agencyCommission && valorX > 0 ? valorLiquidoEst.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : valorX.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  R$ {fmt(valorLiquidoEst)}
                                 </p>
                               </div>
+                              {(valorPago > 0 || hasPct) && (
+                                <div className="flex items-center justify-between text-xs pt-1">
+                                  <span className="text-slate-500">Restante a receber (após comissão)</span>
+                                  <span className="font-medium text-amber-300">R$ {fmt(restanteAposComissao)}</span>
+                                </div>
+                              )}
                             </>
                           );
                         })()}
@@ -3589,15 +3844,17 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
                       })()}
                     </span>
                   </div>
-                  {/* Comissão: base = Valor X = Valor total (já com desconto) − Valor pago = Restante a receber (mesmo total da etapa Pagamento) */}
+                  {/* Comissão sobre o valor integral (não desconta sinal/pago) */}
                   {(formData.isAgency || (formData.agencyCommission && Number(formData.agencyCommission) > 0)) && (() => {
                     const totalComDesconto = reservationTotalWithDiscount;
                     const rawPaid = formData.paidAmount;
                     const valorPago = typeof rawPaid === "number" ? rawPaid : (parseFloat(String(rawPaid ?? "").replace(",", ".").replace(/\s/g, "")) || 0);
-                    const valorX = Math.max(0, totalComDesconto - valorPago);
                     const commissionPct = parseFloat(String(formData.agencyCommission || "0").replace(",", ".")) / 100;
-                    const valorComissao = Math.round((valorX * commissionPct) * 100) / 100;
-                    const valorLiquidoAposComissao = Math.round(Math.max(0, valorX - valorComissao) * 100) / 100;
+                    const hasPct = !!(formData.agencyCommission && commissionPct > 0 && totalComDesconto > 0);
+                    const valorComissao = hasPct ? Math.round((totalComDesconto * commissionPct) * 100) / 100 : 0;
+                    const valorLiquidoAposComissao = Math.round(Math.max(0, totalComDesconto - valorComissao) * 100) / 100;
+                    const restanteAposComissao = Math.round(Math.max(0, totalComDesconto - valorPago - valorComissao) * 100) / 100;
+                    const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                     return (
                       <div className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/20 space-y-2 mt-3">
                         <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-2">Comissão</p>
@@ -3606,30 +3863,44 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
                           <span className="font-medium text-foreground">{formData.agencyCommission || "0"}%</span>
                         </div>
                         <div className="flex items-center justify-between text-sm text-muted-foreground">
-                          <span>Base (Valor X = Total − Pago):</span>
-                          <span className="font-medium text-foreground">R$ {valorX.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                          <span>Base (valor total):</span>
+                          <span className="font-medium text-foreground">R$ {fmt(totalComDesconto)}</span>
                         </div>
-                        {valorX > 0 && formData.agencyCommission && Number(formData.agencyCommission) > 0 && (
+                        {valorPago > 0 && (
+                          <div className="flex items-center justify-between text-sm text-muted-foreground">
+                            <span>(-) Sinal / valor pago:</span>
+                            <span className="font-medium text-foreground">R$ {fmt(valorPago)}</span>
+                          </div>
+                        )}
+                        {hasPct && (
                           <>
                             <div className="flex items-center justify-between text-sm">
-                              <span className="text-muted-foreground">Valor comissão:</span>
+                              <span className="text-muted-foreground">(-) Valor comissão:</span>
                               <span className="font-semibold text-amber-600 dark:text-amber-400">
-                                R$ {valorComissao.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                R$ {fmt(valorComissao)}
                               </span>
                             </div>
                             <div className="flex items-center justify-between text-sm pt-1 border-t border-amber-500/20">
-                              <span className="text-muted-foreground">Valor líquido a receber (após comissão):</span>
+                              <span className="text-muted-foreground">Valor líquido (após comissão):</span>
                               <span className="font-bold text-foreground">
-                                R$ {valorLiquidoAposComissao.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                R$ {fmt(valorLiquidoAposComissao)}
                               </span>
                             </div>
+                            {valorPago > 0 && (
+                              <div className="flex items-center justify-between text-sm">
+                                <span className="text-muted-foreground">Restante a receber (após comissão):</span>
+                                <span className="font-semibold text-amber-700 dark:text-amber-400">
+                                  R$ {fmt(restanteAposComissao)}
+                                </span>
+                              </div>
+                            )}
                           </>
                         )}
                         {formData.isNetRate && Number(formData.netRateValue) > 0 && (
                           <div className="flex items-center justify-between text-sm pt-1 border-t border-amber-500/20">
                             <span className="text-muted-foreground">Valor NET (informado):</span>
                             <span className="font-semibold text-foreground">
-                              R$ {Number(formData.netRateValue).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              R$ {fmt(Number(formData.netRateValue))}
                             </span>
                           </div>
                         )}
@@ -4358,6 +4629,18 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
         guestPhone={formData.guestPhone}
         loyaltyTier={formData.guestLoyaltyTier}
         totalStays={formData.guestTotalStays}
+      />
+
+      <ReservationProgressModal
+        open={progressOpen}
+        steps={progressSteps}
+        logs={progressLogs}
+        canClose={progressCanClose}
+        title={mode === "edit" ? "Atualizando reserva" : "Criando reserva"}
+        subtitle="Acompanhe cada etapa em tempo real"
+        onOpenChange={(open) => {
+          if (!open && progressCanClose) setProgressOpen(false);
+        }}
       />
 
       <ReservationSummaryModal

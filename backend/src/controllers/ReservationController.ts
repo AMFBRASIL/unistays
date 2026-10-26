@@ -312,7 +312,7 @@ export class ReservationController {
 
   async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { propertyId, unitId, status, startDate, endDate, search, isActiveNow } = req.query;
+      const { propertyId, unitId, status, startDate, endDate, search, isActiveNow, movementDate, movementFrom, movementTo } = req.query;
       const reservationRepository = AppDataSource.getRepository(Reservation);
 
       const queryBuilder = reservationRepository
@@ -355,8 +355,43 @@ export class ReservationController {
         queryBuilder.andWhere('DATE(reservation.checkIn) <= :today AND DATE(reservation.checkOut) >= :today', { today });
       }
 
+      // Chegadas e/ou saídas no dia (painel ArrivalsDepartures)
+      if (movementDate) {
+        const day = String(movementDate).slice(0, 10);
+        queryBuilder.andWhere(
+          '(DATE(reservation.checkIn) = :movementDate OR DATE(reservation.checkOut) = :movementDate)',
+          { movementDate: day },
+        );
+      }
+
+      // Intervalo de chegadas/saídas (ex.: próximos 30/60 dias)
+      if (movementFrom || movementTo) {
+        const from = movementFrom ? String(movementFrom).slice(0, 10) : null;
+        const to = movementTo ? String(movementTo).slice(0, 10) : null;
+        if (from && to) {
+          queryBuilder.andWhere(
+            `((DATE(reservation.checkIn) BETWEEN :movementFrom AND :movementTo)
+              OR (DATE(reservation.checkOut) BETWEEN :movementFrom AND :movementTo))`,
+            { movementFrom: from, movementTo: to },
+          );
+        } else if (from) {
+          queryBuilder.andWhere(
+            '(DATE(reservation.checkIn) >= :movementFrom OR DATE(reservation.checkOut) >= :movementFrom)',
+            { movementFrom: from },
+          );
+        } else if (to) {
+          queryBuilder.andWhere(
+            '(DATE(reservation.checkIn) <= :movementTo OR DATE(reservation.checkOut) <= :movementTo)',
+            { movementTo: to },
+          );
+        }
+      }
+
       if (search) {
-        queryBuilder.andWhere('(reservation.reservationNumber LIKE :search OR guest.name LIKE :search)', { search: `%${search}%` });
+        queryBuilder.andWhere(
+          '(reservation.reservationNumber LIKE :search OR guest.firstName LIKE :search OR guest.lastName LIKE :search OR CONCAT(guest.firstName, \' \', guest.lastName) LIKE :search)',
+          { search: `%${search}%` },
+        );
       }
 
       const reservations = await queryBuilder
@@ -814,7 +849,7 @@ export class ReservationController {
 
       const reservation = await reservationRepository.findOne({
         where: { id: parseInt(id) },
-        relations: ['guest'],
+        relations: ['guest', 'unit'],
       });
 
       if (!reservation) {
@@ -823,6 +858,17 @@ export class ReservationController {
 
       reservation.status = ReservationStatus.CHECKED_IN;
       await reservationRepository.save(reservation);
+
+      if (reservation.unitId) {
+        try {
+          await AppDataSource.query(
+            `UPDATE units SET status = 'occupied', updated_at = NOW() WHERE id = ? AND deleted_at IS NULL`,
+            [reservation.unitId],
+          );
+        } catch (unitErr) {
+          console.error('[ReservationController.checkIn] Falha ao atualizar unidade:', unitErr);
+        }
+      }
 
       // Disparar evento para workflows (EventBus centralizado)
       if (reservation.guestId && reservation.guest) {
@@ -879,7 +925,7 @@ export class ReservationController {
 
       const reservation = await reservationRepository.findOne({
         where: { id: parseInt(id) },
-        relations: ['guest'],
+        relations: ['guest', 'unit'],
       });
 
       if (!reservation) {
@@ -888,6 +934,18 @@ export class ReservationController {
 
       reservation.status = ReservationStatus.CHECKED_OUT;
       await reservationRepository.save(reservation);
+
+      // Libera o quarto para governança (sujo / pós check-out)
+      if (reservation.unitId) {
+        try {
+          await AppDataSource.query(
+            `UPDATE units SET status = 'checkout', updated_at = NOW() WHERE id = ? AND deleted_at IS NULL`,
+            [reservation.unitId],
+          );
+        } catch (unitErr) {
+          console.error('[ReservationController.checkOut] Falha ao atualizar unidade:', unitErr);
+        }
+      }
 
       // Disparar evento para workflows (EventBus centralizado)
       if (reservation.guestId && reservation.guest) {

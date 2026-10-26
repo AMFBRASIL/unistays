@@ -104,6 +104,8 @@ const ensureDataSourceInitialized = async () => {
     registerOutboundWebhookListeners();
     const { ensureOutboundWebhookSchema } = await import('@/services/webhooks/ensureOutboundWebhookSchema');
     await ensureOutboundWebhookSchema();
+    const { ensureArrivalsDeparturesPage } = await import('@/services/ensureArrivalsDeparturesPage');
+    await ensureArrivalsDeparturesPage();
     workflowListenersRegistered = true;
   }
 };
