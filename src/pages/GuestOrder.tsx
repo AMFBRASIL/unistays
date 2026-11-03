@@ -62,6 +62,41 @@ type StayInfo = {
 const money = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+type PersistedCartLine = { productId: number; quantity: number };
+type PersistedSession = {
+  guestName?: string;
+  cart?: PersistedCartLine[];
+  bucket?: Bucket;
+};
+
+function readOrderSession(routeKey: string): PersistedSession {
+  try {
+    const raw = sessionStorage.getItem(`guest_order_session_${routeKey || "x"}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PersistedSession;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeOrderSession(routeKey: string, data: PersistedSession) {
+  try {
+    sessionStorage.setItem(`guest_order_session_${routeKey || "x"}`, JSON.stringify(data));
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearOrderSessionCart(routeKey: string) {
+  try {
+    const cur = readOrderSession(routeKey);
+    writeOrderSession(routeKey, { ...cur, cart: [] });
+  } catch {
+    /* ignore */
+  }
+}
+
 export default function GuestOrder() {
   const { propertyId: propertyIdParam, unitNumber: unitNumberParam } = useParams();
   const [searchParams] = useSearchParams();
@@ -99,9 +134,15 @@ export default function GuestOrder() {
   const [unitNumber, setUnitNumber] = useState(unitFromUrl);
   const [unitLabel, setUnitLabel] = useState(unitFromUrl);
   const [products, setProducts] = useState<MenuProduct[]>([]);
-  const [bucket, setBucket] = useState<Bucket>("all");
-  const [guestName, setGuestName] = useState("");
+  const [bucket, setBucket] = useState<Bucket>(() => {
+    const saved = readOrderSession(routeKey).bucket;
+    return saved === "bebidas" || saved === "alimentos" || saved === "outros" || saved === "all"
+      ? saved
+      : "all";
+  });
+  const [guestName, setGuestName] = useState(() => String(readOrderSession(routeKey).guestName || ""));
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pixOpen, setPixOpen] = useState(false);
@@ -226,6 +267,49 @@ export default function GuestOrder() {
     }
   }, [guestUser, guestName]);
 
+  // Restaura carrinho da sessão quando o cardápio carrega
+  useEffect(() => {
+    if (loading || cartHydrated) return;
+    const saved = readOrderSession(routeKey).cart || [];
+    if (!saved.length || products.length === 0) {
+      setCartHydrated(true);
+      return;
+    }
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const restored: CartLine[] = [];
+    for (const line of saved) {
+      const product = byId.get(Number(line.productId));
+      const qty = Math.floor(Number(line.quantity) || 0);
+      if (!product || qty < 1) continue;
+      restored.push({ product, quantity: qty });
+    }
+    if (restored.length) setCart(restored);
+    setCartHydrated(true);
+  }, [loading, products, cartHydrated, routeKey]);
+
+  // Persiste carrinho + nome + filtro na sessão do navegador
+  useEffect(() => {
+    if (!cartHydrated) {
+      // ainda hidratando — não sobrescrever o carrinho salvo
+      writeOrderSession(routeKey, {
+        ...readOrderSession(routeKey),
+        guestName: guestName.trim() || undefined,
+        bucket,
+      });
+      return;
+    }
+    writeOrderSession(routeKey, {
+      guestName: guestName.trim() || undefined,
+      bucket,
+      cart: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+    });
+  }, [cart, guestName, bucket, routeKey, cartHydrated]);
+
+  const clearCartAndSession = () => {
+    setCart([]);
+    clearOrderSessionCart(routeKey);
+  };
+
   const filtered = useMemo(() => {
     if (bucket === "all") return products;
     if (bucket === "bebidas") {
@@ -320,7 +404,7 @@ export default function GuestOrder() {
           unitLabel: res.data.unitNumber || unitLabel || "",
           total: res.data.total,
         });
-        setCart([]);
+        clearCartAndSession();
         setCartOpen(false);
         toast.success(res.data.message || "Consumo lançado na conta da hospedagem.");
       } catch (e: any) {
@@ -373,7 +457,7 @@ export default function GuestOrder() {
         const res = await api.getPublicOrder(pix.orderUuid);
         if (res.success && res.data?.status === "paid") {
           setPaid(true);
-          setCart([]);
+          clearCartAndSession();
           toast.success("Pagamento confirmado! Seu pedido já segue para a equipe.");
         }
       } catch {
@@ -393,7 +477,7 @@ export default function GuestOrder() {
       const res = await api.confirmPublicOrderPaid(pix.orderUuid);
       if (!res.success) throw new Error(res.error?.message || "Pagamento ainda não identificado.");
       setPaid(true);
-      setCart([]);
+      clearCartAndSession();
       toast.success("Pedido confirmado!");
     } catch (e: any) {
       toast.error(e?.message || "Aguarde a confirmação do PIX.");
@@ -639,7 +723,7 @@ export default function GuestOrder() {
             type="button"
             onClick={() => {
               setAccessMode("choose");
-              setCart([]);
+              clearCartAndSession();
             }}
             className="text-xs text-teal-100/70 mb-3 hover:text-white"
           >
@@ -745,13 +829,18 @@ export default function GuestOrder() {
                   className="rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden flex gap-0 animate-in fade-in slide-in-from-bottom-2"
                   style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
                 >
-                  <div className="w-24 sm:w-28 shrink-0 bg-gradient-to-br from-teal-50 to-amber-50 flex items-center justify-center overflow-hidden">
+                  <div className="m-3 w-20 h-20 shrink-0 rounded-xl bg-gradient-to-br from-teal-50 to-amber-50 flex items-center justify-center overflow-hidden self-center">
                     {p.image ? (
-                      <img src={p.image} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={p.image}
+                        alt=""
+                        className="h-full w-full object-cover object-center"
+                        loading="lazy"
+                      />
                     ) : p.bucket === "bebidas" ? (
-                      <Beer className="h-10 w-10 text-teal-600/40" />
+                      <Beer className="h-8 w-8 text-teal-600/40" />
                     ) : (
-                      <UtensilsCrossed className="h-10 w-10 text-amber-600/40" />
+                      <UtensilsCrossed className="h-8 w-8 text-amber-600/40" />
                     )}
                   </div>
                   <div className="flex-1 p-3.5 flex flex-col min-w-0">
