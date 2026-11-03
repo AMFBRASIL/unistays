@@ -4082,6 +4082,156 @@ class ApiClient {
     return this.request('/booking/rate-plans');
   }
 
+  // Pedidos públicos (QR / cardápio sem login)
+  async getPublicOrderMenu(params: {
+    propertyId?: number;
+    slug?: string;
+    unitNumber?: string;
+  }): Promise<
+    ApiResponse<{
+      property: {
+        id: number;
+        name: string;
+        city?: string | null;
+        logo?: string | null;
+        slug?: string;
+        guestOrderEnabled?: boolean;
+      };
+      unit: { id: number; number: string; name?: string | null } | null;
+      categories: Array<{ id: number | null; name: string; bucket: string; count: number }>;
+      products: Array<{
+        id: number;
+        code?: string;
+        name: string;
+        description?: string | null;
+        price: number;
+        image?: string | null;
+        categoryId?: number | null;
+        categoryName?: string | null;
+        bucket: 'bebidas' | 'alimentos' | 'outros';
+        stockQuantity: number;
+      }>;
+      pixAvailable: boolean;
+      publicUrlPath?: string;
+    }>
+  > {
+    const q = new URLSearchParams();
+    if (params.propertyId) q.set('propertyId', String(params.propertyId));
+    if (params.slug) q.set('slug', params.slug);
+    if (params.unitNumber) q.set('unitNumber', params.unitNumber);
+    return this.request(`/public-orders/menu?${q.toString()}`);
+  }
+
+  async createPublicOrder(data: {
+    propertyId?: number;
+    slug?: string;
+    unitNumber?: string;
+    guestName: string;
+    guestPhone?: string;
+    notes?: string;
+    items: Array<{ productId: number; quantity: number }>;
+  }): Promise<
+    ApiResponse<{
+      orderUuid: string;
+      orderNumber: string;
+      status: string;
+      chargeType?: string;
+      total: number;
+      guestName: string;
+      unitNumber: string | null;
+      propertyName: string;
+      items: Array<{ productId: number; name: string; price: number; quantity: number }>;
+      pix: {
+        provider: string;
+        txid: string | null;
+        brCode: string;
+        qrCodeDataUrl: string;
+        amount: number;
+        description: string;
+      };
+    }>
+  > {
+    return this.request('/public-orders', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getPublicOrderMyStay(params: { propertyId?: number; slug?: string }): Promise<
+    ApiResponse<{
+      stay: {
+        reservationId: number;
+        reservationNumber: string;
+        status: string;
+        checkIn: string;
+        checkOut: string;
+        unitId: number | null;
+        unitNumber: string | null;
+        unitName: string | null;
+        guestName: string;
+      } | null;
+      message?: string;
+    }>
+  > {
+    const q = new URLSearchParams();
+    if (params.propertyId) q.set('propertyId', String(params.propertyId));
+    if (params.slug) q.set('slug', params.slug);
+    return this.request(`/public-orders/my-stay?${q.toString()}`);
+  }
+
+  async createPublicRoomCharge(data: {
+    propertyId?: number;
+    slug?: string;
+    guestName?: string;
+    notes?: string;
+    items: Array<{ productId: number; quantity: number }>;
+  }): Promise<
+    ApiResponse<{
+      orderUuid: string;
+      orderNumber: string;
+      status: string;
+      chargeType: string;
+      total: number;
+      guestName: string;
+      unitNumber: string | null;
+      propertyName: string;
+      reservationId: number;
+      reservationNumber: string;
+      items: Array<{ productId: number; name: string; price: number; quantity: number }>;
+      message?: string;
+    }>
+  > {
+    return this.request('/public-orders/room-charge', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getPublicOrder(uuid: string): Promise<
+    ApiResponse<{
+      orderUuid: string;
+      orderNumber: string;
+      status: string;
+      total: number;
+      guestName: string;
+      unitNumber: string;
+      items: unknown[];
+      paidAt?: string | null;
+      pix?: { provider?: string; txid?: string; brCode?: string };
+    }>
+  > {
+    return this.request(`/public-orders/${encodeURIComponent(uuid)}`);
+  }
+
+  async confirmPublicOrderPaid(uuid: string): Promise<
+    ApiResponse<{ orderUuid: string; orderNumber?: string; status: string; paidAt?: string; alreadyPaid?: boolean }>
+  > {
+    return this.request(`/public-orders/${encodeURIComponent(uuid)}/confirm-paid`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
   // Setup endpoints
   async checkSetupStatus(): Promise<ApiResponse<{ installed: boolean; propertyCount: number }>> {
     return this.request<{ installed: boolean; propertyCount: number }>('/setup/status', {

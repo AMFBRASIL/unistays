@@ -7,6 +7,14 @@ export type PixImmediateChargeResult = {
   location?: string;
 };
 
+/** Status de cobrança PIX (consulta por txid). */
+export type PixChargeStatusResult = {
+  provider: 'efi';
+  txid: string;
+  status: string;
+  paid: boolean;
+};
+
 export type CreatePixImmediateInput = {
   /** Valor em BRL (ex.: 199.9) */
   amount: number;

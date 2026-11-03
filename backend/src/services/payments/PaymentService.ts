@@ -1,6 +1,6 @@
 import { AppError } from '@/middlewares/error.middleware';
 import { EfiPaymentService } from './EfiPaymentService';
-import type { CreatePixImmediateInput, PixImmediateChargeResult } from './types';
+import type { CreatePixImmediateInput, PixChargeStatusResult, PixImmediateChargeResult } from './types';
 
 /**
  * Fachada de pagamentos da plataforma. Qualquer módulo (web check-in, reservas, PDV, etc.)
@@ -28,5 +28,12 @@ export class PaymentService {
       'Nenhum provedor de pagamento PIX está configurado. Defina EFI_GN_* no .env.',
       503
     );
+  }
+
+  static async getPixChargeStatus(txid: string): Promise<PixChargeStatusResult> {
+    if (EfiPaymentService.isConfigured()) {
+      return EfiPaymentService.getPixChargeStatus(txid);
+    }
+    throw new AppError('Consulta de PIX indisponível: Efí não configurada.', 503);
   }
 }

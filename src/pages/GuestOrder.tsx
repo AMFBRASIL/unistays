@@ -1,0 +1,984 @@
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { useGuestAuth } from "@/contexts/GuestAuthContext";
+import {
+  Beer,
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Loader2,
+  LogIn,
+  Minus,
+  Plus,
+  QrCode,
+  ShoppingBag,
+  Sparkles,
+  UserRound,
+  UtensilsCrossed,
+  Wine,
+  X,
+} from "lucide-react";
+
+type Bucket = "bebidas" | "alimentos" | "outros" | "all";
+type AccessMode = "choose" | "guest" | "member";
+
+type MenuProduct = {
+  id: number;
+  name: string;
+  description?: string | null;
+  price: number;
+  image?: string | null;
+  categoryName?: string | null;
+  bucket: "bebidas" | "alimentos" | "outros";
+  stockQuantity: number;
+};
+
+type CartLine = { product: MenuProduct; quantity: number };
+
+type PixPayload = {
+  provider: string;
+  txid: string | null;
+  brCode: string;
+  qrCodeDataUrl: string;
+  amount: number;
+  description: string;
+};
+
+type StayInfo = {
+  reservationId: number;
+  reservationNumber: string;
+  status: string;
+  checkIn: string;
+  checkOut: string;
+  unitId: number | null;
+  unitNumber: string | null;
+  unitName: string | null;
+  guestName: string;
+};
+
+const money = (v: number) =>
+  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+export default function GuestOrder() {
+  const { propertyId: propertyIdParam, unitNumber: unitNumberParam } = useParams();
+  const [searchParams] = useSearchParams();
+  const { guestUser, isAuthenticated, isLoading: authLoading, login } = useGuestAuth();
+
+  // /pedir/:slug  OU legado /pedir/:propertyId(/:unitNumber)
+  const routeKey = String(propertyIdParam || "").trim();
+  const numericPropertyId = /^\d+$/.test(routeKey) ? Number(routeKey) : 0;
+  const slug = numericPropertyId ? undefined : routeKey || undefined;
+  const unitFromUrl = String(unitNumberParam || searchParams.get("unit") || "").trim();
+
+  const modeKey = `guest_order_mode_${routeKey || "x"}`;
+  const [mode, setMode] = useState<AccessMode>(() => {
+    try {
+      const saved = sessionStorage.getItem(`guest_order_mode_${routeKey || "x"}`);
+      if (saved === "guest" || saved === "member") return saved;
+    } catch {
+      /* ignore */
+    }
+    return "choose";
+  });
+  const setAccessMode = (next: AccessMode) => {
+    setMode(next);
+    try {
+      if (next === "choose") sessionStorage.removeItem(modeKey);
+      else sessionStorage.setItem(modeKey, next);
+    } catch {
+      /* ignore */
+    }
+  };
+  const [loading, setLoading] = useState(true);
+  const [propertyId, setPropertyId] = useState(numericPropertyId || 0);
+  const [propertySlug, setPropertySlug] = useState(slug || "");
+  const [propertyName, setPropertyName] = useState("UniStays");
+  const [unitNumber, setUnitNumber] = useState(unitFromUrl);
+  const [unitLabel, setUnitLabel] = useState(unitFromUrl);
+  const [products, setProducts] = useState<MenuProduct[]>([]);
+  const [bucket, setBucket] = useState<Bucket>("all");
+  const [guestName, setGuestName] = useState("");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [pixOpen, setPixOpen] = useState(false);
+  const [pix, setPix] = useState<(PixPayload & { orderUuid: string; orderNumber: string }) | null>(null);
+  const [polling, setPolling] = useState(false);
+  const [paid, setPaid] = useState(false);
+  const [roomChargeDone, setRoomChargeDone] = useState<{
+    orderNumber: string;
+    unitLabel: string;
+    total: number;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [stay, setStay] = useState<StayInfo | null>(null);
+  const [stayLoading, setStayLoading] = useState(false);
+  const [stayMessage, setStayMessage] = useState<string | null>(null);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+
+  useEffect(() => {
+    const id = "guest-order-fonts";
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href =
+      "https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Syne:wght@600;700;800&display=swap";
+    document.head.appendChild(link);
+  }, []);
+
+  useEffect(() => {
+    if (!routeKey) {
+      setError("Link incompleto. Use a URL do empreendimento.");
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await api.getPublicOrderMenu({
+          propertyId: numericPropertyId || undefined,
+          slug: slug || undefined,
+          unitNumber: unitFromUrl || undefined,
+        });
+        if (!res.success || !res.data) {
+          throw new Error(res.error?.message || "Não foi possível carregar o cardápio.");
+        }
+        if (cancelled) return;
+        setPropertyId(res.data.property.id);
+        setPropertySlug(res.data.property.slug || slug || String(res.data.property.id));
+        setPropertyName(res.data.property.name);
+        if (res.data.unit) {
+          setUnitNumber(res.data.unit.number);
+          setUnitLabel(
+            res.data.unit.name
+              ? `${res.data.unit.number} · ${res.data.unit.name}`
+              : res.data.unit.number,
+          );
+        }
+        setProducts(res.data.products as MenuProduct[]);
+      } catch (e: any) {
+        if (!cancelled) setError(e?.message || "Falha ao carregar.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [routeKey, numericPropertyId, slug, unitFromUrl]);
+
+  useEffect(() => {
+    if (mode !== "member" || !isAuthenticated || !propertyId) return;
+    let cancelled = false;
+    (async () => {
+      setStayLoading(true);
+      setStayMessage(null);
+      try {
+        const res = await api.getPublicOrderMyStay({
+          propertyId,
+          slug: propertySlug || undefined,
+        });
+        if (cancelled) return;
+        if (!res.success) {
+          setStay(null);
+          setStayMessage(res.error?.message || "Não foi possível localizar sua estadia.");
+          return;
+        }
+        setStay(res.data?.stay || null);
+        setStayMessage(res.data?.stay ? null : res.data?.message || null);
+        if (res.data?.stay) {
+          const u = res.data.stay.unitNumber || "";
+          const label = res.data.stay.unitName
+            ? `${u} · ${res.data.stay.unitName}`
+            : u;
+          setUnitNumber(u);
+          setUnitLabel(label);
+          if (res.data.stay.guestName) setGuestName(res.data.stay.guestName);
+        }
+      } catch (e: any) {
+        if (!cancelled) {
+          setStay(null);
+          setStayMessage(e?.message || "Erro ao buscar estadia.");
+        }
+      } finally {
+        if (!cancelled) setStayLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, isAuthenticated, propertyId, propertySlug]);
+
+  useEffect(() => {
+    if (guestUser && !guestName) {
+      const n =
+        guestUser.name ||
+        `${guestUser.firstName || ""} ${guestUser.lastName || ""}`.trim();
+      if (n) setGuestName(n);
+    }
+  }, [guestUser, guestName]);
+
+  const filtered = useMemo(() => {
+    if (bucket === "all") return products;
+    if (bucket === "bebidas") {
+      return products.filter(
+        (p) =>
+          p.bucket === "bebidas" ||
+          /bebid|drink|bar|cervej|vinho|refri|água|agua|suco|café|cafe/i.test(
+            p.name + (p.categoryName || ""),
+          ),
+      );
+    }
+    if (bucket === "alimentos") {
+      return products.filter(
+        (p) =>
+          p.bucket === "alimentos" ||
+          /aliment|comida|lanche|prato|sobremesa|snack|pizza|hamb|sandu/i.test(
+            p.name + (p.categoryName || ""),
+          ),
+      );
+    }
+    return products.filter((p) => p.bucket === "outros");
+  }, [products, bucket]);
+
+  const cartCount = cart.reduce((s, l) => s + l.quantity, 0);
+  const cartTotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
+  const qtyOf = (id: number) => cart.find((c) => c.product.id === id)?.quantity || 0;
+
+  const addProduct = (product: MenuProduct) => {
+    setCart((prev) => {
+      const i = prev.findIndex((l) => l.product.id === product.id);
+      if (i >= 0) {
+        const next = [...prev];
+        next[i] = { ...next[i], quantity: next[i].quantity + 1 };
+        return next;
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+  };
+
+  const setQty = (productId: number, quantity: number) => {
+    setCart((prev) => {
+      if (quantity <= 0) return prev.filter((l) => l.product.id !== productId);
+      return prev.map((l) => (l.product.id === productId ? { ...l, quantity } : l));
+    });
+  };
+
+  const handleMemberLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginBusy(true);
+    try {
+      sessionStorage.setItem(
+        "guest_post_login_redirect",
+        window.location.pathname + window.location.search,
+      );
+      await login(loginEmail.trim(), loginPassword);
+      toast.success("Login realizado!");
+    } catch (err: any) {
+      toast.error(err?.message || "Email ou senha incorretos.");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleCheckout = async () => {
+    if (cart.length === 0) {
+      toast.error("Adicione itens ao pedido.");
+      return;
+    }
+
+    if (mode === "member") {
+      if (!isAuthenticated) {
+        toast.error("Faça login para lançar na conta da hospedagem.");
+        return;
+      }
+      if (!stay) {
+        toast.error("Nenhuma estadia ativa. Use o modo Convidado com PIX.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await api.createPublicRoomCharge({
+          propertyId,
+          slug: propertySlug || undefined,
+          guestName: guestName.trim() || stay.guestName,
+          items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+        });
+        if (!res.success || !res.data) {
+          throw new Error(res.error?.message || "Não foi possível lançar o consumo.");
+        }
+        setRoomChargeDone({
+          orderNumber: res.data.orderNumber,
+          unitLabel: res.data.unitNumber || unitLabel || "",
+          total: res.data.total,
+        });
+        setCart([]);
+        setCartOpen(false);
+        toast.success(res.data.message || "Consumo lançado na conta da hospedagem.");
+      } catch (e: any) {
+        toast.error(e?.message || "Erro ao lançar na conta.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // Convidado → PIX
+    if (!guestName.trim() || guestName.trim().length < 2) {
+      toast.error("Informe seu nome para identificar o pedido.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await api.createPublicOrder({
+        propertyId,
+        slug: propertySlug || undefined,
+        unitNumber: unitNumber || undefined,
+        guestName: guestName.trim(),
+        items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+      });
+      if (!res.success || !res.data?.pix) {
+        throw new Error(res.error?.message || "Não foi possível gerar o PIX.");
+      }
+      setPix({
+        ...res.data.pix,
+        orderUuid: res.data.orderUuid,
+        orderNumber: res.data.orderNumber,
+      });
+      setPixOpen(true);
+      setCartOpen(false);
+      setPaid(false);
+      toast.success("PIX gerado! Escaneie ou copie o código.");
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao criar pedido.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!pixOpen || !pix?.orderUuid || paid) return;
+    if (pix.provider !== "efi") return;
+    setPolling(true);
+    const timer = setInterval(async () => {
+      try {
+        const res = await api.getPublicOrder(pix.orderUuid);
+        if (res.success && res.data?.status === "paid") {
+          setPaid(true);
+          setCart([]);
+          toast.success("Pagamento confirmado! Seu pedido já segue para a equipe.");
+        }
+      } catch {
+        /* ignore */
+      }
+    }, 4000);
+    return () => {
+      clearInterval(timer);
+      setPolling(false);
+    };
+  }, [pixOpen, pix?.orderUuid, pix?.provider, paid]);
+
+  const confirmPaidManual = async () => {
+    if (!pix?.orderUuid) return;
+    setSubmitting(true);
+    try {
+      const res = await api.confirmPublicOrderPaid(pix.orderUuid);
+      if (!res.success) throw new Error(res.error?.message || "Pagamento ainda não identificado.");
+      setPaid(true);
+      setCart([]);
+      toast.success("Pedido confirmado!");
+    } catch (e: any) {
+      toast.error(e?.message || "Aguarde a confirmação do PIX.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading || authLoading) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-[#062a2e] text-white"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-teal-300" />
+          <p className="text-sm text-teal-100/80">Carregando cardápio…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-[#062a2e] text-white p-6"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        <div className="max-w-md text-center space-y-3">
+          <p className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+            UniStays
+          </p>
+          <p className="text-teal-100/90">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === "choose") {
+    return (
+      <div
+        className="min-h-screen text-white flex flex-col"
+        style={{
+          fontFamily: "'DM Sans', sans-serif",
+          background:
+            "radial-gradient(1000px 500px at 20% -10%, #1aa6a0 0%, transparent 55%), linear-gradient(165deg, #062a2e 0%, #0b4a52 55%, #073a40 100%)",
+        }}
+      >
+        <div className="flex-1 flex flex-col justify-center px-5 py-12 max-w-lg mx-auto w-full">
+          <p className="text-[11px] uppercase tracking-[0.25em] text-teal-100/70 mb-3">
+            Pedidos do empreendimento
+          </p>
+          <h1
+            className="text-4xl sm:text-5xl font-extrabold leading-none tracking-tight"
+            style={{ fontFamily: "Syne, sans-serif" }}
+          >
+            UniStays
+          </h1>
+          <p className="mt-4 text-teal-50/90 text-base">{propertyName}</p>
+          <p className="mt-2 text-sm text-teal-100/70 max-w-sm">
+            Escolha como deseja pedir. Hóspedes logados lançam o consumo na conta da estadia;
+            convidados pagam com PIX.
+          </p>
+
+          <div className="mt-10 space-y-3">
+            <button
+              type="button"
+              onClick={() => setAccessMode("guest")}
+              className="w-full rounded-2xl bg-white text-[#073a40] px-5 py-5 text-left shadow-xl hover:bg-teal-50 transition flex items-start gap-4"
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-100">
+                <UserRound className="h-6 w-6 text-teal-700" />
+              </span>
+              <span>
+                <span className="block font-bold text-lg" style={{ fontFamily: "Syne, sans-serif" }}>
+                  Continuar como convidado
+                </span>
+                <span className="block text-sm text-slate-500 mt-1">
+                  Sem conta UniStays — pague com PIX na hora
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAccessMode("member")}
+              className="w-full rounded-2xl bg-amber-400 text-[#073a40] px-5 py-5 text-left shadow-xl hover:bg-amber-300 transition flex items-start gap-4"
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/40">
+                <LogIn className="h-6 w-6" />
+              </span>
+              <span>
+                <span className="block font-bold text-lg" style={{ fontFamily: "Syne, sans-serif" }}>
+                  Já sou cliente
+                </span>
+                <span className="block text-sm text-[#073a40]/80 mt-1">
+                  Login e senha — consumo na unidade da sua hospedagem
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Member not logged in → login form
+  if (mode === "member" && !isAuthenticated) {
+    return (
+      <div
+        className="min-h-screen text-white flex flex-col"
+        style={{
+          fontFamily: "'DM Sans', sans-serif",
+          background: "linear-gradient(165deg, #062a2e 0%, #0b4a52 100%)",
+        }}
+      >
+        <div className="flex-1 flex flex-col justify-center px-5 py-10 max-w-md mx-auto w-full">
+          <button
+            type="button"
+            onClick={() => setAccessMode("choose")}
+            className="text-sm text-teal-200/80 mb-6 self-start hover:text-white"
+          >
+            ← Voltar
+          </button>
+          <h1 className="text-3xl font-extrabold" style={{ fontFamily: "Syne, sans-serif" }}>
+            Entrar
+          </h1>
+          <p className="mt-2 text-teal-100/80 text-sm">
+            Use o login de cliente UniStays para vincular o pedido à sua estadia em {propertyName}.
+          </p>
+          <form onSubmit={(e) => void handleMemberLogin(e)} className="mt-8 space-y-4">
+            <div>
+              <label className="text-xs uppercase tracking-wide text-teal-200/70">Email</label>
+              <input
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder:text-white/40 outline-none focus:ring-2 focus:ring-teal-400/40"
+                placeholder="seu@email.com"
+              />
+            </div>
+            <div>
+              <label className="text-xs uppercase tracking-wide text-teal-200/70">Senha</label>
+              <input
+                type="password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder:text-white/40 outline-none focus:ring-2 focus:ring-teal-400/40"
+                placeholder="••••••••"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loginBusy}
+              className="w-full rounded-2xl bg-amber-400 text-[#073a40] font-bold py-4 flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {loginBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <KeyRound className="h-5 w-5" />}
+              Entrar e pedir
+            </button>
+          </form>
+          <button
+            type="button"
+            className="mt-6 text-sm text-teal-200/80 underline underline-offset-2"
+            onClick={() => setAccessMode("guest")}
+          >
+            Prefiro continuar como convidado (PIX)
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Member logged in but no stay
+  if (mode === "member" && isAuthenticated && !stayLoading && !stay) {
+    return (
+      <div
+        className="min-h-screen text-white flex flex-col items-center justify-center px-5"
+        style={{
+          fontFamily: "'DM Sans', sans-serif",
+          background: "linear-gradient(165deg, #062a2e 0%, #0b4a52 100%)",
+        }}
+      >
+        <div className="max-w-md text-center space-y-4">
+          <h1 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+            Sem hospedagem ativa
+          </h1>
+          <p className="text-teal-100/85 text-sm">
+            {stayMessage ||
+              `Não encontramos uma estadia ativa sua em ${propertyName}. Você pode pedir como convidado e pagar com PIX.`}
+          </p>
+          <button
+            type="button"
+            onClick={() => setAccessMode("guest")}
+            className="rounded-2xl bg-white text-[#073a40] font-bold px-6 py-3"
+          >
+            Continuar como convidado
+          </button>
+          <button
+            type="button"
+            onClick={() => setAccessMode("choose")}
+            className="block mx-auto text-sm text-teal-200/70"
+          >
+            Voltar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === "member" && stayLoading) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-[#062a2e] text-white"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-teal-300" />
+          <p className="text-sm text-teal-100/80">Localizando sua hospedagem…</p>
+        </div>
+      </div>
+    );
+  }
+
+  const checkoutLabel =
+    mode === "member"
+      ? `Lançar na conta · ${money(cartTotal)}`
+      : `Pagar com PIX · ${money(cartTotal)}`;
+
+  return (
+    <div
+      className="min-h-screen text-slate-900"
+      style={{
+        fontFamily: "'DM Sans', sans-serif",
+        background:
+          "radial-gradient(1200px 600px at 10% -10%, #1aa6a0 0%, transparent 55%), radial-gradient(900px 500px at 100% 0%, #f4b86055 0%, transparent 50%), linear-gradient(180deg, #073a40 0%, #0b4a52 28%, #f3f6f4 28%)",
+      }}
+    >
+      <header className="relative px-5 pt-8 pb-10 text-white overflow-hidden">
+        <div className="relative max-w-lg mx-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setAccessMode("choose");
+              setCart([]);
+            }}
+            className="text-xs text-teal-100/70 mb-3 hover:text-white"
+          >
+            ← Trocar modo de acesso
+          </button>
+          <p className="text-[11px] uppercase tracking-[0.25em] text-teal-100/80 mb-2">
+            {mode === "member" ? "Conta da hospedagem" : "Pedido convidado"}
+          </p>
+          <h1
+            className="text-4xl sm:text-5xl font-extrabold leading-none tracking-tight"
+            style={{ fontFamily: "Syne, sans-serif" }}
+          >
+            UniStays
+          </h1>
+          <p className="mt-3 text-teal-50/90 text-sm max-w-sm">
+            {mode === "member"
+              ? `Consumo vinculado à unidade ${unitLabel || "da sua estadia"}.`
+              : "Peça bebidas e alimentos — pague com PIX na hora."}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur px-3 py-1.5 text-sm font-medium border border-white/20">
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+              {propertyName}
+            </span>
+            {mode === "member" && unitLabel && (
+              <span className="inline-flex items-center rounded-full bg-amber-400 text-[#073a40] px-3 py-1.5 text-sm font-bold">
+                Unidade {unitLabel}
+              </span>
+            )}
+            {mode === "guest" && (
+              <span className="inline-flex items-center rounded-full bg-white/20 px-3 py-1.5 text-sm font-medium">
+                Convidado · PIX
+              </span>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="relative max-w-lg mx-auto px-4 -mt-2 pb-36">
+        {mode === "guest" && (
+          <div className="rounded-2xl bg-white shadow-lg shadow-teal-900/10 border border-teal-900/5 p-4 mb-4">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Seu nome
+            </label>
+            <input
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              placeholder="Como chamamos no delivery?"
+              className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+            />
+          </div>
+        )}
+
+        {mode === "member" && stay && (
+          <div className="rounded-2xl bg-white shadow-lg border border-teal-900/5 p-4 mb-4 text-sm">
+            <p className="font-semibold text-slate-800">{stay.guestName}</p>
+            <p className="text-slate-500 mt-0.5">
+              Reserva {stay.reservationNumber}
+              {stay.unitNumber ? ` · Unidade ${stay.unitNumber}` : ""}
+            </p>
+          </div>
+        )}
+
+        <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
+          {(
+            [
+              { id: "all" as Bucket, label: "Todos", icon: ShoppingBag },
+              { id: "bebidas" as Bucket, label: "Bebidas", icon: Wine },
+              { id: "alimentos" as Bucket, label: "Alimentos", icon: UtensilsCrossed },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = bucket === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setBucket(tab.id)}
+                className={cn(
+                  "shrink-0 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition",
+                  active
+                    ? "bg-[#073a40] text-white shadow-md"
+                    : "bg-white text-slate-600 border border-slate-200 hover:border-teal-400",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="space-y-3">
+          {filtered.length === 0 ? (
+            <div className="rounded-2xl bg-white p-8 text-center text-slate-500 border">
+              Nenhum produto disponível nesta categoria.
+            </div>
+          ) : (
+            filtered.map((p, idx) => {
+              const qty = qtyOf(p.id);
+              return (
+                <article
+                  key={p.id}
+                  className="rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden flex gap-0 animate-in fade-in slide-in-from-bottom-2"
+                  style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
+                >
+                  <div className="w-24 sm:w-28 shrink-0 bg-gradient-to-br from-teal-50 to-amber-50 flex items-center justify-center overflow-hidden">
+                    {p.image ? (
+                      <img src={p.image} alt="" className="h-full w-full object-cover" />
+                    ) : p.bucket === "bebidas" ? (
+                      <Beer className="h-10 w-10 text-teal-600/40" />
+                    ) : (
+                      <UtensilsCrossed className="h-10 w-10 text-amber-600/40" />
+                    )}
+                  </div>
+                  <div className="flex-1 p-3.5 flex flex-col min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-slate-900 leading-snug truncate">{p.name}</h3>
+                        {p.categoryName && (
+                          <p className="text-[11px] text-slate-400 mt-0.5 uppercase tracking-wide">
+                            {p.categoryName}
+                          </p>
+                        )}
+                      </div>
+                      <p className="shrink-0 font-bold text-[#0b4a52]">{money(p.price)}</p>
+                    </div>
+                    {p.description && (
+                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{p.description}</p>
+                    )}
+                    <div className="mt-auto pt-3 flex justify-end">
+                      {qty === 0 ? (
+                        <button
+                          onClick={() => addProduct(p)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0b4a52] text-white text-sm font-semibold px-3.5 py-1.5 hover:bg-[#073a40] transition"
+                        >
+                          <Plus className="h-4 w-4" /> Adicionar
+                        </button>
+                      ) : (
+                        <div className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50/80 p-1">
+                          <button
+                            onClick={() => setQty(p.id, qty - 1)}
+                            className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm"
+                          >
+                            <Minus className="h-4 w-4" />
+                          </button>
+                          <span className="w-8 text-center font-bold text-sm">{qty}</span>
+                          <button
+                            onClick={() => setQty(p.id, qty + 1)}
+                            className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      </main>
+
+      {cartCount > 0 && !pixOpen && !roomChargeDone && (
+        <div className="fixed bottom-0 inset-x-0 z-40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button
+            onClick={() => setCartOpen(true)}
+            className="mx-auto max-w-lg w-full flex items-center justify-between rounded-2xl bg-[#073a40] text-white px-5 py-4 shadow-2xl shadow-teal-900/40"
+          >
+            <span className="inline-flex items-center gap-2 font-semibold">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-[#073a40] text-sm font-bold">
+                {cartCount}
+              </span>
+              Ver pedido
+            </span>
+            <span className="font-bold">{money(cartTotal)}</span>
+          </button>
+        </div>
+      )}
+
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <button className="absolute inset-0 bg-black/50" onClick={() => setCartOpen(false)} aria-label="Fechar" />
+          <div className="relative w-full max-w-lg max-h-[85vh] overflow-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+                Seu pedido
+              </h2>
+              <button onClick={() => setCartOpen(false)} className="p-2 rounded-full hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <ul className="space-y-3 mb-5">
+              {cart.map((l) => (
+                <li key={l.product.id} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{l.product.name}</p>
+                    <p className="text-xs text-slate-500">{money(l.product.price)} · un.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setQty(l.product.id, l.quantity - 1)}
+                      className="h-8 w-8 rounded-full border flex items-center justify-center"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="w-6 text-center font-bold">{l.quantity}</span>
+                    <button
+                      onClick={() => setQty(l.product.id, l.quantity + 1)}
+                      className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-center justify-between text-lg font-bold mb-4">
+              <span>Total</span>
+              <span className="text-[#0b4a52]">{money(cartTotal)}</span>
+            </div>
+            <button
+              disabled={submitting}
+              onClick={() => void handleCheckout()}
+              className="w-full rounded-2xl bg-gradient-to-r from-teal-600 to-[#073a40] text-white font-bold py-4 flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {submitting ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : mode === "member" ? (
+                <ShoppingBag className="h-5 w-5" />
+              ) : (
+                <QrCode className="h-5 w-5" />
+              )}
+              {checkoutLabel}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {roomChargeDone && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <div className="absolute inset-0 bg-black/55" />
+          <div className="relative w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white p-8 shadow-2xl text-center space-y-4">
+            <CheckCircle2 className="h-16 w-16 text-emerald-500 mx-auto" />
+            <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+              Lançado na conta!
+            </h2>
+            <p className="text-slate-600">
+              {roomChargeDone.orderNumber}
+              {roomChargeDone.unitLabel ? ` · Unidade ${roomChargeDone.unitLabel}` : ""}
+              <br />
+              {money(roomChargeDone.total)} — será cobrado junto com a hospedagem.
+            </p>
+            <button
+              className="mt-2 rounded-full bg-[#073a40] text-white px-6 py-3 font-semibold"
+              onClick={() => setRoomChargeDone(null)}
+            >
+              Fazer novo pedido
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pixOpen && pix && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <div className="absolute inset-0 bg-black/55" />
+          <div className="relative w-full max-w-lg max-h-[92vh] overflow-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 shadow-2xl">
+            {paid ? (
+              <div className="py-10 text-center space-y-4">
+                <CheckCircle2 className="h-16 w-16 text-emerald-500 mx-auto" />
+                <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+                  Pedido confirmado!
+                </h2>
+                <p className="text-slate-600">
+                  {pix.orderNumber}
+                  <br />
+                  Em breve a equipe entrega no local.
+                </p>
+                <button
+                  className="mt-4 rounded-full bg-[#073a40] text-white px-6 py-3 font-semibold"
+                  onClick={() => {
+                    setPixOpen(false);
+                    setPix(null);
+                    setPaid(false);
+                  }}
+                >
+                  Fazer novo pedido
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="text-xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+                    Pagamento PIX
+                  </h2>
+                  <button onClick={() => setPixOpen(false)} className="p-2 rounded-full hover:bg-slate-100">
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <p className="text-sm text-slate-500 mb-4">
+                  Pedido <strong>{pix.orderNumber}</strong> · {money(pix.amount)}
+                  {polling ? " · aguardando pagamento…" : ""}
+                </p>
+                <div className="flex flex-col items-center gap-4">
+                  {pix.qrCodeDataUrl ? (
+                    <img
+                      src={pix.qrCodeDataUrl}
+                      alt="QR Code PIX"
+                      className="w-56 h-56 rounded-xl border object-contain"
+                    />
+                  ) : null}
+                  <div className="w-full rounded-xl bg-slate-50 border p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-slate-400 mb-1">
+                      PIX copia e cola
+                    </p>
+                    <p className="font-mono text-[11px] break-all text-slate-700">{pix.brCode}</p>
+                  </div>
+                  <button
+                    className="w-full rounded-xl border border-teal-200 bg-teal-50 text-[#073a40] font-semibold py-3 inline-flex items-center justify-center gap-2"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(pix.brCode);
+                      toast.success("Código PIX copiado!");
+                    }}
+                  >
+                    <Copy className="h-4 w-4" /> Copiar código PIX
+                  </button>
+                  <button
+                    disabled={submitting}
+                    onClick={() => void confirmPaidManual()}
+                    className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 disabled:opacity-60"
+                  >
+                    {submitting ? "Verificando…" : "Já paguei — confirmar"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

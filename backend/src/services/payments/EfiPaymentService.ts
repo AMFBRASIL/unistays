@@ -3,7 +3,7 @@ import EfiPay from 'sdk-node-apis-efi';
 import { env } from '@/config/env';
 import { AppError } from '@/middlewares/error.middleware';
 import { logger } from '@/utils/logger';
-import type { CreatePixImmediateInput, PixImmediateChargeResult } from './types';
+import type { CreatePixImmediateInput, PixChargeStatusResult, PixImmediateChargeResult } from './types';
 
 /**
  * Integração **Efí Pay** (antiga Gerencianet) — PIX cobrança imediata.
@@ -136,6 +136,41 @@ export class EfiPaymentService {
           : '';
       logger.error('[EfiPaymentService] pixCreateImmediateCharge', { msg, nome, err });
       throw new AppError(nome || msg || 'Erro ao gerar cobrança PIX na Efí.', 502);
+    }
+  }
+
+  /**
+   * Consulta cobrança PIX por txid (GET /v2/cob/:txid).
+   * Status típicos: ATIVA, CONCLUIDA, REMOVIDA_PELO_USUARIO_RECEBEDOR, REMOVIDA_PELO_PSP.
+   */
+  static async getPixChargeStatus(txid: string): Promise<PixChargeStatusResult> {
+    if (!this.isConfigured()) {
+      throw new AppError('Gateway Efí (Gerencianet) não está habilitado ou incompleto no .env.', 503);
+    }
+    const id = String(txid || '').trim();
+    if (!id) throw new AppError('txid é obrigatório.', 400);
+
+    let efipay: InstanceType<typeof EfiPay>;
+    try {
+      efipay = new EfiPay(this.buildClientOptions());
+    } catch (e) {
+      logger.error('[EfiPaymentService] Falha ao instanciar SDK (detail)', e);
+      throw new AppError('Falha ao inicializar cliente Efí (certificado/credenciais).', 500);
+    }
+
+    try {
+      const res = (await efipay.pixDetailCharge({ txid: id })) as Record<string, unknown>;
+      const status = String(res.status || '').toUpperCase();
+      const paid = status === 'CONCLUIDA';
+      return { provider: 'efi', txid: id, status: status || 'UNKNOWN', paid };
+    } catch (err: unknown) {
+      if (err instanceof AppError) throw err;
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string'
+          ? (err as { message: string }).message
+          : String(err);
+      logger.error('[EfiPaymentService] pixDetailCharge', { msg, err });
+      throw new AppError(msg || 'Erro ao consultar cobrança PIX na Efí.', 502);
     }
   }
 }

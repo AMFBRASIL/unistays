@@ -67,6 +67,9 @@ import {
     Eye,
     EyeOff,
     AlertCircle,
+    QrCode,
+    Copy,
+    Link2,
 } from "lucide-react";
 
 
@@ -111,10 +114,22 @@ interface PropertyData {
     settings?: {
         taxRate?: number;
         serviceFee?: number;
+        guestOrderEnabled?: boolean;
+        guestOrderSlug?: string;
     };
     wifiNetwork?: string;
     wifiPassword?: string;
     status: "active" | "maintenance" | "inactive";
+}
+
+function slugifyPropertyName(input: string): string {
+    return String(input || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 80);
 }
 
 interface PropertyModalProps {
@@ -214,7 +229,7 @@ const steps = [
     { id: 3, title: "Contato", icon: Phone, description: "Canais e visibilidade" },
     { id: 4, title: "Fotos", icon: ImageIcon, description: "Galeria de imagens" },
     { id: 5, title: "Serviços", icon: Sparkles, description: "Amenidades e limpeza" },
-    { id: 6, title: "Wi-Fi", icon: Wifi, description: "Rede e senha para hóspedes" },
+    { id: 6, title: "Acesso", icon: Wifi, description: "Wi-Fi e cardápio do hóspede" },
     { id: 7, title: "Tarifas", icon: DollarSign, description: "Preços e regras" },
 ];
 
@@ -249,7 +264,7 @@ export default function PropertyModal({ open, onOpenChange, property, onSuccess 
         email: "",
         phone: "",
         website: "",
-        settings: { taxRate: 5, serviceFee: 0 },
+        settings: { taxRate: 5, serviceFee: 0, guestOrderEnabled: true, guestOrderSlug: "" },
         wifiNetwork: "",
         wifiPassword: "",
     });
@@ -296,7 +311,11 @@ export default function PropertyModal({ open, onOpenChange, property, onSuccess 
                     },
                     settings: {
                         taxRate: (property as any).settings?.taxRate || 5,
-                        serviceFee: (property as any).settings?.serviceFee || 0
+                        serviceFee: (property as any).settings?.serviceFee || 0,
+                        guestOrderEnabled: (property as any).settings?.guestOrderEnabled !== false,
+                        guestOrderSlug:
+                            (property as any).settings?.guestOrderSlug ||
+                            slugifyPropertyName(property.name || ""),
                     },
                     wifiNetwork: (property as any).wifiNetwork || (property as any).wifi_network || "",
                     wifiPassword: (property as any).wifiPassword || (property as any).wifi_password || "",
@@ -327,7 +346,7 @@ export default function PropertyModal({ open, onOpenChange, property, onSuccess 
                     email: "",
                     phone: "",
                     website: "",
-                    settings: { taxRate: 5, serviceFee: 0 },
+                    settings: { taxRate: 5, serviceFee: 0, guestOrderEnabled: true, guestOrderSlug: "" },
                     wifiNetwork: "",
                     wifiPassword: "",
                 });
@@ -442,7 +461,11 @@ export default function PropertyModal({ open, onOpenChange, property, onSuccess 
                     checkInTime: data.checkInTime,
                     checkOutTime: data.checkOutTime,
                     taxRate: data.settings?.taxRate,
-                    serviceFee: data.settings?.serviceFee
+                    serviceFee: data.settings?.serviceFee,
+                    guestOrderEnabled: data.settings?.guestOrderEnabled !== false,
+                    guestOrderSlug:
+                        slugifyPropertyName(data.settings?.guestOrderSlug || data.name || "") ||
+                        slugifyPropertyName(data.name || ""),
                 },
                 services: {
                     coworking: data.services.coworking,
@@ -493,7 +516,11 @@ export default function PropertyModal({ open, onOpenChange, property, onSuccess 
                     checkInTime: data.checkInTime,
                     checkOutTime: data.checkOutTime,
                     taxRate: data.settings?.taxRate,
-                    serviceFee: data.settings?.serviceFee
+                    serviceFee: data.settings?.serviceFee,
+                    guestOrderEnabled: data.settings?.guestOrderEnabled !== false,
+                    guestOrderSlug:
+                        slugifyPropertyName(data.settings?.guestOrderSlug || data.name || "") ||
+                        slugifyPropertyName(data.name || ""),
                 },
                 services: {
                     coworking: data.services.coworking,
@@ -1159,6 +1186,108 @@ export default function PropertyModal({ open, onOpenChange, property, onSuccess 
                                                             </div>
                                                         </div>
                                                     </div>
+                                                </CardContent>
+                                            </Card>
+
+                                            <Card className="border-teal-500/20 shadow-lg bg-gradient-to-br from-teal-500/5 to-transparent">
+                                                <CardContent className="p-8 space-y-6">
+                                                    <div className="flex items-start justify-between gap-4 flex-wrap">
+                                                        <div>
+                                                            <h3 className="text-xl font-bold mb-2 flex items-center gap-2 text-teal-700 dark:text-teal-400">
+                                                                <QrCode className="w-6 h-6" /> Cardápio do empreendimento
+                                                            </h3>
+                                                            <p className="text-muted-foreground text-sm max-w-xl">
+                                                                URL única do empreendimento para pedidos (convidado com PIX ou hóspede logado com lançamento na conta da estadia).
+                                                            </p>
+                                                        </div>
+                                                        <div className="flex items-center gap-3 rounded-lg bg-muted/40 px-3 py-2">
+                                                            <div className="space-y-0.5">
+                                                                <Label className="text-sm">Ativo</Label>
+                                                                <p className="text-[11px] text-muted-foreground">Liberar /pedir</p>
+                                                            </div>
+                                                            <Switch
+                                                                checked={formData.settings?.guestOrderEnabled !== false}
+                                                                onCheckedChange={(c) =>
+                                                                    setFormData({
+                                                                        ...formData,
+                                                                        settings: { ...formData.settings, guestOrderEnabled: c },
+                                                                    })
+                                                                }
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="space-y-2">
+                                                        <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+                                                            Slug da URL
+                                                        </Label>
+                                                        <div className="relative">
+                                                            <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                                            <Input
+                                                                value={formData.settings?.guestOrderSlug || ""}
+                                                                onChange={(e) =>
+                                                                    setFormData({
+                                                                        ...formData,
+                                                                        settings: {
+                                                                            ...formData.settings,
+                                                                            guestOrderSlug: slugifyPropertyName(e.target.value),
+                                                                        },
+                                                                    })
+                                                                }
+                                                                onBlur={() => {
+                                                                    if (!formData.settings?.guestOrderSlug && formData.name) {
+                                                                        setFormData({
+                                                                            ...formData,
+                                                                            settings: {
+                                                                                ...formData.settings,
+                                                                                guestOrderSlug: slugifyPropertyName(formData.name),
+                                                                            },
+                                                                        });
+                                                                    }
+                                                                }}
+                                                                placeholder={slugifyPropertyName(formData.name) || "meu-empreendimento"}
+                                                                className="pl-9 h-12 font-mono"
+                                                            />
+                                                        </div>
+                                                        <p className="text-xs text-muted-foreground">
+                                                            Só letras minúsculas, números e hífens.
+                                                        </p>
+                                                    </div>
+
+                                                    {(() => {
+                                                        const slug =
+                                                            formData.settings?.guestOrderSlug ||
+                                                            slugifyPropertyName(formData.name) ||
+                                                            "empreendimento";
+                                                        const path = `/pedir/${slug}`;
+                                                        const fullUrl =
+                                                            typeof window !== "undefined"
+                                                                ? `${window.location.origin}${path}`
+                                                                : path;
+                                                        return (
+                                                            <div className="rounded-xl border border-teal-500/25 bg-teal-500/5 p-4 space-y-3">
+                                                                <div className="flex items-center gap-2 text-sm font-medium text-teal-800 dark:text-teal-300">
+                                                                    <Globe className="h-4 w-4" />
+                                                                    URL pública do cardápio
+                                                                </div>
+                                                                <code className="block text-xs sm:text-sm break-all font-mono bg-background/80 rounded-lg px-3 py-2 border">
+                                                                    {fullUrl}
+                                                                </code>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="gap-2"
+                                                                    onClick={() => {
+                                                                        void navigator.clipboard.writeText(fullUrl);
+                                                                        toast.success("URL copiada!");
+                                                                    }}
+                                                                >
+                                                                    <Copy className="h-3.5 w-3.5" /> Copiar URL
+                                                                </Button>
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </CardContent>
                                             </Card>
                                         </div>

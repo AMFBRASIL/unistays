@@ -26,6 +26,7 @@ import AIAutomation from "./pages/AIAutomation";
 import Settings from "./pages/Settings";
 import Reports from "./pages/Reports";
 import BookingEngine from "./pages/BookingEngine";
+import GuestOrder from "./pages/GuestOrder";
 import DayUseEngine from "./pages/DayUseEngine";
 import UserProfile from "./pages/UserProfile";
 import Users from "./pages/Users";
@@ -217,6 +218,10 @@ const App = () => (
               <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
               <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
               <Route path="/booking-engine" element={<BookingEngine />} />
+              <Route path="/pedir/:propertyId/:unitNumber" element={<GuestOrder />} />
+              <Route path="/pedir/:propertyId" element={<GuestOrder />} />
+              <Route path="/order/:propertyId/:unitNumber" element={<GuestOrder />} />
+              <Route path="/order/:propertyId" element={<GuestOrder />} />
               <Route path="/dayuse-engine" element={<ProtectedRoute><DayUseEngine /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
               <Route path="/users" element={<ProtectedRoute requiredPermission="users"><Users /></ProtectedRoute>} />

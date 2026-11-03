@@ -106,6 +106,8 @@ const ensureDataSourceInitialized = async () => {
     await ensureOutboundWebhookSchema();
     const { ensureArrivalsDeparturesPage } = await import('@/services/ensureArrivalsDeparturesPage');
     await ensureArrivalsDeparturesPage();
+    const { ensureGuestOrderSchema } = await import('@/services/ensureGuestOrderSchema');
+    await ensureGuestOrderSchema();
     workflowListenersRegistered = true;
   }
 };
@@ -250,6 +252,8 @@ app.use(`/api/${env.API_VERSION}/email-automations`, emailAutomationRoutes);
 app.use(`/api/${env.API_VERSION}/email-segments`, emailSegmentRoutes);
 app.use(`/api/${env.API_VERSION}/guests`, guestAuthRoutes);
 app.use(`/api/${env.API_VERSION}/booking`, bookingRoutes);
+import guestOrderRoutes from '@/routes/guestOrder.routes';
+app.use(`/api/${env.API_VERSION}/public-orders`, guestOrderRoutes);
 import bookingChannelRoutes from '@/routes/bookingChannel.routes';
 import integrationRoutes from '@/routes/integration.routes';
 import outboundWebhookRoutes from '@/routes/outboundWebhook.routes';

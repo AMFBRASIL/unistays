@@ -1,0 +1,65 @@
+import { AppDataSource } from '@/config/database';
+
+async function addColumnIfMissing(table: string, column: string, ddl: string): Promise<void> {
+  const rows = await AppDataSource.query(
+    `SELECT COUNT(*) AS c FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column],
+  );
+  if (Number(rows?.[0]?.c || 0) === 0) {
+    await AppDataSource.query(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  }
+}
+
+export async function ensureGuestOrderSchema(): Promise<void> {
+  try {
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS guest_orders (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        uuid VARCHAR(36) NOT NULL,
+        order_number VARCHAR(40) NOT NULL,
+        property_id INT UNSIGNED NOT NULL,
+        unit_id INT UNSIGNED NULL,
+        unit_number VARCHAR(50) NULL,
+        guest_name VARCHAR(255) NOT NULL,
+        guest_phone VARCHAR(40) NULL,
+        items_json JSON NOT NULL,
+        total_amount DECIMAL(12,2) NOT NULL,
+        status ENUM('pending_payment','paid','preparing','delivered','cancelled')
+          NOT NULL DEFAULT 'pending_payment',
+        pix_provider VARCHAR(20) NULL,
+        pix_txid VARCHAR(100) NULL,
+        pix_br_code TEXT NULL,
+        transaction_id INT UNSIGNED NULL,
+        notes TEXT NULL,
+        paid_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_guest_orders_uuid (uuid),
+        UNIQUE KEY uq_guest_orders_number (order_number),
+        KEY idx_guest_orders_property (property_id),
+        KEY idx_guest_orders_status (status),
+        KEY idx_guest_orders_txid (pix_txid)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await addColumnIfMissing(
+      'guest_orders',
+      'reservation_id',
+      'reservation_id INT UNSIGNED NULL AFTER property_id',
+    );
+    await addColumnIfMissing(
+      'guest_orders',
+      'guest_id',
+      'guest_id INT UNSIGNED NULL AFTER reservation_id',
+    );
+    await addColumnIfMissing(
+      'guest_orders',
+      'charge_type',
+      `charge_type ENUM('pix','room') NOT NULL DEFAULT 'pix' AFTER status`,
+    );
+  } catch (error) {
+    console.error('[ensureGuestOrderSchema] Falha:', error);
+  }
+}
