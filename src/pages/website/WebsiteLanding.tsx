@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { WebsiteLayout } from "@/components/website/WebsiteLayout";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,9 @@ import {
   Settings2,
   Wallet,
   CalendarDays,
+  HelpCircle,
+  Link2,
+  Lock,
 } from "lucide-react";
 
 // Import images
@@ -190,6 +194,18 @@ const trustedBy = [
 ];
 
 export default function WebsiteLanding() {
+  const [rooms, setRooms] = useState(30);
+  const [occupancy, setOccupancy] = useState(65);
+  const [dailyRate, setDailyRate] = useState(300);
+  const [activeTour, setActiveTour] = useState(0);
+
+  const monthlyRevenue = useMemo(() => {
+    const value = rooms * (occupancy / 100) * dailyRate * 30;
+    return Math.round(value);
+  }, [rooms, occupancy, dailyRate]);
+
+  const additionalRevenue = useMemo(() => Math.round(monthlyRevenue * 0.25), [monthlyRevenue]);
+
   return (
     <WebsiteLayout>
       {/* Hero Section with Full Image Background */}
@@ -326,6 +342,62 @@ export default function WebsiteLanding() {
                 {company}
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Product Tour - Tabs like preview */}
+      <section className="py-20 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <p className="text-sm text-blue-600 font-semibold mb-2">• Tour pelo produto</p>
+          <h2 className="text-3xl sm:text-5xl font-bold text-slate-900 mb-10">
+            Conheça o Uni | Stays por dentro
+          </h2>
+
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-4 space-y-2">
+              {features.map((feature, idx) => {
+                const active = activeTour === idx;
+                return (
+                  <button
+                    key={feature.title}
+                    type="button"
+                    onClick={() => setActiveTour(idx)}
+                    className={`w-full text-left rounded-xl border px-4 py-3 transition-all ${
+                      active
+                        ? "border-blue-500 bg-blue-50/40 shadow-sm"
+                        : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <p className="font-semibold text-slate-900">{feature.title}</p>
+                    {active ? (
+                      <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">{feature.description}</p>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lg:col-span-8">
+              <div className="rounded-2xl border border-slate-200 shadow-sm overflow-hidden bg-white">
+                <div className="h-7 bg-slate-50 border-b border-slate-200 flex items-center justify-center text-[11px] text-slate-500">
+                  app.unistays.com.br
+                </div>
+                <img
+                  src={features[activeTour].image}
+                  alt={features[activeTour].title}
+                  className="w-full aspect-[16/9] object-cover"
+                />
+              </div>
+              <div className="flex justify-center mt-6">
+                <Link to="/contato">
+                  <Button className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md px-8">
+                    Agendar Demonstração
+                    <ArrowRight className="ml-2 w-4 h-4" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -600,6 +672,183 @@ export default function WebsiteLanding() {
               </Button>
             </Link>
           </div>
+        </div>
+      </section>
+
+      {/* ROI Calculator */}
+      <section className="py-24 bg-white border-t border-slate-100">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-14">
+            <Badge className="mb-4 bg-cyan-50 text-cyan-700 border-cyan-200">Calculadora de retorno</Badge>
+            <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-4">Quanto seu hotel pode ganhar?</h2>
+            <p className="text-lg text-slate-600">
+              Ajuste os dados da sua operação e veja uma estimativa baseada no aumento médio de receita de 25%.
+            </p>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-8 items-start">
+            <Card className="border-slate-200 shadow-sm">
+              <CardContent className="p-6 space-y-5">
+                <div>
+                  <div className="flex justify-between text-sm text-slate-600 mb-2">
+                    <span>Quartos</span>
+                    <span className="font-semibold text-slate-900">{rooms}</span>
+                  </div>
+                  <input type="range" min={10} max={200} value={rooms} onChange={(e) => setRooms(Number(e.target.value))} className="w-full" />
+                </div>
+                <div>
+                  <div className="flex justify-between text-sm text-slate-600 mb-2">
+                    <span>Ocupação média</span>
+                    <span className="font-semibold text-slate-900">{occupancy}%</span>
+                  </div>
+                  <input type="range" min={30} max={95} value={occupancy} onChange={(e) => setOccupancy(Number(e.target.value))} className="w-full" />
+                </div>
+                <div>
+                  <div className="flex justify-between text-sm text-slate-600 mb-2">
+                    <span>Diária média</span>
+                    <span className="font-semibold text-slate-900">
+                      {dailyRate.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                    </span>
+                  </div>
+                  <input type="range" min={120} max={1200} step={10} value={dailyRate} onChange={(e) => setDailyRate(Number(e.target.value))} className="w-full" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-blue-200 bg-gradient-to-br from-blue-50 to-cyan-50">
+              <CardContent className="p-6 space-y-4">
+                <div>
+                  <p className="text-sm text-slate-500">Receita mensal atual estimada</p>
+                  <p className="text-3xl font-bold text-slate-900">
+                    {monthlyRevenue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-blue-200">
+                  <p className="text-sm text-slate-500">Potencial adicional por mês</p>
+                  <p className="text-3xl font-bold text-emerald-700">
+                    + {additionalRevenue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                  </p>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Estimativa ilustrativa, não representa garantia de resultado.
+                </p>
+                <Link to="/contato">
+                  <Button className="w-full bg-slate-900 hover:bg-slate-800">Ver isso no meu hotel</Button>
+                </Link>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* Comparison */}
+      <section className="py-24 bg-slate-50 border-t border-slate-100">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-12">
+            <Badge className="mb-4 bg-indigo-50 text-indigo-700 border-indigo-200">Comparativo</Badge>
+            <h2 className="text-3xl sm:text-4xl font-bold text-slate-900">
+              Por que trocar planilhas e sistemas separados
+            </h2>
+          </div>
+          <Card className="border-slate-200 overflow-hidden">
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-100">
+                    <tr>
+                      <th className="text-left p-4 font-semibold text-slate-700">Recurso</th>
+                      <th className="text-center p-4 font-semibold text-slate-700">Planilhas</th>
+                      <th className="text-center p-4 font-semibold text-slate-700">Sistemas separados</th>
+                      <th className="text-center p-4 font-semibold text-blue-700">Uni | Stays</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      "Reservas e disponibilidade em tempo real",
+                      "Sincronização com Booking e Airbnb",
+                      "Financeiro integrado às reservas",
+                      "CRM com WhatsApp, email e SMS",
+                      "Precificação dinâmica com IA",
+                      "Visão consolidada de várias propriedades",
+                    ].map((row) => (
+                      <tr key={row} className="border-t border-slate-100">
+                        <td className="p-4 text-slate-700">{row}</td>
+                        <td className="text-center p-4 text-rose-500">-</td>
+                        <td className="text-center p-4 text-amber-500">Parcial</td>
+                        <td className="text-center p-4 text-emerald-600 font-semibold">Completo</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
+      {/* Integrations */}
+      <section className="py-24 bg-white border-t border-slate-100">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-12">
+            <Badge className="mb-4 bg-emerald-50 text-emerald-700 border-emerald-200">Integrações</Badge>
+            <h2 className="text-3xl sm:text-4xl font-bold text-slate-900">
+              Conectado às ferramentas que você já usa
+            </h2>
+          </div>
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { title: "Canais de venda", text: "Booking, Airbnb, channel managers e motor de reservas próprio." },
+              { title: "Pagamentos", text: "Gateways de pagamento, PIX e split de recebíveis." },
+              { title: "Operação", text: "Fechaduras eletrônicas, WhatsApp, email e SMS." },
+              { title: "Gestão", text: "ERPs, BI e API personalizada para integrações avançadas." },
+            ].map((item) => (
+              <Card key={item.title} className="border-slate-200">
+                <CardContent className="p-5">
+                  <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center mb-3">
+                    <Link2 className="w-5 h-5 text-slate-700" />
+                  </div>
+                  <h3 className="font-semibold text-slate-900 mb-1">{item.title}</h3>
+                  <p className="text-sm text-slate-600">{item.text}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Trust + FAQ */}
+      <section className="py-24 bg-slate-900 text-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-2 gap-8">
+          <Card className="bg-white/5 border-white/10">
+            <CardContent className="p-6">
+              <Badge className="mb-4 bg-white/10 text-white border-white/20">Central de confiança</Badge>
+              <h3 className="text-2xl font-bold mb-4">Seus dados e sua operação protegidos</h3>
+              <ul className="space-y-3 text-slate-200">
+                <li className="flex gap-2"><Lock className="w-4 h-4 mt-1" /> LGPD e privacidade no tratamento de dados.</li>
+                <li className="flex gap-2"><Shield className="w-4 h-4 mt-1" /> Uptime garantido com monitoramento contínuo.</li>
+                <li className="flex gap-2"><Clock className="w-4 h-4 mt-1" /> Suporte premium em português todos os dias.</li>
+              </ul>
+            </CardContent>
+          </Card>
+          <Card className="bg-white/5 border-white/10">
+            <CardContent className="p-6">
+              <Badge className="mb-4 bg-white/10 text-white border-white/20">Perguntas frequentes</Badge>
+              <h3 className="text-2xl font-bold mb-4">Tire suas dúvidas</h3>
+              <div className="space-y-3 text-slate-200 text-sm">
+                {[
+                  "Posso testar antes de contratar? Sim, 14 dias grátis.",
+                  "Serve para o meu tipo de propriedade? Sim, de pousadas a redes.",
+                  "Funciona com Booking e Airbnb? Sim, com integrações de mercado.",
+                  "Consigo gerenciar várias propriedades? Sim, com visão consolidada.",
+                ].map((faq) => (
+                  <div key={faq} className="flex gap-2">
+                    <HelpCircle className="w-4 h-4 mt-0.5 text-cyan-300" />
+                    <p>{faq}</p>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </section>
 
