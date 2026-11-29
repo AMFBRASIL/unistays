@@ -4110,6 +4110,7 @@ class ApiClient {
         categoryName?: string | null;
         bucket: 'bebidas' | 'alimentos' | 'outros';
         stockQuantity: number;
+        trackInventory?: boolean;
       }>;
       pixAvailable: boolean;
       publicUrlPath?: string;

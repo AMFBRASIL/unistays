@@ -36,6 +36,7 @@ type MenuProduct = {
   categoryName?: string | null;
   bucket: "bebidas" | "alimentos" | "outros";
   stockQuantity: number;
+  trackInventory?: boolean;
 };
 
 type CartLine = { product: MenuProduct; quantity: number };
@@ -288,7 +289,12 @@ export default function GuestOrder() {
       const product = byId.get(Number(line.productId));
       const qty = Math.floor(Number(line.quantity) || 0);
       if (!product || qty < 1) continue;
-      restored.push({ product, quantity: qty });
+      const max =
+        product.trackInventory === false
+          ? 999
+          : Math.max(0, Math.floor(Number(product.stockQuantity) || 0));
+      if (max < 1) continue;
+      restored.push({ product, quantity: Math.min(qty, max) });
     }
     if (restored.length) setCart(restored);
     setCartHydrated(true);
@@ -344,22 +350,49 @@ export default function GuestOrder() {
   const cartTotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
   const qtyOf = (id: number) => cart.find((c) => c.product.id === id)?.quantity || 0;
 
+  const maxQtyFor = (product: MenuProduct) => {
+    if (product.trackInventory === false) return 999;
+    return Math.max(0, Math.floor(Number(product.stockQuantity) || 0));
+  };
+
+  const canAddMore = (product: MenuProduct, currentQty: number) =>
+    currentQty < maxQtyFor(product);
+
   const addProduct = (product: MenuProduct) => {
+    const max = maxQtyFor(product);
+    if (max < 1) {
+      toast.error("Produto sem estoque no momento.");
+      return;
+    }
     setCart((prev) => {
       const i = prev.findIndex((l) => l.product.id === product.id);
       if (i >= 0) {
+        const nextQty = prev[i].quantity + 1;
+        if (nextQty > max) {
+          toast.error(`Estoque disponível: ${max}`);
+          return prev;
+        }
         const next = [...prev];
-        next[i] = { ...next[i], quantity: next[i].quantity + 1 };
+        next[i] = { ...next[i], quantity: nextQty, product };
         return next;
       }
       return [...prev, { product, quantity: 1 }];
     });
   };
 
-  const setQty = (productId: number, quantity: number) => {
+  const setQty = (productId: number, quantity: number, product?: MenuProduct) => {
     setCart((prev) => {
+      const line = prev.find((l) => l.product.id === productId);
+      const p = product || line?.product;
+      if (!p) return prev;
       if (quantity <= 0) return prev.filter((l) => l.product.id !== productId);
-      return prev.map((l) => (l.product.id === productId ? { ...l, quantity } : l));
+      const max = maxQtyFor(p);
+      const capped = Math.min(quantity, max);
+      if (capped < quantity) toast.error(`Estoque disponível: ${max}`);
+      if (capped <= 0) return prev.filter((l) => l.product.id !== productId);
+      return prev.map((l) =>
+        l.product.id === productId ? { ...l, quantity: capped, product: p } : l,
+      );
     });
   };
 
@@ -909,26 +942,48 @@ export default function GuestOrder() {
                     {p.description && (
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2">{p.description}</p>
                     )}
-                    <div className="mt-auto pt-3 flex justify-end">
+                    <div className="mt-auto pt-3 flex items-center justify-between gap-2">
+                      <p
+                        className={cn(
+                          "text-[11px] font-semibold",
+                          maxQtyFor(p) <= 0
+                            ? "text-rose-500"
+                            : maxQtyFor(p) <= 3
+                              ? "text-amber-600"
+                              : "text-slate-500",
+                        )}
+                      >
+                        {p.trackInventory === false
+                          ? "Disponível"
+                          : maxQtyFor(p) <= 0
+                            ? "Sem estoque"
+                            : `Estoque: ${maxQtyFor(p)}`}
+                      </p>
                       {qty === 0 ? (
                         <button
+                          type="button"
+                          disabled={!canAddMore(p, 0)}
                           onClick={() => addProduct(p)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0b4a52] text-white text-sm font-semibold px-3.5 py-1.5 hover:bg-[#073a40] transition"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0b4a52] text-white text-sm font-semibold px-3.5 py-1.5 hover:bg-[#073a40] transition disabled:opacity-40 disabled:pointer-events-none disabled:bg-slate-400"
                         >
-                          <Plus className="h-4 w-4" /> Adicionar
+                          <Plus className="h-4 w-4" />{" "}
+                          {maxQtyFor(p) <= 0 ? "Indisponível" : "Adicionar"}
                         </button>
                       ) : (
                         <div className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50/80 p-1">
                           <button
-                            onClick={() => setQty(p.id, qty - 1)}
+                            type="button"
+                            onClick={() => setQty(p.id, qty - 1, p)}
                             className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm"
                           >
                             <Minus className="h-4 w-4" />
                           </button>
                           <span className="w-8 text-center font-bold text-sm">{qty}</span>
                           <button
-                            onClick={() => setQty(p.id, qty + 1)}
-                            className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center"
+                            type="button"
+                            disabled={!canAddMore(p, qty)}
+                            onClick={() => setQty(p.id, qty + 1, p)}
+                            className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none disabled:bg-slate-400"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -973,29 +1028,38 @@ export default function GuestOrder() {
               </button>
             </div>
             <ul className="space-y-3 mb-5">
-              {cart.map((l) => (
+              {cart.map((l) => {
+                const max = maxQtyFor(l.product);
+                return (
                 <li key={l.product.id} className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium truncate">{l.product.name}</p>
-                    <p className="text-xs text-slate-500">{money(l.product.price)} · un.</p>
+                    <p className="text-xs text-slate-500">
+                      {money(l.product.price)} · un.
+                      {l.product.trackInventory !== false ? ` · estoque ${max}` : ""}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => setQty(l.product.id, l.quantity - 1)}
+                      type="button"
+                      onClick={() => setQty(l.product.id, l.quantity - 1, l.product)}
                       className="h-8 w-8 rounded-full border flex items-center justify-center"
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
                     <span className="w-6 text-center font-bold">{l.quantity}</span>
                     <button
-                      onClick={() => setQty(l.product.id, l.quantity + 1)}
-                      className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center"
+                      type="button"
+                      disabled={!canAddMore(l.product, l.quantity)}
+                      onClick={() => setQty(l.product.id, l.quantity + 1, l.product)}
+                      className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none disabled:bg-slate-400"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </li>
-              ))}
+              );
+              })}
             </ul>
             <div className="flex items-center justify-between text-lg font-bold mb-4">
               <span>Total</span>

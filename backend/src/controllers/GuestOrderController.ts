@@ -184,6 +184,7 @@ export class GuestOrderController {
             categoryName,
             bucket: classifyBucket(categoryName),
             stockQuantity: stock,
+            trackInventory: track,
           };
         })
         .filter(Boolean);
