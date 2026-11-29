@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
+import fs from 'fs';
 import QRCode from 'qrcode';
 import { createStaticPix, hasError } from 'pix-utils';
 import { AppDataSource } from '@/config/database';
@@ -9,6 +10,8 @@ import { PaymentMethod } from '@/entities/PaymentMethod.entity';
 import { Transaction, TransactionStatus, TransactionType } from '@/entities/Transaction.entity';
 import { Reservation, ReservationStatus } from '@/entities/Reservation.entity';
 import { ensureGuestOrderSchema } from '@/services/ensureGuestOrderSchema';
+import { IAService } from '@/services/IAService';
+import { StorageService } from '@/services/StorageService';
 import type { GuestAuthRequest } from '@/middlewares/guestAuth.middleware';
 
 type OrderItemInput = { productId: number; quantity: number };
@@ -887,13 +890,235 @@ export class GuestOrderController {
     );
   }
 
+  /**
+   * POST /public-orders/:uuid/proof — upload do comprovante + análise IA
+   * - IA confere valor/data/PIX → libera (paid)
+   * - Se IA falhar ou não bater → awaiting_proof (staff valida manualmente)
+   */
+  async submitProof(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.ensureSchema();
+      const uuid = String(req.params.uuid || '').trim();
+      if (!uuid) throw new AppError('Pedido inválido.', 400);
+      if (!req.file) throw new AppError('Envie o comprovante em imagem (JPG/PNG/WEBP) ou PDF.', 400);
+
+      const rows = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [uuid]);
+      if (!rows?.length) throw new AppError('Pedido não encontrado.', 404);
+      let order = rows[0];
+
+      if (['paid', 'preparing', 'delivered'].includes(String(order.status))) {
+        res.json({
+          success: true,
+          data: {
+            orderUuid: order.uuid,
+            status: order.status,
+            aiStatus: order.proof_ai_status || 'matched',
+            alreadyPaid: true,
+            message: 'Pedido já liberado.',
+          },
+        });
+        return;
+      }
+
+      if (String(order.status) === 'cancelled') {
+        throw new AppError('Pedido cancelado.', 400);
+      }
+
+      // Efí: só aceita comprovante se a cobrança estiver paga no gateway
+      if (
+        String(order.status) === 'pending_payment' &&
+        order.pix_provider === 'efi' &&
+        order.pix_txid
+      ) {
+        const detail = await PaymentService.getPixChargeStatus(String(order.pix_txid));
+        if (!detail.paid) {
+          throw new AppError(
+            'Pagamento ainda não identificado no PIX. Conclua a transferência e tente novamente.',
+            402,
+          );
+        }
+      }
+
+      if (String(order.status) === 'pending_payment') {
+        await this.markAwaitingProof(order);
+        const refreshed = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [
+          uuid,
+        ]);
+        order = refreshed[0];
+      }
+
+      const mime = String(req.file.mimetype || '');
+      const isImage = /^image\/(jpeg|jpg|png|webp)$/i.test(mime);
+      const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(req.file.originalname || '');
+
+      if (!isImage && !isPdf) {
+        throw new AppError('Formato inválido. Use JPG, PNG, WEBP ou PDF.', 400);
+      }
+
+      const folder = `guest-orders/${order.property_id}/${order.uuid}`;
+      const uploaded = await StorageService.uploadFile(req.file, req, folder);
+      const proofUrl = uploaded.fullUrl || uploaded.url;
+
+      let aiStatus: 'none' | 'matched' | 'mismatch' | 'inconclusive' | 'error' = 'none';
+      let aiPayload: Record<string, unknown> = {};
+      let autoLiberate = false;
+
+      const expectedAmount = Number(order.total_amount) || 0;
+      const todaySp = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+
+      if (isImage) {
+        try {
+          const filePath = req.file.path;
+          const buf = fs.readFileSync(filePath);
+          const base64 = buf.toString('base64');
+          const vision = await IAService.sendVisionPrompt(
+            `Analise este comprovante de pagamento PIX brasileiro por completo.
+Pedido esperado:
+- número: ${order.order_number}
+- valor: R$ ${expectedAmount.toFixed(2)}
+- data de referência (hoje America/Sao_Paulo): ${todaySp}
+- nome do pagador informado: ${order.guest_name || '-'}
+
+Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown) no formato:
+{
+  "isPixReceipt": true/false,
+  "amount": number|null,
+  "currency": "BRL",
+  "date": "YYYY-MM-DD"|null,
+  "time": "HH:MM"|null,
+  "payerName": string|null,
+  "receiverName": string|null,
+  "pixKey": string|null,
+  "txid": string|null,
+  "institution": string|null,
+  "statusText": string|null,
+  "confidence": 0.0-1.0,
+  "summary": "resumo curto em português",
+  "mismatchReasons": ["..."]
+}`,
+            { base64, mimeType: mime },
+            {
+              temperature: 0.1,
+              maxTokens: 1200,
+              systemPrompt:
+                'Você é auditor de comprovantes PIX. Seja rigoroso com valor e data. Responda só JSON.',
+            },
+            Number(order.property_id) || undefined,
+          );
+
+          const raw = vision.content.replace(/```json|```/g, '').trim();
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          aiPayload = { ...parsed, model: vision.model || null };
+
+          const amount = Number(parsed.amount);
+          const dateStr = parsed.date != null ? String(parsed.date).slice(0, 10) : '';
+          const confidence = Number(parsed.confidence) || 0;
+          const isPix = Boolean(parsed.isPixReceipt);
+          const amountOk =
+            Number.isFinite(amount) && Math.abs(amount - expectedAmount) <= 0.05;
+          const dateOk =
+            !dateStr ||
+            dateStr === todaySp ||
+            (() => {
+              const d = new Date(`${dateStr}T12:00:00`);
+              const t = new Date(`${todaySp}T12:00:00`);
+              const diff = Math.abs(t.getTime() - d.getTime()) / 86400000;
+              return diff <= 1;
+            })();
+
+          if (isPix && amountOk && dateOk && confidence >= 0.7) {
+            aiStatus = 'matched';
+            autoLiberate = true;
+          } else if (isPix && Number.isFinite(amount) && !amountOk) {
+            aiStatus = 'mismatch';
+          } else {
+            aiStatus = 'inconclusive';
+          }
+          aiPayload.match = { amountOk, dateOk, confidence, expectedAmount, todaySp };
+        } catch (e: any) {
+          console.error('[GuestOrder] AI proof:', e);
+          aiStatus = 'error';
+          aiPayload = { error: e?.message || 'Falha na análise da IA' };
+        }
+      } else {
+        // PDF: armazena e deixa para aprovação manual (visão de imagem)
+        aiStatus = 'inconclusive';
+        aiPayload = {
+          summary:
+            'Comprovante em PDF recebido. A análise automática por imagem não se aplica — aguarde validação do funcionário no bar.',
+          pdf: true,
+        };
+      }
+
+      await AppDataSource.query(
+        `UPDATE guest_orders
+         SET proof_url = ?, proof_ai_status = ?, proof_ai_json = ?, updated_at = NOW()
+         WHERE uuid = ?`,
+        [proofUrl, aiStatus, JSON.stringify(aiPayload), uuid],
+      );
+
+      if (autoLiberate) {
+        const fresh = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [
+          uuid,
+        ]);
+        await this.markPaidAndFinance(fresh[0]);
+      }
+
+      const finalRows = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [
+        uuid,
+      ]);
+      const final = finalRows[0];
+
+      // limpar temp do multer se ainda existir
+      try {
+        if (req.file.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+      } catch {
+        /* ignore */
+      }
+
+      res.json({
+        success: true,
+        data: {
+          orderUuid: final.uuid,
+          orderNumber: final.order_number,
+          status: final.status,
+          aiStatus,
+          proofUrl,
+          autoLiberated: autoLiberate,
+          summary:
+            (aiPayload.summary as string) ||
+            (autoLiberate
+              ? 'Comprovante validado pela IA. Pedido liberado.'
+              : 'Comprovante enviado. Aguarde o funcionário do bar validar e liberar o preparo.'),
+          ai: aiPayload,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   private mapStaffOrder(row: any) {
     let items: unknown[] = [];
+    let proofAi: unknown = null;
     try {
       items =
         typeof row.items_json === 'string' ? JSON.parse(row.items_json) : row.items_json || [];
     } catch {
       items = [];
+    }
+    try {
+      proofAi =
+        typeof row.proof_ai_json === 'string'
+          ? JSON.parse(row.proof_ai_json)
+          : row.proof_ai_json || null;
+    } catch {
+      proofAi = null;
     }
     return {
       id: Number(row.id),
@@ -910,6 +1135,9 @@ export class GuestOrderController {
       reservationId: row.reservation_id != null ? Number(row.reservation_id) : null,
       notes: row.notes ? String(row.notes) : null,
       items,
+      proofUrl: row.proof_url ? String(row.proof_url) : null,
+      proofAiStatus: row.proof_ai_status ? String(row.proof_ai_status) : 'none',
+      proofAi,
       paidAt: row.paid_at || null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,

@@ -8,6 +8,7 @@ import {
   Beer,
   CheckCircle2,
   Copy,
+  FileImage,
   KeyRound,
   Loader2,
   LogIn,
@@ -16,6 +17,7 @@ import {
   QrCode,
   ShoppingBag,
   Sparkles,
+  Upload,
   UserRound,
   UtensilsCrossed,
   Wine,
@@ -150,6 +152,10 @@ export default function GuestOrder() {
   const [polling, setPolling] = useState(false);
   const [paid, setPaid] = useState(false);
   const [awaitingProof, setAwaitingProof] = useState(false);
+  const [proofStep, setProofStep] = useState(false);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofSummary, setProofSummary] = useState<string | null>(null);
+  const [analyzingProof, setAnalyzingProof] = useState(false);
   const [roomChargeDone, setRoomChargeDone] = useState<{
     orderNumber: string;
     unitLabel: string;
@@ -442,6 +448,9 @@ export default function GuestOrder() {
       setCartOpen(false);
       setPaid(false);
       setAwaitingProof(false);
+      setProofStep(false);
+      setProofFile(null);
+      setProofSummary(null);
       toast.success("PIX gerado! Escaneie ou copie o código.");
     } catch (e: any) {
       toast.error(e?.message || "Erro ao criar pedido.");
@@ -479,26 +488,51 @@ export default function GuestOrder() {
     };
   }, [pixOpen, pix?.orderUuid, paid]);
 
-  const confirmPaidManual = async () => {
+  /** Abre etapa de upload do comprovante (não libera o pedido ainda) */
+  const openProofUpload = () => {
+    setProofStep(true);
+    setProofFile(null);
+    setProofSummary(null);
+  };
+
+  const submitProofFile = async () => {
     if (!pix?.orderUuid) return;
+    if (!proofFile) {
+      toast.error("Selecione a imagem ou o PDF do comprovante.");
+      return;
+    }
+    setAnalyzingProof(true);
     setSubmitting(true);
     try {
-      const res = await api.confirmPublicOrderPaid(pix.orderUuid);
-      if (!res.success) throw new Error(res.error?.message || "Pagamento ainda não identificado.");
-      const st = res.data?.status;
+      // PIX estático / Efí: se ainda pending, move para awaiting_proof antes (confirm-paid)
+      try {
+        await api.confirmPublicOrderPaid(pix.orderUuid);
+      } catch {
+        /* se já estiver awaiting_proof, segue para upload */
+      }
+
+      const res = await api.submitPublicOrderProof(pix.orderUuid, proofFile);
+      if (!res.success || !res.data) {
+        throw new Error(res.error?.message || "Não foi possível analisar o comprovante.");
+      }
+
       clearCartAndSession();
-      if (st === "paid" || st === "preparing" || st === "delivered") {
+      setProofSummary(res.data.summary || null);
+      setProofStep(false);
+
+      if (res.data.autoLiberated || res.data.status === "paid") {
         setAwaitingProof(false);
         setPaid(true);
-        toast.success("Pagamento validado!");
+        toast.success("Comprovante validado pela IA! Pedido liberado.");
       } else {
-        setAwaitingProof(true);
         setPaid(false);
-        toast.success("Pedido na fila do bar. Mostre o comprovante do PIX ao funcionário.");
+        setAwaitingProof(true);
+        toast.message("Comprovante enviado. Aguarde o bar aprovar manualmente.");
       }
     } catch (e: any) {
-      toast.error(e?.message || "Aguarde a confirmação do PIX.");
+      toast.error(e?.message || "Falha ao enviar comprovante.");
     } finally {
+      setAnalyzingProof(false);
       setSubmitting(false);
     }
   };
@@ -1022,8 +1056,11 @@ export default function GuestOrder() {
                 <p className="text-slate-600">
                   {pix.orderNumber}
                   <br />
-                  O bar validou seu comprovante. Em breve entregam no local.
+                  Comprovante validado. Em breve a equipe entrega no local.
                 </p>
+                {proofSummary ? (
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">{proofSummary}</p>
+                ) : null}
                 <button
                   className="mt-4 rounded-full bg-[#073a40] text-white px-6 py-3 font-semibold"
                   onClick={() => {
@@ -1031,6 +1068,7 @@ export default function GuestOrder() {
                     setPix(null);
                     setPaid(false);
                     setAwaitingProof(false);
+                    setProofStep(false);
                   }}
                 >
                   Fazer novo pedido
@@ -1040,21 +1078,20 @@ export default function GuestOrder() {
               <div className="py-8 text-center space-y-4">
                 <Loader2 className="h-14 w-14 text-amber-500 mx-auto animate-spin" />
                 <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
-                  Mostre o comprovante no bar
+                  Aguardando o bar
                 </h2>
                 <p className="text-slate-600 max-w-sm mx-auto text-sm leading-relaxed">
                   Pedido <strong>{pix.orderNumber}</strong> · {money(pix.amount)}
                   <br />
                   <br />
-                  Seu pedido já está na fila do bar como{" "}
-                  <strong>aguardando comprovante</strong>. Dirija-se ao funcionário e mostre o
-                  comprovante do PIX no celular. Só depois da aprovação o preparo começa.
+                  {proofSummary ||
+                    "Seu comprovante foi enviado. Se a IA não conseguiu confirmar sozinha, o funcionário do bar precisa aprovar na tela de pedidos."}
                 </p>
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 max-w-sm mx-auto">
-                  <p className="font-semibold mb-1">Próximo passo</p>
+                  <p className="font-semibold mb-1">Se precisar</p>
                   <p className="text-amber-900/90">
-                    Vá até o bar/piscina com o comprovante aberto no app do banco. O atendente vai
-                    confirmar o pagamento na tela de pedidos.
+                    Mostre o comprovante do PIX no celular ao atendente. Ele clica em{" "}
+                    <strong>Cliente mostrou comprovante</strong> para liberar o preparo.
                   </p>
                 </div>
                 <button
@@ -1063,9 +1100,68 @@ export default function GuestOrder() {
                     setPixOpen(false);
                     setPix(null);
                     setAwaitingProof(false);
+                    setProofStep(false);
                   }}
                 >
                   Entendi
+                </button>
+              </div>
+            ) : proofStep ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+                    Enviar comprovante
+                  </h2>
+                  <button
+                    onClick={() => {
+                      setProofStep(false);
+                      setProofFile(null);
+                    }}
+                    className="p-2 rounded-full hover:bg-slate-100"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <p className="text-sm text-slate-600">
+                  Pedido <strong>{pix.orderNumber}</strong> · {money(pix.amount)}
+                  <br />
+                  Anexe a <strong>imagem</strong> ou o <strong>PDF</strong> do comprovante PIX. Nossa IA
+                  confere valor e data; se não conseguir, o bar aprova manualmente.
+                </p>
+                <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/50 px-4 py-8 cursor-pointer hover:bg-teal-50 transition">
+                  <FileImage className="h-10 w-10 text-teal-700" />
+                  <span className="text-sm font-semibold text-[#073a40]">
+                    {proofFile ? proofFile.name : "Toque para escolher arquivo"}
+                  </span>
+                  <span className="text-xs text-slate-500">JPG, PNG, WEBP ou PDF · até 10 MB</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    className="hidden"
+                    onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                <button
+                  disabled={submitting || analyzingProof || !proofFile}
+                  onClick={() => void submitProofFile()}
+                  className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 inline-flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {analyzingProof ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin" /> Analisando com IA…
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-5 w-5" /> Enviar e analisar comprovante
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-sm text-slate-500 underline"
+                  onClick={() => setProofStep(false)}
+                >
+                  Voltar ao QR Code
                 </button>
               </div>
             ) : (
@@ -1111,18 +1207,18 @@ export default function GuestOrder() {
                       Importante
                     </p>
                     <p className="text-sm text-amber-950/90 leading-snug">
-                      Depois de pagar, toque em <strong>Já paguei — confirmar</strong> e{" "}
-                      <strong>mostre o comprovante do PIX</strong> ao funcionário do bar. Ele precisa
-                      aprovar na tela de pedidos para o preparo começar.
+                      Depois de pagar, toque em <strong>Já paguei — confirmar</strong> e anexe o{" "}
+                      <strong>comprovante</strong> (foto ou PDF). A IA confere valor e data. Se não
+                      conseguir validar, o pedido fica no bar para o funcionário aprovar.
                     </p>
                   </div>
 
                   <button
                     disabled={submitting}
-                    onClick={() => void confirmPaidManual()}
+                    onClick={openProofUpload}
                     className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 disabled:opacity-60"
                   >
-                    {submitting ? "Enviando…" : "Já paguei — confirmar"}
+                    Já paguei — confirmar
                   </button>
                 </div>
               </>

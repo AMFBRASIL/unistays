@@ -44,6 +44,9 @@ type GuestOrderRow = {
   propertyId: number;
   propertyName?: string | null;
   items: GuestOrderItem[];
+  proofUrl?: string | null;
+  proofAiStatus?: string;
+  proofAi?: { summary?: string; amount?: number; confidence?: number; match?: unknown } | null;
   paidAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -568,6 +571,29 @@ function OrderCard({
           </li>
         ))}
       </ul>
+
+      {proofMode && (order.proofUrl || order.proofAi?.summary || order.proofAiStatus) ? (
+        <div className="mb-3 rounded-xl border border-orange-400/25 bg-orange-500/10 p-2.5 space-y-2">
+          {order.proofUrl ? (
+            <a
+              href={order.proofUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-semibold text-orange-100 underline underline-offset-2"
+            >
+              Ver comprovante enviado
+            </a>
+          ) : null}
+          {order.proofAiStatus && order.proofAiStatus !== "none" ? (
+            <p className="text-[11px] uppercase tracking-wide text-orange-200/80">
+              IA: {order.proofAiStatus}
+            </p>
+          ) : null}
+          {order.proofAi?.summary ? (
+            <p className="text-xs text-slate-200 leading-snug">{String(order.proofAi.summary)}</p>
+          ) : null}
+        </div>
+      ) : null}
 
       {proofMode ? (
         <div className="space-y-2">

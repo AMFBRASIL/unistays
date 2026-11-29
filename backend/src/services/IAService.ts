@@ -205,6 +205,50 @@ export class IAService {
   }
 
   /**
+   * Enviar prompt + imagem (visão) — OpenAI gpt-4o / gpt-4o-mini.
+   * Outros provedores: lança erro amigável para fallback manual.
+   */
+  static async sendVisionPrompt(
+    prompt: string,
+    image: { base64: string; mimeType: string },
+    options: AIPromptOptions = {},
+    propertyId?: number,
+  ): Promise<AIResponse> {
+    const config = await this.getAiConfig(propertyId);
+    if (!config) {
+      throw new AppError(
+        'Nenhuma configuração de IA ativa encontrada. Configure uma IA em Configurações > IA.',
+        400,
+      );
+    }
+    if (!config.apiKey) {
+      throw new AppError('API Key não configurada para o provedor de IA', 400);
+    }
+    if (config.provider !== 'openai' && config.provider !== 'azure') {
+      throw new AppError(
+        `Análise de imagem não suportada para o provedor "${config.provider}". Use OpenAI.`,
+        501,
+      );
+    }
+
+    const temperature = options.temperature ?? config.temperature ?? 0.2;
+    const maxTokens = options.maxTokens ?? config.maxTokens ?? 1500;
+    let model = options.model ?? config.model ?? 'gpt-4o-mini';
+    model = this.resolveOpenAIModel(model);
+    // Modelos só-texto antigos → forçar visão
+    if (/^gpt-3\.5/i.test(model) || model === 'gpt-4') {
+      model = 'gpt-4o-mini';
+    }
+
+    return this.callOpenAIVision(config, prompt, image, {
+      temperature,
+      maxTokens,
+      model,
+      systemPrompt: options.systemPrompt,
+    });
+  }
+
+  /**
    * Chamada para OpenAI
    * Usa sempre os dados configurados na tabela ai_configs (API key, model, etc.)
    */
@@ -228,6 +272,45 @@ export class IAService {
     messages.push({ role: 'user', content: prompt });
 
     const model = IAService.resolveOpenAIModel(options.model);
+    return this.postOpenAIChat(config, apiKey, model, messages, options);
+  }
+
+  private static async callOpenAIVision(
+    config: AiConfig,
+    prompt: string,
+    image: { base64: string; mimeType: string },
+    options: AIPromptOptions & { systemPrompt?: string },
+  ): Promise<AIResponse> {
+    const apiKey = config.apiKey?.trim() || null;
+    if (!apiKey) {
+      throw new AppError('API Key da OpenAI não configurada.', 400);
+    }
+
+    const mime = image.mimeType || 'image/jpeg';
+    const dataUrl = `data:${mime};base64,${image.base64}`;
+    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: any }> = [];
+    if (options.systemPrompt) {
+      messages.push({ role: 'system', content: options.systemPrompt });
+    }
+    messages.push({
+      role: 'user',
+      content: [
+        { type: 'text', text: prompt },
+        { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+      ],
+    });
+
+    const model = IAService.resolveOpenAIModel(options.model || 'gpt-4o-mini');
+    return this.postOpenAIChat(config, apiKey, model, messages, options);
+  }
+
+  private static async postOpenAIChat(
+    config: AiConfig,
+    apiKey: string,
+    model: string,
+    messages: Array<{ role: string; content: any }>,
+    options: AIPromptOptions,
+  ): Promise<AIResponse> {
     const body = {
       model,
       messages,

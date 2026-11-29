@@ -71,6 +71,22 @@ export async function ensureGuestOrderSchema(): Promise<void> {
     } catch (e) {
       console.warn('[ensureGuestOrderSchema] ALTER status enum:', e);
     }
+
+    await addColumnIfMissing(
+      'guest_orders',
+      'proof_url',
+      'proof_url TEXT NULL AFTER notes',
+    );
+    await addColumnIfMissing(
+      'guest_orders',
+      'proof_ai_status',
+      `proof_ai_status ENUM('none','matched','mismatch','inconclusive','error') NOT NULL DEFAULT 'none' AFTER proof_url`,
+    );
+    await addColumnIfMissing(
+      'guest_orders',
+      'proof_ai_json',
+      'proof_ai_json JSON NULL AFTER proof_ai_status',
+    );
   } catch (error) {
     console.error('[ensureGuestOrderSchema] Falha:', error);
   }

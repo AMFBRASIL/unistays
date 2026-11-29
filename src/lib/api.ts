@@ -4232,6 +4232,33 @@ class ApiClient {
     });
   }
 
+  async submitPublicOrderProof(
+    uuid: string,
+    file: File,
+  ): Promise<
+    ApiResponse<{
+      orderUuid: string;
+      orderNumber?: string;
+      status: string;
+      aiStatus: string;
+      proofUrl?: string;
+      autoLiberated?: boolean;
+      summary?: string;
+      alreadyPaid?: boolean;
+      ai?: Record<string, unknown>;
+    }>
+  > {
+    const form = new FormData();
+    form.append('proof', file);
+    return this.request(
+      `/public-orders/${encodeURIComponent(uuid)}/proof`,
+      { method: 'POST', body: form },
+      false,
+      false,
+      true,
+    );
+  }
+
   async getGuestOrdersStaff(params?: {
     propertyId?: number;
     status?: string;
