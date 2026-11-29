@@ -494,7 +494,7 @@ export default function GuestOrder() {
       } else {
         setAwaitingProof(true);
         setPaid(false);
-        toast.success("Pedido enviado! Mostre o comprovante do PIX à equipe do bar.");
+        toast.success("Pedido na fila do bar. Mostre o comprovante do PIX ao funcionário.");
       }
     } catch (e: any) {
       toast.error(e?.message || "Aguarde a confirmação do PIX.");
@@ -1017,12 +1017,12 @@ export default function GuestOrder() {
               <div className="py-10 text-center space-y-4">
                 <CheckCircle2 className="h-16 w-16 text-emerald-500 mx-auto" />
                 <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
-                  Pedido confirmado!
+                  Pedido liberado!
                 </h2>
                 <p className="text-slate-600">
                   {pix.orderNumber}
                   <br />
-                  Em breve a equipe entrega no local.
+                  O bar validou seu comprovante. Em breve entregam no local.
                 </p>
                 <button
                   className="mt-4 rounded-full bg-[#073a40] text-white px-6 py-3 font-semibold"
@@ -1037,25 +1037,35 @@ export default function GuestOrder() {
                 </button>
               </div>
             ) : awaitingProof ? (
-              <div className="py-10 text-center space-y-4">
+              <div className="py-8 text-center space-y-4">
                 <Loader2 className="h-14 w-14 text-amber-500 mx-auto animate-spin" />
                 <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
-                  Aguardando comprovante
+                  Mostre o comprovante no bar
                 </h2>
-                <p className="text-slate-600 max-w-sm mx-auto">
-                  Pedido <strong>{pix.orderNumber}</strong>
+                <p className="text-slate-600 max-w-sm mx-auto text-sm leading-relaxed">
+                  Pedido <strong>{pix.orderNumber}</strong> · {money(pix.amount)}
                   <br />
-                  Mostre o comprovante do PIX à equipe do bar. Assim que validarem, o preparo começa.
+                  <br />
+                  Seu pedido já está na fila do bar como{" "}
+                  <strong>aguardando comprovante</strong>. Dirija-se ao funcionário e mostre o
+                  comprovante do PIX no celular. Só depois da aprovação o preparo começa.
                 </p>
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 max-w-sm mx-auto">
+                  <p className="font-semibold mb-1">Próximo passo</p>
+                  <p className="text-amber-900/90">
+                    Vá até o bar/piscina com o comprovante aberto no app do banco. O atendente vai
+                    confirmar o pagamento na tela de pedidos.
+                  </p>
+                </div>
                 <button
-                  className="mt-4 rounded-full border border-slate-200 text-slate-700 px-6 py-3 font-semibold"
+                  className="mt-2 rounded-full border border-slate-200 text-slate-700 px-6 py-3 font-semibold"
                   onClick={() => {
                     setPixOpen(false);
                     setPix(null);
                     setAwaitingProof(false);
                   }}
                 >
-                  Fechar
+                  Entendi
                 </button>
               </div>
             ) : (
@@ -1095,12 +1105,24 @@ export default function GuestOrder() {
                   >
                     <Copy className="h-4 w-4" /> Copiar código PIX
                   </button>
+
+                  <div className="w-full rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-left">
+                    <p className="text-xs font-bold uppercase tracking-wide text-amber-800 mb-1">
+                      Importante
+                    </p>
+                    <p className="text-sm text-amber-950/90 leading-snug">
+                      Depois de pagar, toque em <strong>Já paguei — confirmar</strong> e{" "}
+                      <strong>mostre o comprovante do PIX</strong> ao funcionário do bar. Ele precisa
+                      aprovar na tela de pedidos para o preparo começar.
+                    </p>
+                  </div>
+
                   <button
                     disabled={submitting}
                     onClick={() => void confirmPaidManual()}
                     className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 disabled:opacity-60"
                   >
-                    {submitting ? "Verificando…" : "Já paguei — confirmar"}
+                    {submitting ? "Enviando…" : "Já paguei — confirmar"}
                   </button>
                 </div>
               </>
