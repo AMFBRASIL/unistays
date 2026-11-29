@@ -108,6 +108,8 @@ const ensureDataSourceInitialized = async () => {
     await ensureArrivalsDeparturesPage();
     const { ensureGuestOrderSchema } = await import('@/services/ensureGuestOrderSchema');
     await ensureGuestOrderSchema();
+    const { ensurePoolBarPage } = await import('@/services/ensurePoolBarPage');
+    await ensurePoolBarPage();
     workflowListenersRegistered = true;
   }
 };
@@ -253,7 +255,9 @@ app.use(`/api/${env.API_VERSION}/email-segments`, emailSegmentRoutes);
 app.use(`/api/${env.API_VERSION}/guests`, guestAuthRoutes);
 app.use(`/api/${env.API_VERSION}/booking`, bookingRoutes);
 import guestOrderRoutes from '@/routes/guestOrder.routes';
+import guestOrderStaffRoutes from '@/routes/guestOrderStaff.routes';
 app.use(`/api/${env.API_VERSION}/public-orders`, guestOrderRoutes);
+app.use(`/api/${env.API_VERSION}/guest-orders`, guestOrderStaffRoutes);
 import bookingChannelRoutes from '@/routes/bookingChannel.routes';
 import integrationRoutes from '@/routes/integration.routes';
 import outboundWebhookRoutes from '@/routes/outboundWebhook.routes';

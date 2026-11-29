@@ -25,7 +25,7 @@ export async function ensureGuestOrderSchema(): Promise<void> {
         guest_phone VARCHAR(40) NULL,
         items_json JSON NOT NULL,
         total_amount DECIMAL(12,2) NOT NULL,
-        status ENUM('pending_payment','paid','preparing','delivered','cancelled')
+        status ENUM('pending_payment','awaiting_proof','paid','preparing','delivered','cancelled')
           NOT NULL DEFAULT 'pending_payment',
         pix_provider VARCHAR(20) NULL,
         pix_txid VARCHAR(100) NULL,
@@ -59,6 +59,18 @@ export async function ensureGuestOrderSchema(): Promise<void> {
       'charge_type',
       `charge_type ENUM('pix','room') NOT NULL DEFAULT 'pix' AFTER status`,
     );
+
+    // Status para fila: cliente confirmou PIX e aguarda validação do comprovante no bar
+    try {
+      await AppDataSource.query(`
+        ALTER TABLE guest_orders
+        MODIFY COLUMN status
+          ENUM('pending_payment','awaiting_proof','paid','preparing','delivered','cancelled')
+          NOT NULL DEFAULT 'pending_payment'
+      `);
+    } catch (e) {
+      console.warn('[ensureGuestOrderSchema] ALTER status enum:', e);
+    }
   } catch (error) {
     console.error('[ensureGuestOrderSchema] Falha:', error);
   }

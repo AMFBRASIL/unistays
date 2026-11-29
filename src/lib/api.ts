@@ -4232,6 +4232,58 @@ class ApiClient {
     });
   }
 
+  async getGuestOrdersStaff(params?: {
+    propertyId?: number;
+    status?: string;
+    days?: number;
+  }): Promise<
+    ApiResponse<{
+      orders: Array<{
+        id: number;
+        uuid: string;
+        orderNumber: string;
+        status: string;
+        chargeType: string;
+        total: number;
+        guestName: string;
+        guestPhone?: string | null;
+        unitNumber?: string | null;
+        propertyId: number;
+        propertyName?: string | null;
+        reservationId?: number | null;
+        notes?: string | null;
+        items: Array<{ productId?: number; name: string; price: number; quantity: number }>;
+        paidAt?: string | null;
+        createdAt: string;
+        updatedAt: string;
+      }>;
+      counts: {
+        awaitingProof: number;
+        paid: number;
+        preparing: number;
+        delivered: number;
+        cancelled: number;
+      };
+    }>
+  > {
+    const q = new URLSearchParams();
+    if (params?.propertyId) q.set('propertyId', String(params.propertyId));
+    if (params?.status) q.set('status', params.status);
+    if (params?.days) q.set('days', String(params.days));
+    const qs = q.toString();
+    return this.request(`/guest-orders${qs ? `?${qs}` : ''}`);
+  }
+
+  async updateGuestOrderStatus(
+    uuid: string,
+    status: 'awaiting_proof' | 'paid' | 'preparing' | 'delivered' | 'cancelled',
+  ): Promise<ApiResponse<{ order: unknown }>> {
+    return this.request(`/guest-orders/${encodeURIComponent(uuid)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  }
+
   // Setup endpoints
   async checkSetupStatus(): Promise<ApiResponse<{ installed: boolean; propertyCount: number }>> {
     return this.request<{ installed: boolean; propertyCount: number }>('/setup/status', {

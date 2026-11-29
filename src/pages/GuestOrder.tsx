@@ -149,6 +149,7 @@ export default function GuestOrder() {
   const [pix, setPix] = useState<(PixPayload & { orderUuid: string; orderNumber: string }) | null>(null);
   const [polling, setPolling] = useState(false);
   const [paid, setPaid] = useState(false);
+  const [awaitingProof, setAwaitingProof] = useState(false);
   const [roomChargeDone, setRoomChargeDone] = useState<{
     orderNumber: string;
     unitLabel: string;
@@ -440,6 +441,7 @@ export default function GuestOrder() {
       setPixOpen(true);
       setCartOpen(false);
       setPaid(false);
+      setAwaitingProof(false);
       toast.success("PIX gerado! Escaneie ou copie o código.");
     } catch (e: any) {
       toast.error(e?.message || "Erro ao criar pedido.");
@@ -450,15 +452,22 @@ export default function GuestOrder() {
 
   useEffect(() => {
     if (!pixOpen || !pix?.orderUuid || paid) return;
-    if (pix.provider !== "efi") return;
     setPolling(true);
     const timer = setInterval(async () => {
       try {
         const res = await api.getPublicOrder(pix.orderUuid);
-        if (res.success && res.data?.status === "paid") {
+        const st = res.data?.status;
+        if (!res.success || !st) return;
+        if (st === "awaiting_proof") {
+          setAwaitingProof(true);
+          clearCartAndSession();
+        } else if (st === "paid" || st === "preparing" || st === "delivered") {
+          setAwaitingProof(false);
           setPaid(true);
           clearCartAndSession();
-          toast.success("Pagamento confirmado! Seu pedido já segue para a equipe.");
+          if (st === "paid" || st === "preparing") {
+            toast.success("Pagamento validado! Seu pedido segue para a equipe.");
+          }
         }
       } catch {
         /* ignore */
@@ -468,7 +477,7 @@ export default function GuestOrder() {
       clearInterval(timer);
       setPolling(false);
     };
-  }, [pixOpen, pix?.orderUuid, pix?.provider, paid]);
+  }, [pixOpen, pix?.orderUuid, paid]);
 
   const confirmPaidManual = async () => {
     if (!pix?.orderUuid) return;
@@ -476,9 +485,17 @@ export default function GuestOrder() {
     try {
       const res = await api.confirmPublicOrderPaid(pix.orderUuid);
       if (!res.success) throw new Error(res.error?.message || "Pagamento ainda não identificado.");
-      setPaid(true);
+      const st = res.data?.status;
       clearCartAndSession();
-      toast.success("Pedido confirmado!");
+      if (st === "paid" || st === "preparing" || st === "delivered") {
+        setAwaitingProof(false);
+        setPaid(true);
+        toast.success("Pagamento validado!");
+      } else {
+        setAwaitingProof(true);
+        setPaid(false);
+        toast.success("Pedido enviado! Mostre o comprovante do PIX à equipe do bar.");
+      }
     } catch (e: any) {
       toast.error(e?.message || "Aguarde a confirmação do PIX.");
     } finally {
@@ -1013,9 +1030,32 @@ export default function GuestOrder() {
                     setPixOpen(false);
                     setPix(null);
                     setPaid(false);
+                    setAwaitingProof(false);
                   }}
                 >
                   Fazer novo pedido
+                </button>
+              </div>
+            ) : awaitingProof ? (
+              <div className="py-10 text-center space-y-4">
+                <Loader2 className="h-14 w-14 text-amber-500 mx-auto animate-spin" />
+                <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
+                  Aguardando comprovante
+                </h2>
+                <p className="text-slate-600 max-w-sm mx-auto">
+                  Pedido <strong>{pix.orderNumber}</strong>
+                  <br />
+                  Mostre o comprovante do PIX à equipe do bar. Assim que validarem, o preparo começa.
+                </p>
+                <button
+                  className="mt-4 rounded-full border border-slate-200 text-slate-700 px-6 py-3 font-semibold"
+                  onClick={() => {
+                    setPixOpen(false);
+                    setPix(null);
+                    setAwaitingProof(false);
+                  }}
+                >
+                  Fechar
                 </button>
               </div>
             ) : (

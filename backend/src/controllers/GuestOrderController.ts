@@ -687,7 +687,7 @@ export class GuestOrderController {
         try {
           const detail = await PaymentService.getPixChargeStatus(String(order.pix_txid));
           if (detail.paid) {
-            await this.markPaidAndFinance(order);
+            await this.markAwaitingProof(order);
             const refreshed = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [uuid]);
             order = refreshed[0];
           }
@@ -721,8 +721,9 @@ export class GuestOrderController {
 
   /**
    * POST /public-orders/:uuid/confirm-paid
-   * - Efí: só confirma se CONCLUIDA
-   * - Static: marca como pago (staff valida no extrato)
+   * Cliente indica que pagou → fila "aguardando comprovante" no bar.
+   * Efí: só avança se a cobrança estiver CONCLUIDA.
+   * Liberação financeira + estoque só após staff confirmar o comprovante.
    */
   async confirmPaid(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -735,7 +736,11 @@ export class GuestOrderController {
       if (order.status !== 'pending_payment') {
         res.json({
           success: true,
-          data: { orderUuid: order.uuid, status: order.status, alreadyPaid: true },
+          data: {
+            orderUuid: order.uuid,
+            status: order.status,
+            alreadyPaid: ['awaiting_proof', 'paid', 'preparing', 'delivered'].includes(String(order.status)),
+          },
         });
         return;
       }
@@ -747,7 +752,7 @@ export class GuestOrderController {
         }
       }
 
-      await this.markPaidAndFinance(order);
+      await this.markAwaitingProof(order);
       const refreshed = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [uuid]);
 
       res.json({
@@ -757,6 +762,7 @@ export class GuestOrderController {
           orderNumber: refreshed[0].order_number,
           status: refreshed[0].status,
           paidAt: refreshed[0].paid_at,
+          message: 'Pedido enviado. Mostre o comprovante do PIX à equipe do bar.',
         },
       });
     } catch (error) {
@@ -764,8 +770,20 @@ export class GuestOrderController {
     }
   }
 
+  /** Cliente confirmou PIX → aguarda validação visual do comprovante no bar */
+  private async markAwaitingProof(order: any): Promise<void> {
+    if (String(order.status) !== 'pending_payment') return;
+    await AppDataSource.query(
+      `UPDATE guest_orders
+       SET status = 'awaiting_proof', updated_at = NOW()
+       WHERE id = ? AND status = 'pending_payment'`,
+      [order.id],
+    );
+  }
+
   private async markPaidAndFinance(order: any): Promise<void> {
-    if (order.status !== 'pending_payment') return;
+    const current = String(order.status);
+    if (current !== 'pending_payment' && current !== 'awaiting_proof') return;
 
     // Categoria de receita (primeira income ativa)
     const cats = await AppDataSource.query(
@@ -864,8 +882,154 @@ export class GuestOrderController {
     await AppDataSource.query(
       `UPDATE guest_orders
        SET status = 'paid', paid_at = NOW(), transaction_id = COALESCE(?, transaction_id), updated_at = NOW()
-       WHERE id = ? AND status = 'pending_payment'`,
+       WHERE id = ? AND status IN ('pending_payment', 'awaiting_proof')`,
       [transactionId, order.id],
     );
+  }
+
+  private mapStaffOrder(row: any) {
+    let items: unknown[] = [];
+    try {
+      items =
+        typeof row.items_json === 'string' ? JSON.parse(row.items_json) : row.items_json || [];
+    } catch {
+      items = [];
+    }
+    return {
+      id: Number(row.id),
+      uuid: String(row.uuid),
+      orderNumber: String(row.order_number),
+      status: String(row.status),
+      chargeType: String(row.charge_type || 'pix'),
+      total: Number(row.total_amount) || 0,
+      guestName: String(row.guest_name || ''),
+      guestPhone: row.guest_phone ? String(row.guest_phone) : null,
+      unitNumber: row.unit_number ? String(row.unit_number) : null,
+      propertyId: Number(row.property_id),
+      propertyName: row.property_name ? String(row.property_name) : null,
+      reservationId: row.reservation_id != null ? Number(row.reservation_id) : null,
+      notes: row.notes ? String(row.notes) : null,
+      items,
+      paidAt: row.paid_at || null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  /** GET /guest-orders — fila staff (Bar / Piscina) */
+  async listStaffOrders(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.ensureSchema();
+      const propertyId = parseInt(String(req.query.propertyId || ''), 10);
+      const statusFilter = String(req.query.status || '').trim();
+      const days = Math.min(Math.max(parseInt(String(req.query.days || '2'), 10) || 2, 1), 30);
+
+      const params: unknown[] = [days];
+      let where = `go.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+        AND go.status IN ('awaiting_proof','paid','preparing','delivered','cancelled')`;
+
+      if (propertyId && !Number.isNaN(propertyId)) {
+        where += ` AND go.property_id = ?`;
+        params.push(propertyId);
+      }
+      if (
+        statusFilter &&
+        ['awaiting_proof', 'paid', 'preparing', 'delivered', 'cancelled'].includes(statusFilter)
+      ) {
+        where += ` AND go.status = ?`;
+        params.push(statusFilter);
+      }
+
+      const rows = await AppDataSource.query(
+        `
+        SELECT go.*, p.name AS property_name
+        FROM guest_orders go
+        LEFT JOIN properties p ON p.id = go.property_id
+        WHERE ${where}
+        ORDER BY
+          FIELD(go.status, 'awaiting_proof', 'paid', 'preparing', 'delivered', 'cancelled'),
+          go.paid_at IS NULL, go.paid_at ASC, go.created_at ASC
+      `,
+        params,
+      );
+
+      const orders = (rows || []).map((r: any) => this.mapStaffOrder(r));
+      const counts = {
+        awaitingProof: orders.filter((o: { status: string }) => o.status === 'awaiting_proof').length,
+        paid: orders.filter((o: { status: string }) => o.status === 'paid').length,
+        preparing: orders.filter((o: { status: string }) => o.status === 'preparing').length,
+        delivered: orders.filter((o: { status: string }) => o.status === 'delivered').length,
+        cancelled: orders.filter((o: { status: string }) => o.status === 'cancelled').length,
+      };
+
+      res.json({ success: true, data: { orders, counts } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** PATCH /guest-orders/:uuid/status — awaiting_proof|paid|preparing|delivered|cancelled */
+  async updateStaffOrderStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.ensureSchema();
+      const uuid = String(req.params.uuid || '').trim();
+      const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+      if (!uuid) throw new AppError('Pedido inválido.', 400);
+      if (!['awaiting_proof', 'paid', 'preparing', 'delivered', 'cancelled'].includes(nextStatus)) {
+        throw new AppError('Status inválido.', 400);
+      }
+
+      const rows = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [uuid]);
+      if (!rows?.length) throw new AppError('Pedido não encontrado.', 404);
+      const order = rows[0];
+      const current = String(order.status);
+
+      if (current === 'pending_payment' && nextStatus !== 'cancelled') {
+        throw new AppError('Pedido ainda aguarda pagamento.', 400);
+      }
+
+      const allowed: Record<string, string[]> = {
+        awaiting_proof: ['paid', 'cancelled'],
+        paid: ['preparing', 'cancelled', 'delivered'],
+        preparing: ['delivered', 'cancelled', 'paid'],
+        delivered: ['preparing'],
+        cancelled: ['paid', 'preparing', 'awaiting_proof'],
+        pending_payment: ['cancelled'],
+      };
+      if (!(allowed[current] || []).includes(nextStatus)) {
+        throw new AppError(`Não é possível mudar de "${current}" para "${nextStatus}".`, 400);
+      }
+
+      // Staff confirmou comprovante → libera financeiro/estoque e marca pago
+      if (current === 'awaiting_proof' && nextStatus === 'paid') {
+        await this.markPaidAndFinance(order);
+      } else {
+        await AppDataSource.query(
+          `UPDATE guest_orders SET status = ?, updated_at = NOW() WHERE uuid = ?`,
+          [nextStatus, uuid],
+        );
+      }
+
+      const refreshed = await AppDataSource.query(
+        `
+        SELECT go.*, p.name AS property_name
+        FROM guest_orders go
+        LEFT JOIN properties p ON p.id = go.property_id
+        WHERE go.uuid = ? LIMIT 1
+      `,
+        [uuid],
+      );
+
+      res.json({
+        success: true,
+        data: { order: this.mapStaffOrder(refreshed[0]) },
+        message:
+          current === 'awaiting_proof' && nextStatus === 'paid'
+            ? 'Comprovante validado. Pedido liberado para preparo.'
+            : 'Status atualizado.',
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 }
