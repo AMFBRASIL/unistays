@@ -591,32 +591,13 @@ export class GuestOrderController {
         transactionId = saved.id;
       }
 
-      // Baixa estoque best-effort
-      try {
-        for (const item of items) {
-          const inv = await AppDataSource.query(
-            `SELECT id FROM inventory_items
-             WHERE deleted_at IS NULL AND product_id = ? AND property_id = ?
-             ORDER BY current_stock DESC LIMIT 1`,
-            [item.productId, resolvedPropertyId],
-          );
-          if (!inv?.length) continue;
-          await AppDataSource.query(
-            `UPDATE inventory_items SET current_stock = GREATEST(0, current_stock - ?), updated_at = NOW() WHERE id = ?`,
-            [item.quantity, inv[0].id],
-          );
-        }
-      } catch (e) {
-        console.error('[GuestOrder] room-charge stock:', e);
-      }
-
       await AppDataSource.query(
         `
         INSERT INTO guest_orders (
           uuid, order_number, property_id, reservation_id, guest_id,
           unit_id, unit_number, guest_name, items_json, total_amount,
-          status, charge_type, transaction_id, notes, paid_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'room', ?, ?, NOW())
+          status, charge_type, transaction_id, notes, paid_at, stock_reserved
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'room', ?, ?, NOW(), 0)
       `,
         [
           orderUuid,
@@ -633,6 +614,15 @@ export class GuestOrderController {
           notes,
         ],
       );
+
+      // Reserva estoque na criação (já entra liberado na fila do bar)
+      const inserted = await AppDataSource.query(
+        `SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`,
+        [orderUuid],
+      );
+      if (inserted?.[0]) {
+        await this.reserveStockForOrder(inserted[0]);
+      }
 
       res.status(201).json({
         success: true,
@@ -774,7 +764,144 @@ export class GuestOrderController {
     }
   }
 
-  /** Cliente confirmou PIX → aguarda validação visual do comprovante no bar */
+  private parseOrderItems(order: any): Array<{ productId: number; name?: string; quantity: number }> {
+    try {
+      const raw = typeof order.items_json === 'string' ? JSON.parse(order.items_json) : order.items_json;
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .map((i: any) => ({
+          productId: Number(i.productId),
+          name: i.name != null ? String(i.name) : undefined,
+          quantity: Math.floor(Number(i.quantity) || 0),
+        }))
+        .filter((i) => i.productId > 0 && i.quantity > 0);
+    } catch {
+      return [];
+    }
+  }
+
+  private async logStockMovement(opts: {
+    invId: number;
+    productId: number;
+    type: 'out' | 'in';
+    quantity: number;
+    reason: string;
+  }): Promise<void> {
+    const qty = Math.abs(opts.quantity);
+    if (qty < 1) return;
+    try {
+      await AppDataSource.query(
+        `INSERT INTO inventory_movements (item_id, product_id, type, quantity, reason, user_id)
+         VALUES (?, ?, ?, ?, ?, NULL)`,
+        [opts.invId, opts.productId, opts.type, opts.type === 'in' ? qty : -qty, opts.reason],
+      );
+      return;
+    } catch {
+      /* schema alternativo abaixo */
+    }
+    try {
+      await AppDataSource.query(
+        `INSERT INTO inventory_movements (uuid, inventory_item_id, type, quantity, reason, created_at)
+         VALUES (?, ?, ?, ?, ?, NOW())`,
+        [uuidv4(), opts.invId, opts.type, qty, opts.reason],
+      );
+    } catch {
+      /* best-effort */
+    }
+  }
+
+  /**
+   * Baixa estoque quando o pedido entra na fila do bar (awaiting_proof / paid).
+   * Idempotente via guest_orders.stock_reserved.
+   */
+  private async reserveStockForOrder(order: any): Promise<void> {
+    if (Number(order.stock_reserved) === 1) return;
+    const items = this.parseOrderItems(order);
+    if (!items.length) {
+      await AppDataSource.query(
+        `UPDATE guest_orders SET stock_reserved = 1, updated_at = NOW() WHERE id = ? AND stock_reserved = 0`,
+        [order.id],
+      );
+      order.stock_reserved = 1;
+      return;
+    }
+
+    try {
+      for (const item of items) {
+        const inv = await AppDataSource.query(
+          `SELECT id FROM inventory_items
+           WHERE deleted_at IS NULL AND product_id = ? AND property_id = ?
+           ORDER BY current_stock DESC LIMIT 1`,
+          [item.productId, order.property_id],
+        );
+        if (!inv?.length) continue;
+        const invId = Number(inv[0].id);
+        await AppDataSource.query(
+          `UPDATE inventory_items
+           SET current_stock = GREATEST(0, current_stock - ?), updated_at = NOW()
+           WHERE id = ?`,
+          [item.quantity, invId],
+        );
+        await this.logStockMovement({
+          invId,
+          productId: item.productId,
+          type: 'out',
+          quantity: item.quantity,
+          reason: `Pedido QR ${order.order_number} (reserva)`,
+        });
+      }
+    } catch (e) {
+      console.error('[GuestOrder] Falha ao reservar estoque:', e);
+    }
+
+    await AppDataSource.query(
+      `UPDATE guest_orders SET stock_reserved = 1, updated_at = NOW() WHERE id = ? AND stock_reserved = 0`,
+      [order.id],
+    );
+    order.stock_reserved = 1;
+  }
+
+  /** Devolve estoque ao cancelar (somente se havia reserva). */
+  private async restoreStockForOrder(order: any): Promise<void> {
+    if (Number(order.stock_reserved) !== 1) return;
+    const items = this.parseOrderItems(order);
+
+    try {
+      for (const item of items) {
+        const inv = await AppDataSource.query(
+          `SELECT id FROM inventory_items
+           WHERE deleted_at IS NULL AND product_id = ? AND property_id = ?
+           ORDER BY id ASC LIMIT 1`,
+          [item.productId, order.property_id],
+        );
+        if (!inv?.length) continue;
+        const invId = Number(inv[0].id);
+        await AppDataSource.query(
+          `UPDATE inventory_items
+           SET current_stock = current_stock + ?, updated_at = NOW()
+           WHERE id = ?`,
+          [item.quantity, invId],
+        );
+        await this.logStockMovement({
+          invId,
+          productId: item.productId,
+          type: 'in',
+          quantity: item.quantity,
+          reason: `Cancelamento pedido QR ${order.order_number}`,
+        });
+      }
+    } catch (e) {
+      console.error('[GuestOrder] Falha ao devolver estoque:', e);
+    }
+
+    await AppDataSource.query(
+      `UPDATE guest_orders SET stock_reserved = 0, updated_at = NOW() WHERE id = ? AND stock_reserved = 1`,
+      [order.id],
+    );
+    order.stock_reserved = 0;
+  }
+
+  /** Cliente confirmou PIX → aguarda validação visual do comprovante no bar (+ reserva estoque) */
   private async markAwaitingProof(order: any): Promise<void> {
     if (String(order.status) !== 'pending_payment') return;
     await AppDataSource.query(
@@ -783,11 +910,16 @@ export class GuestOrderController {
        WHERE id = ? AND status = 'pending_payment'`,
       [order.id],
     );
+    order.status = 'awaiting_proof';
+    await this.reserveStockForOrder(order);
   }
 
   private async markPaidAndFinance(order: any): Promise<void> {
     const current = String(order.status);
     if (current !== 'pending_payment' && current !== 'awaiting_proof') return;
+
+    // Garante baixa de estoque (caso venha direto de pending → paid sem awaiting)
+    await this.reserveStockForOrder(order);
 
     // Categoria de receita (primeira income ativa)
     const cats = await AppDataSource.query(
@@ -811,9 +943,9 @@ export class GuestOrderController {
     ).catch(() => []);
     const paymentMethodId = pmRows?.[0]?.id ? Number(pmRows[0].id) : null;
 
-    const items = typeof order.items_json === 'string' ? JSON.parse(order.items_json) : order.items_json;
-    const itemSummary = Array.isArray(items)
-      ? items.map((i: any) => `${i.name} x${i.quantity}`).join(', ')
+    const items = this.parseOrderItems(order);
+    const itemSummary = items.length
+      ? items.map((i) => `${i.name || 'item'} x${i.quantity}`).join(', ')
       : 'pedido';
     const description =
       `Pedido QR ${order.order_number} | Unidade: ${order.unit_number} | Nome: ${order.guest_name} - ${itemSummary}`.slice(
@@ -847,40 +979,6 @@ export class GuestOrderController {
       } catch (e) {
         console.error('[GuestOrder] Falha ao criar transação financeira:', e);
       }
-    }
-
-    // Baixa estoque (best-effort)
-    try {
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          const productId = Number(item.productId);
-          const qty = Number(item.quantity) || 0;
-          if (!productId || qty < 1) continue;
-          const inv = await AppDataSource.query(
-            `SELECT id, current_stock FROM inventory_items
-             WHERE deleted_at IS NULL AND product_id = ? AND property_id = ?
-             ORDER BY current_stock DESC LIMIT 1`,
-            [productId, order.property_id],
-          );
-          if (!inv?.length) continue;
-          const invId = Number(inv[0].id);
-          await AppDataSource.query(
-            `UPDATE inventory_items SET current_stock = GREATEST(0, current_stock - ?), updated_at = NOW() WHERE id = ?`,
-            [qty, invId],
-          );
-          try {
-            await AppDataSource.query(
-              `INSERT INTO inventory_movements (uuid, inventory_item_id, type, quantity, reason, created_at)
-               VALUES (?, ?, 'out', ?, ?, NOW())`,
-              [uuidv4(), invId, qty, `Pedido QR ${order.order_number}`],
-            );
-          } catch {
-            // tabela/colunas podem variar — estoque já foi baixado
-          }
-        }
-      }
-    } catch (e) {
-      console.error('[GuestOrder] Falha ao baixar estoque:', e);
     }
 
     await AppDataSource.query(
@@ -1229,14 +1327,29 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
         throw new AppError(`Não é possível mudar de "${current}" para "${nextStatus}".`, 400);
       }
 
-      // Staff confirmou comprovante → libera financeiro/estoque e marca pago
+      // Staff confirmou comprovante → libera financeiro (estoque já reservado em awaiting)
       if (current === 'awaiting_proof' && nextStatus === 'paid') {
         await this.markPaidAndFinance(order);
+      } else if (nextStatus === 'cancelled') {
+        await AppDataSource.query(
+          `UPDATE guest_orders SET status = 'cancelled', updated_at = NOW() WHERE uuid = ?`,
+          [uuid],
+        );
+        order.status = 'cancelled';
+        await this.restoreStockForOrder(order);
       } else {
         await AppDataSource.query(
           `UPDATE guest_orders SET status = ?, updated_at = NOW() WHERE uuid = ?`,
           [nextStatus, uuid],
         );
+        // Reabriu pedido cancelado → reserva estoque de novo
+        if (current === 'cancelled' && ['awaiting_proof', 'paid', 'preparing'].includes(nextStatus)) {
+          const refreshedOrder = await AppDataSource.query(
+            `SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`,
+            [uuid],
+          );
+          if (refreshedOrder?.[0]) await this.reserveStockForOrder(refreshedOrder[0]);
+        }
       }
 
       const refreshed = await AppDataSource.query(
@@ -1253,9 +1366,11 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
         success: true,
         data: { order: this.mapStaffOrder(refreshed[0]) },
         message:
-          current === 'awaiting_proof' && nextStatus === 'paid'
-            ? 'Comprovante validado. Pedido liberado para preparo.'
-            : 'Status atualizado.',
+          nextStatus === 'cancelled'
+            ? 'Pedido cancelado. Estoque devolvido.'
+            : current === 'awaiting_proof' && nextStatus === 'paid'
+              ? 'Comprovante validado. Pedido liberado para preparo.'
+              : 'Status atualizado.',
       });
     } catch (error) {
       next(error);

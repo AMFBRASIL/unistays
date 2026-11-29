@@ -151,17 +151,29 @@ export default function GuestOrder() {
   const [pixOpen, setPixOpen] = useState(false);
   const [pix, setPix] = useState<(PixPayload & { orderUuid: string; orderNumber: string }) | null>(null);
   const [polling, setPolling] = useState(false);
-  const [paid, setPaid] = useState(false);
-  const [awaitingProof, setAwaitingProof] = useState(false);
   const [proofStep, setProofStep] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
-  const [proofSummary, setProofSummary] = useState<string | null>(null);
   const [analyzingProof, setAnalyzingProof] = useState(false);
-  const [roomChargeDone, setRoomChargeDone] = useState<{
+  const [tracking, setTracking] = useState<{
+    orderUuid: string;
     orderNumber: string;
-    unitLabel: string;
+    status: string;
     total: number;
-  } | null>(null);
+    guestName?: string;
+    unitNumber?: string | null;
+    items?: Array<{ name: string; price: number; quantity: number }>;
+    summary?: string | null;
+  } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(`guest_order_tracking_${routeKey || "x"}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.orderUuid) return parsed;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  });
   const [error, setError] = useState<string | null>(null);
   const [stay, setStay] = useState<StayInfo | null>(null);
   const [stayLoading, setStayLoading] = useState(false);
@@ -439,11 +451,22 @@ export default function GuestOrder() {
         if (!res.success || !res.data) {
           throw new Error(res.error?.message || "Não foi possível lançar o consumo.");
         }
-        setRoomChargeDone({
+        const track = {
+          orderUuid: res.data.orderUuid,
           orderNumber: res.data.orderNumber,
-          unitLabel: res.data.unitNumber || unitLabel || "",
+          status: res.data.status || "paid",
           total: res.data.total,
-        });
+          guestName: res.data.guestName || guestName,
+          unitNumber: res.data.unitNumber || unitLabel || null,
+          items: (res.data.items || []) as Array<{ name: string; price: number; quantity: number }>,
+          summary: "Consumo lançado na conta da hospedagem.",
+        };
+        setTracking(track);
+        try {
+          sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
+        } catch {
+          /* ignore */
+        }
         clearCartAndSession();
         setCartOpen(false);
         toast.success(res.data.message || "Consumo lançado na conta da hospedagem.");
@@ -479,11 +502,8 @@ export default function GuestOrder() {
       });
       setPixOpen(true);
       setCartOpen(false);
-      setPaid(false);
-      setAwaitingProof(false);
       setProofStep(false);
       setProofFile(null);
-      setProofSummary(null);
       toast.success("PIX gerado! Escaneie ou copie o código.");
     } catch (e: any) {
       toast.error(e?.message || "Erro ao criar pedido.");
@@ -492,24 +512,77 @@ export default function GuestOrder() {
     }
   };
 
+  // Poll status enquanto acompanha o pedido no bar
   useEffect(() => {
-    if (!pixOpen || !pix?.orderUuid || paid) return;
+    const orderUuid = tracking?.orderUuid;
+    if (!orderUuid) return;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const res = await api.getPublicOrder(orderUuid);
+        if (cancelled || !res.success || !res.data) return;
+        setTracking((prev) => {
+          if (!prev || prev.orderUuid !== orderUuid) return prev;
+          const next = {
+            ...prev,
+            status: res.data!.status,
+            total: res.data!.total ?? prev.total,
+            guestName: res.data!.guestName || prev.guestName,
+            unitNumber: res.data!.unitNumber ?? prev.unitNumber,
+            items: Array.isArray(res.data!.items)
+              ? (res.data!.items as Array<{ name: string; price: number; quantity: number }>)
+              : prev.items,
+          };
+          try {
+            sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(next));
+          } catch {
+            /* ignore */
+          }
+          return next;
+        });
+      } catch {
+        /* ignore */
+      }
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [tracking?.orderUuid, routeKey]);
+
+  // PIX Efí/webhook: se o pagamento for confirmado sozinho, vai direto para o acompanhamento
+  useEffect(() => {
+    if (!pixOpen || !pix?.orderUuid || tracking || proofStep || analyzingProof) return;
     setPolling(true);
     const timer = setInterval(async () => {
       try {
         const res = await api.getPublicOrder(pix.orderUuid);
         const st = res.data?.status;
         if (!res.success || !st) return;
-        if (st === "awaiting_proof") {
-          setAwaitingProof(true);
+        if (st === "paid" || st === "preparing" || st === "delivered") {
           clearCartAndSession();
-        } else if (st === "paid" || st === "preparing" || st === "delivered") {
-          setAwaitingProof(false);
-          setPaid(true);
-          clearCartAndSession();
-          if (st === "paid" || st === "preparing") {
-            toast.success("Pagamento validado! Seu pedido segue para a equipe.");
+          const track = {
+            orderUuid: pix.orderUuid,
+            orderNumber: pix.orderNumber,
+            status: st,
+            total: pix.amount,
+            guestName: guestName || undefined,
+            unitNumber: unitNumber || null,
+            items: Array.isArray(res.data?.items)
+              ? (res.data!.items as Array<{ name: string; price: number; quantity: number }>)
+              : undefined,
+            summary: null as string | null,
+          };
+          setTracking(track);
+          try {
+            sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
+          } catch {
+            /* ignore */
           }
+          setPixOpen(false);
+          setProofStep(false);
         }
       } catch {
         /* ignore */
@@ -519,13 +592,23 @@ export default function GuestOrder() {
       clearInterval(timer);
       setPolling(false);
     };
-  }, [pixOpen, pix?.orderUuid, paid]);
+  }, [
+    pixOpen,
+    pix?.orderUuid,
+    pix?.orderNumber,
+    pix?.amount,
+    tracking,
+    proofStep,
+    analyzingProof,
+    guestName,
+    unitNumber,
+    routeKey,
+  ]);
 
   /** Abre etapa de upload do comprovante (não libera o pedido ainda) */
   const openProofUpload = () => {
     setProofStep(true);
     setProofFile(null);
-    setProofSummary(null);
   };
 
   const submitProofFile = async () => {
@@ -550,17 +633,29 @@ export default function GuestOrder() {
       }
 
       clearCartAndSession();
-      setProofSummary(res.data.summary || null);
       setProofStep(false);
+      setPixOpen(false);
+
+      const track = {
+        orderUuid: res.data.orderUuid,
+        orderNumber: res.data.orderNumber || pix.orderNumber,
+        status: res.data.status || "awaiting_proof",
+        total: pix.amount,
+        guestName: guestName || undefined,
+        unitNumber: unitNumber || null,
+        summary: res.data.summary || null,
+      };
+      setTracking(track);
+      try {
+        sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
+      } catch {
+        /* ignore */
+      }
 
       if (res.data.autoLiberated || res.data.status === "paid") {
-        setAwaitingProof(false);
-        setPaid(true);
         toast.success("Comprovante validado pela IA! Pedido liberado.");
       } else {
-        setPaid(false);
-        setAwaitingProof(true);
-        toast.message("Comprovante enviado. Aguarde o bar aprovar manualmente.");
+        toast.message("Comprovante enviado. Acompanhe o status do pedido.");
       }
     } catch (e: any) {
       toast.error(e?.message || "Falha ao enviar comprovante.");
@@ -569,6 +664,42 @@ export default function GuestOrder() {
       setSubmitting(false);
     }
   };
+
+  const startNewOrder = () => {
+    setTracking(null);
+    setPix(null);
+    setPixOpen(false);
+    setProofStep(false);
+    setProofFile(null);
+    clearCartAndSession();
+    try {
+      sessionStorage.removeItem(`guest_order_tracking_${routeKey || "x"}`);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const trackingSteps = [
+    {
+      id: "awaiting_proof",
+      label: "Comprovante",
+      hint: "Aguardando validação no bar",
+    },
+    { id: "paid", label: "Liberado", hint: "Pagamento confirmado" },
+    { id: "preparing", label: "Preparando", hint: "Bar em produção" },
+    { id: "delivered", label: "Entregue", hint: "Pedido concluído" },
+  ] as const;
+
+  const trackingStatusIndex = (() => {
+    const st = tracking?.status || "";
+    if (st === "cancelled") return -1;
+    if (st === "delivered") return 3;
+    if (st === "preparing") return 2;
+    if (st === "paid") return 1;
+    if (st === "awaiting_proof") return 0;
+    if (st === "pending_payment") return 0;
+    return 0;
+  })();
 
   if (loading || authLoading) {
     return (
@@ -595,6 +726,167 @@ export default function GuestOrder() {
             UniStays
           </p>
           <p className="text-teal-100/90">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Tela de acompanhamento do pedido no bar
+  if (tracking) {
+    const cancelled = tracking.status === "cancelled";
+    const statusTitle =
+      cancelled
+        ? "Pedido cancelado"
+        : tracking.status === "delivered"
+          ? "Pedido entregue"
+          : tracking.status === "preparing"
+            ? "Preparando no bar"
+            : tracking.status === "paid"
+              ? "Liberado — aguardando preparo"
+              : "Aguardando comprovante no bar";
+
+    return (
+      <div
+        className="min-h-screen text-slate-900 flex flex-col"
+        style={{
+          fontFamily: "'DM Sans', sans-serif",
+          background:
+            "radial-gradient(1000px 500px at 10% -10%, #1aa6a0 0%, transparent 55%), linear-gradient(180deg, #073a40 0%, #0b4a52 32%, #f3f6f4 32%)",
+        }}
+      >
+        <header className="px-5 pt-8 pb-8 text-white max-w-lg mx-auto w-full">
+          <p className="text-[11px] uppercase tracking-[0.25em] text-teal-100/80 mb-2">
+            Acompanhe seu pedido
+          </p>
+          <h1
+            className="text-3xl sm:text-4xl font-extrabold leading-none"
+            style={{ fontFamily: "Syne, sans-serif" }}
+          >
+            UniStays
+          </h1>
+          <p className="mt-2 text-teal-50/90 text-sm">{propertyName}</p>
+        </header>
+
+        <main className="flex-1 max-w-lg mx-auto w-full px-4 -mt-2 pb-36">
+          <div className="rounded-3xl bg-white shadow-xl border border-teal-900/5 p-5 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-400 font-semibold">Pedido</p>
+                <p className="text-lg font-bold text-slate-900" style={{ fontFamily: "Syne, sans-serif" }}>
+                  {tracking.orderNumber}
+                </p>
+              </div>
+              <p className="text-lg font-extrabold text-[#0b4a52]">{money(tracking.total)}</p>
+            </div>
+
+            <div
+              className={cn(
+                "rounded-2xl px-4 py-3 text-sm font-semibold",
+                cancelled
+                  ? "bg-rose-50 text-rose-800 border border-rose-200"
+                  : tracking.status === "delivered"
+                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    : "bg-amber-50 text-amber-950 border border-amber-200",
+              )}
+            >
+              {statusTitle}
+              {tracking.summary ? (
+                <p className="mt-1 font-normal text-xs opacity-90">{tracking.summary}</p>
+              ) : null}
+            </div>
+
+            {!cancelled && (
+              <ol className="space-y-0">
+                {trackingSteps.map((step, idx) => {
+                  const done = trackingStatusIndex > idx;
+                  const current = trackingStatusIndex === idx;
+                  return (
+                    <li key={step.id} className="flex gap-3">
+                      <div className="flex flex-col items-center">
+                        <span
+                          className={cn(
+                            "flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold border-2",
+                            done || current
+                              ? "bg-[#0b4a52] border-[#0b4a52] text-white"
+                              : "bg-white border-slate-200 text-slate-400",
+                          )}
+                        >
+                          {done ? <CheckCircle2 className="h-4 w-4" /> : idx + 1}
+                        </span>
+                        {idx < trackingSteps.length - 1 ? (
+                          <span
+                            className={cn(
+                              "w-0.5 flex-1 min-h-[28px]",
+                              trackingStatusIndex > idx ? "bg-[#0b4a52]" : "bg-slate-200",
+                            )}
+                          />
+                        ) : null}
+                      </div>
+                      <div className={cn("pb-5", current && "pt-0.5")}>
+                        <p
+                          className={cn(
+                            "font-bold text-sm",
+                            current || done ? "text-slate-900" : "text-slate-400",
+                          )}
+                        >
+                          {step.label}
+                          {current ? (
+                            <Loader2 className="inline h-3.5 w-3.5 ml-1.5 animate-spin text-teal-600" />
+                          ) : null}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">{step.hint}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
+            {(tracking.guestName || tracking.unitNumber) && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                {tracking.guestName ? (
+                  <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
+                    {tracking.guestName}
+                  </span>
+                ) : null}
+                {tracking.unitNumber ? (
+                  <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-900">
+                    Un. {tracking.unitNumber}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-500">Convidado</span>
+                )}
+              </div>
+            )}
+
+            {tracking.items && tracking.items.length > 0 ? (
+              <ul className="space-y-2 border-t pt-4">
+                {tracking.items.map((it, i) => (
+                  <li key={`${it.name}-${i}`} className="flex justify-between gap-2 text-sm">
+                    <span className="text-slate-700">
+                      <span className="font-bold text-teal-700 mr-1">{it.quantity}×</span>
+                      {it.name}
+                    </span>
+                    <span className="text-slate-500 shrink-0">{money(it.price * it.quantity)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <p className="text-[11px] text-center text-slate-400">
+              Atualiza automaticamente a cada poucos segundos.
+            </p>
+          </div>
+        </main>
+
+        <div className="fixed bottom-0 inset-x-0 z-40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={startNewOrder}
+            className="mx-auto max-w-lg w-full rounded-2xl bg-[#073a40] text-white font-extrabold text-lg py-4 shadow-2xl shadow-teal-900/40"
+          >
+            Novo Pedido
+          </button>
         </div>
       </div>
     );
@@ -998,7 +1290,7 @@ export default function GuestOrder() {
         </div>
       </main>
 
-      {cartCount > 0 && !pixOpen && !roomChargeDone && (
+      {cartCount > 0 && !pixOpen && !tracking && (
         <div className="fixed bottom-0 inset-x-0 z-40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setCartOpen(true)}
@@ -1083,94 +1375,11 @@ export default function GuestOrder() {
         </div>
       )}
 
-      {roomChargeDone && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          <div className="absolute inset-0 bg-black/55" />
-          <div className="relative w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white p-8 shadow-2xl text-center space-y-4">
-            <CheckCircle2 className="h-16 w-16 text-emerald-500 mx-auto" />
-            <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
-              Lançado na conta!
-            </h2>
-            <p className="text-slate-600">
-              {roomChargeDone.orderNumber}
-              {roomChargeDone.unitLabel ? ` · Unidade ${roomChargeDone.unitLabel}` : ""}
-              <br />
-              {money(roomChargeDone.total)} — será cobrado junto com a hospedagem.
-            </p>
-            <button
-              className="mt-2 rounded-full bg-[#073a40] text-white px-6 py-3 font-semibold"
-              onClick={() => setRoomChargeDone(null)}
-            >
-              Fazer novo pedido
-            </button>
-          </div>
-        </div>
-      )}
-
       {pixOpen && pix && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
           <div className="absolute inset-0 bg-black/55" />
           <div className="relative w-full max-w-lg max-h-[92vh] overflow-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 shadow-2xl">
-            {paid ? (
-              <div className="py-10 text-center space-y-4">
-                <CheckCircle2 className="h-16 w-16 text-emerald-500 mx-auto" />
-                <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
-                  Pedido liberado!
-                </h2>
-                <p className="text-slate-600">
-                  {pix.orderNumber}
-                  <br />
-                  Comprovante validado. Em breve a equipe entrega no local.
-                </p>
-                {proofSummary ? (
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">{proofSummary}</p>
-                ) : null}
-                <button
-                  className="mt-4 rounded-full bg-[#073a40] text-white px-6 py-3 font-semibold"
-                  onClick={() => {
-                    setPixOpen(false);
-                    setPix(null);
-                    setPaid(false);
-                    setAwaitingProof(false);
-                    setProofStep(false);
-                  }}
-                >
-                  Fazer novo pedido
-                </button>
-              </div>
-            ) : awaitingProof ? (
-              <div className="py-8 text-center space-y-4">
-                <Loader2 className="h-14 w-14 text-amber-500 mx-auto animate-spin" />
-                <h2 className="text-2xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>
-                  Aguardando o bar
-                </h2>
-                <p className="text-slate-600 max-w-sm mx-auto text-sm leading-relaxed">
-                  Pedido <strong>{pix.orderNumber}</strong> · {money(pix.amount)}
-                  <br />
-                  <br />
-                  {proofSummary ||
-                    "Seu comprovante foi enviado. Se a IA não conseguiu confirmar sozinha, o funcionário do bar precisa aprovar na tela de pedidos."}
-                </p>
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 max-w-sm mx-auto">
-                  <p className="font-semibold mb-1">Se precisar</p>
-                  <p className="text-amber-900/90">
-                    Mostre o comprovante do PIX no celular ao atendente. Ele clica em{" "}
-                    <strong>Cliente mostrou comprovante</strong> para liberar o preparo.
-                  </p>
-                </div>
-                <button
-                  className="mt-2 rounded-full border border-slate-200 text-slate-700 px-6 py-3 font-semibold"
-                  onClick={() => {
-                    setPixOpen(false);
-                    setPix(null);
-                    setAwaitingProof(false);
-                    setProofStep(false);
-                  }}
-                >
-                  Entendi
-                </button>
-              </div>
-            ) : proofStep ? (
+            {proofStep ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xl font-bold" style={{ fontFamily: "Syne, sans-serif" }}>

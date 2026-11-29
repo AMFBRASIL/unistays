@@ -87,6 +87,12 @@ export async function ensureGuestOrderSchema(): Promise<void> {
       'proof_ai_json',
       'proof_ai_json JSON NULL AFTER proof_ai_status',
     );
+    // 1 = estoque já baixado (ao entrar em awaiting_proof / room charge); cancelar devolve
+    await addColumnIfMissing(
+      'guest_orders',
+      'stock_reserved',
+      'stock_reserved TINYINT(1) NOT NULL DEFAULT 0 AFTER proof_ai_json',
+    );
   } catch (error) {
     console.error('[ensureGuestOrderSchema] Falha:', error);
   }

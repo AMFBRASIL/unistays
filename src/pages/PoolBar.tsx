@@ -160,7 +160,7 @@ export default function PoolBar() {
     onSuccess: (_data, vars) => {
       void queryClient.invalidateQueries({ queryKey: ["guest-orders-staff"] });
       if (vars.status === "paid") toast.success("Comprovante validado — liberado para preparo");
-      if (vars.status === "cancelled") toast.message("Pedido marcado como não pago");
+      if (vars.status === "cancelled") toast.success("Pedido cancelado — estoque devolvido");
     },
     onError: (e: any) => toast.error(e?.message || "Erro ao atualizar status"),
   });
@@ -609,46 +609,56 @@ function OrderCard({
           <button
             type="button"
             disabled={busy}
-            onClick={onRejectProof}
-            className="w-full min-h-[48px] rounded-xl border-2 border-rose-400/50 bg-rose-500/15 hover:bg-rose-500/25 text-rose-100 font-bold text-sm px-3 py-3 inline-flex items-center justify-center gap-2 disabled:opacity-60"
+            onClick={() => {
+              if (window.confirm("Cancelar este pedido e devolver os itens ao estoque?")) {
+                onRejectProof?.();
+              }
+            }}
+            className="w-full min-h-[48px] rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm tracking-wide px-3 py-3 inline-flex items-center justify-center gap-2 disabled:opacity-60 shadow-lg shadow-rose-900/40"
           >
             <Ban className="h-5 w-5 shrink-0" />
-            Cliente não pagou
+            CANCELAR
           </button>
         </div>
       ) : !done ? (
-        <div className="flex flex-wrap gap-2">
-          {onPrimary && PrimaryIcon && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onPrimary}
-              className="flex-1 min-w-[140px] h-10 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              <PrimaryIcon className="h-4 w-4" />
-              {primaryLabel}
-            </button>
-          )}
-          {onDeliver && order.status === "paid" && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onDeliver}
-              className="h-10 px-3 rounded-xl border border-emerald-400/30 text-emerald-200 text-xs font-semibold hover:bg-emerald-400/10 disabled:opacity-60"
-              title="Entregar direto"
-            >
-              Entregar
-            </button>
-          )}
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {onPrimary && PrimaryIcon && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onPrimary}
+                className="flex-1 min-w-[140px] h-11 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <PrimaryIcon className="h-4 w-4" />
+                {primaryLabel}
+              </button>
+            )}
+            {onDeliver && order.status === "paid" && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onDeliver}
+                className="h-11 px-3 rounded-xl border border-emerald-400/30 text-emerald-200 text-xs font-semibold hover:bg-emerald-400/10 disabled:opacity-60"
+                title="Entregar direto"
+              >
+                Entregar
+              </button>
+            )}
+          </div>
           {onCancel && (
             <button
               type="button"
               disabled={busy}
-              onClick={onCancel}
-              className="h-10 w-10 rounded-xl border border-rose-400/25 text-rose-300 hover:bg-rose-400/10 inline-flex items-center justify-center disabled:opacity-60"
-              title="Cancelar"
+              onClick={() => {
+                if (window.confirm("Cancelar este pedido e devolver os itens ao estoque?")) {
+                  onCancel();
+                }
+              }}
+              className="w-full min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm tracking-wide px-3 py-2.5 inline-flex items-center justify-center gap-2 disabled:opacity-60 shadow-lg shadow-rose-900/40"
             >
-              <Ban className="h-4 w-4" />
+              <Ban className="h-4 w-4 shrink-0" />
+              CANCELAR
             </button>
           )}
         </div>
