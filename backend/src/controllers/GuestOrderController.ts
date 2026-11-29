@@ -690,6 +690,8 @@ export class GuestOrderController {
         }
       }
 
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Pragma', 'no-cache');
       res.json({
         success: true,
         data: {

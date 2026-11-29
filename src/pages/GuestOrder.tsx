@@ -512,26 +512,44 @@ export default function GuestOrder() {
     }
   };
 
-  // Poll status enquanto acompanha o pedido no bar
+  // Poll status enquanto acompanha o pedido no bar (até entregue/cancelado)
   useEffect(() => {
     const orderUuid = tracking?.orderUuid;
     if (!orderUuid) return;
+    const terminal =
+      tracking?.status === "delivered" || tracking?.status === "cancelled";
+    if (terminal) return;
+
     let cancelled = false;
     const tick = async () => {
       try {
         const res = await api.getPublicOrder(orderUuid);
         if (cancelled || !res.success || !res.data) return;
+        const nextStatus = String(res.data.status || "");
         setTracking((prev) => {
           if (!prev || prev.orderUuid !== orderUuid) return prev;
+          if (
+            prev.status === nextStatus &&
+            prev.total === (res.data!.total ?? prev.total) &&
+            JSON.stringify(prev.items) === JSON.stringify(res.data!.items || prev.items)
+          ) {
+            return prev;
+          }
+          // Mensagem do comprovante só vale enquanto aguarda validação
+          const summary =
+            nextStatus === "awaiting_proof" || nextStatus === "pending_payment"
+              ? prev.summary
+              : null;
           const next = {
             ...prev,
-            status: res.data!.status,
+            status: nextStatus,
             total: res.data!.total ?? prev.total,
             guestName: res.data!.guestName || prev.guestName,
             unitNumber: res.data!.unitNumber ?? prev.unitNumber,
             items: Array.isArray(res.data!.items)
               ? (res.data!.items as Array<{ name: string; price: number; quantity: number }>)
               : prev.items,
+            summary,
           };
           try {
             sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(next));
@@ -545,12 +563,17 @@ export default function GuestOrder() {
       }
     };
     void tick();
-    const timer = setInterval(() => void tick(), 4000);
+    const timer = setInterval(() => void tick(), 2000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [tracking?.orderUuid, routeKey]);
+  }, [tracking?.orderUuid, tracking?.status, routeKey]);
 
   // PIX Efí/webhook: se o pagamento for confirmado sozinho, vai direto para o acompanhamento
   useEffect(() => {
@@ -734,16 +757,29 @@ export default function GuestOrder() {
   // Tela de acompanhamento do pedido no bar
   if (tracking) {
     const cancelled = tracking.status === "cancelled";
+    const isDelivered = tracking.status === "delivered";
     const statusTitle =
       cancelled
         ? "Pedido cancelado"
-        : tracking.status === "delivered"
+        : isDelivered
           ? "Pedido entregue"
           : tracking.status === "preparing"
             ? "Preparando no bar"
             : tracking.status === "paid"
               ? "Liberado — aguardando preparo"
               : "Aguardando comprovante no bar";
+
+    const statusDetail =
+      cancelled
+        ? "Este pedido foi cancelado pelo bar."
+        : isDelivered
+          ? "Tudo certo — seu pedido foi entregue. Bom aproveite!"
+          : tracking.status === "preparing"
+            ? "O bar está preparando o seu pedido agora."
+            : tracking.status === "paid"
+              ? "Pagamento confirmado. Em breve o bar inicia o preparo."
+              : tracking.summary ||
+                "Comprovante enviado. Aguarde a validação no bar.";
 
     return (
       <div
@@ -784,22 +820,21 @@ export default function GuestOrder() {
                 "rounded-2xl px-4 py-3 text-sm font-semibold",
                 cancelled
                   ? "bg-rose-50 text-rose-800 border border-rose-200"
-                  : tracking.status === "delivered"
+                  : isDelivered
                     ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                     : "bg-amber-50 text-amber-950 border border-amber-200",
               )}
             >
               {statusTitle}
-              {tracking.summary ? (
-                <p className="mt-1 font-normal text-xs opacity-90">{tracking.summary}</p>
-              ) : null}
+              <p className="mt-1 font-normal text-xs opacity-90">{statusDetail}</p>
             </div>
 
             {!cancelled && (
               <ol className="space-y-0">
                 {trackingSteps.map((step, idx) => {
-                  const done = trackingStatusIndex > idx;
-                  const current = trackingStatusIndex === idx;
+                  // Entregue = todas as etapas concluídas (sem spinner na última)
+                  const done = isDelivered || trackingStatusIndex > idx;
+                  const current = !isDelivered && trackingStatusIndex === idx;
                   return (
                     <li key={step.id} className="flex gap-3">
                       <div className="flex flex-col items-center">
@@ -817,7 +852,7 @@ export default function GuestOrder() {
                           <span
                             className={cn(
                               "w-0.5 flex-1 min-h-[28px]",
-                              trackingStatusIndex > idx ? "bg-[#0b4a52]" : "bg-slate-200",
+                              done || trackingStatusIndex > idx ? "bg-[#0b4a52]" : "bg-slate-200",
                             )}
                           />
                         ) : null}
@@ -874,7 +909,9 @@ export default function GuestOrder() {
             ) : null}
 
             <p className="text-[11px] text-center text-slate-400">
-              Atualiza automaticamente a cada poucos segundos.
+              {isDelivered || cancelled
+                ? "Status final do pedido."
+                : "Atualiza automaticamente a cada poucos segundos."}
             </p>
           </div>
         </main>

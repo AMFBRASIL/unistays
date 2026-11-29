@@ -4221,7 +4221,15 @@ class ApiClient {
       pix?: { provider?: string; txid?: string; brCode?: string };
     }>
   > {
-    return this.request(`/public-orders/${encodeURIComponent(uuid)}`);
+    // cache-bust: a tela do cliente faz poll do status enquanto o bar atualiza
+    const qs = `_=${Date.now()}`;
+    return this.request(`/public-orders/${encodeURIComponent(uuid)}?${qs}`, {
+      method: 'GET',
+      headers: {
+        'Cache-Control': 'no-cache',
+        Pragma: 'no-cache',
+      },
+    });
   }
 
   async confirmPublicOrderPaid(uuid: string): Promise<
