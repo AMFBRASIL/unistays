@@ -6,6 +6,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { resolveUnitOperationalStatus } from "@/lib/unitOperationalStatus";
 import { UnitModal } from "@/components/rooms/UnitModal";
+import { RoomDetailSheet } from "@/components/rooms/RoomDetailSheet";
 import {
   BedDouble,
   User,
@@ -74,6 +75,7 @@ interface Room {
   beds: string;
   amenities: string[];
   status: string;
+  originalStatus?: string;
   propertyId: number;
   guest?: {
     name: string;
@@ -82,7 +84,7 @@ interface Room {
     checkOut: string;
     stayType: string;
     contractValue?: number;
-  };
+  } | null;
   rates: {
     daily: number;
     weekly: number;
@@ -890,317 +892,46 @@ export default function RoomMap() {
           </div>
         )}
 
-        {/* Room Detail Modal - Modern with Illustrations */}
-        {selectedRoom && (
-          <div
-            className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => setSelectedRoom(null)}
-          >
-            <div
-              className="bg-card border border-border rounded-3xl shadow-2xl max-w-4xl w-full h-[90vh] max-h-[90vh] flex flex-col overflow-hidden animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {(() => {
-                const property = getProperty(selectedRoom.propertyId);
-                const typeConfig = property ? (propertyTypeConfig[property.type] || propertyTypeConfig.hotel) : null;
-                const stayLabel = selectedRoom.guest?.stayType ? stayTypeConfig[selectedRoom.guest.stayType] : null;
-                const StatusIcon = (statusConfig[selectedRoom.status] || statusConfig.available).icon;
-                const statusConf = statusConfig[selectedRoom.status] || statusConfig.available;
-
-                return (
-                  <>
-                    {/* Header with Gradient Background */}
-                    <div className={cn(
-                      "relative p-6 overflow-hidden flex-shrink-0",
-                      typeConfig ? `bg-gradient-to-br ${typeConfig.bgColor}` : "bg-gradient-to-br from-primary/20 to-purple-500/20"
-                    )}>
-                      {/* Decorative Elements */}
-                      <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2" />
-                      <div className="absolute bottom-0 left-0 w-24 h-24 bg-white/5 rounded-full translate-y-1/2 -translate-x-1/2" />
-
-                      <div className="relative flex items-start justify-between">
-                        <div className="flex items-start gap-4">
-                          {/* Large Unit Icon */}
-                          <div className={cn(
-                            "w-20 h-20 rounded-2xl flex items-center justify-center shadow-lg",
-                            "bg-gradient-to-br from-white/20 to-white/5 backdrop-blur-sm border border-white/20"
-                          )}>
-                            {typeConfig ? (
-                              <typeConfig.icon className={cn("w-10 h-10", typeConfig.color)} />
-                            ) : (
-                              <BedDouble className="w-10 h-10 text-primary" />
-                            )}
-                          </div>
-
-                          <div>
-                            <div className="flex items-center gap-2 mb-1">
-                              {typeConfig && (
-                                <Badge className={cn("text-xs", typeConfig.bgColor, typeConfig.color)}>
-                                  {typeConfig.label}
-                                </Badge>
-                              )}
-                              <Badge className={cn(statusConf.bg, statusConf.color)}>
-                                {statusConf.label}
-                              </Badge>
-                            </div>
-                            <h2 className="text-3xl font-bold text-foreground">
-                              Unidade {selectedRoom.number}
-                            </h2>
-                            <p className="text-muted-foreground flex items-center gap-2 mt-1">
-                              {property?.name} • {selectedRoom.type} • {selectedRoom.floor}º Andar
-                            </p>
-                          </div>
-                        </div>
-
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setSelectedRoom(null)}
-                          className="rounded-full bg-white/10 hover:bg-white/20"
-                        >
-                          <span className="text-xl">×</span>
-                        </Button>
-                      </div>
-                    </div>
-
-                    <ScrollArea className="flex-1 min-h-0">
-                      <div className="p-6 pb-24 space-y-6">
-
-                        {/* Quick Stats Row */}
-                        <div className="grid grid-cols-4 gap-3">
-                          <div className="text-center p-3 rounded-xl bg-gradient-to-br from-blue-500/10 to-blue-600/5 border border-blue-500/20">
-                            <Users className="w-5 h-5 text-blue-400 mx-auto mb-1" />
-                            <p className="text-xl font-bold text-foreground">{selectedRoom.capacity}</p>
-                            <p className="text-xs text-muted-foreground">Hóspedes</p>
-                          </div>
-                          <div className="text-center p-3 rounded-xl bg-gradient-to-br from-purple-500/10 to-purple-600/5 border border-purple-500/20">
-                            <BedDouble className="w-5 h-5 text-purple-400 mx-auto mb-1" />
-                            <p className="text-sm font-bold text-foreground">{selectedRoom.beds}</p>
-                            <p className="text-xs text-muted-foreground">Camas</p>
-                          </div>
-                          <div className="text-center p-3 rounded-xl bg-gradient-to-br from-emerald-500/10 to-emerald-600/5 border border-emerald-500/20">
-                            <Building className="w-5 h-5 text-emerald-400 mx-auto mb-1" />
-                            <p className="text-xl font-bold text-foreground">{selectedRoom.floor}º</p>
-                            <p className="text-xs text-muted-foreground">Andar</p>
-                          </div>
-                          <div className="text-center p-3 rounded-xl bg-gradient-to-br from-amber-500/10 to-amber-600/5 border border-amber-500/20">
-                            <StatusIcon className={cn("w-5 h-5 mx-auto mb-1", statusConf.color)} />
-                            <p className="text-sm font-bold text-foreground">{statusConf.label}</p>
-                            <p className="text-xs text-muted-foreground">Status</p>
-                          </div>
-                        </div>
-
-                        {/* Guest Card (if occupied) */}
-                        {selectedRoom.guest && (
-                          <div className="relative p-5 rounded-2xl bg-gradient-to-br from-primary/5 via-purple-500/5 to-blue-500/5 border border-primary/20 overflow-hidden">
-                            {/* Decorative */}
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -translate-y-1/2 translate-x-1/2" />
-
-                            <div className="relative">
-                              <div className="flex items-center justify-between mb-4">
-                                <div className="flex items-center gap-2">
-                                  <User className="w-4 h-4 text-primary" />
-                                  <span className="text-sm font-semibold text-foreground">Hóspede Atual</span>
-                                </div>
-                                {stayLabel && (
-                                  <Badge className={cn("gap-1", stayLabel.bgColor, stayLabel.color)}>
-                                    {stayLabel.label}
-                                  </Badge>
-                                )}
-                              </div>
-
-                              <div className="flex items-start justify-between">
-                                <div>
-                                  <h3 className="text-xl font-bold text-foreground">{selectedRoom.guest.name}</h3>
-                                  <p className="text-muted-foreground text-sm">{selectedRoom.guest.phone}</p>
-                                </div>
-                                {selectedRoom.guest.contractValue && (
-                                  <div className="text-right">
-                                    <p className="text-xs text-muted-foreground">Valor do Contrato</p>
-                                    <p className="text-xl font-bold text-primary">
-                                      R$ {selectedRoom.guest.contractValue.toLocaleString("pt-BR")}
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-primary/10">
-                                <div>
-                                  <p className="text-xs text-muted-foreground mb-1">Check-in</p>
-                                  <div className="flex items-center gap-2">
-                                    <Calendar className="w-4 h-4 text-primary" />
-                                    <span className="font-medium">
-                                      {new Date(selectedRoom.guest.checkIn).toLocaleDateString("pt-BR")}
-                                    </span>
-                                  </div>
-                                </div>
-                                <div>
-                                  <p className="text-xs text-muted-foreground mb-1">Check-out</p>
-                                  <div className="flex items-center gap-2">
-                                    <Calendar className="w-4 h-4 text-primary" />
-                                    <span className="font-medium">
-                                      {new Date(selectedRoom.guest.checkOut).toLocaleDateString("pt-BR")}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Próximas reservas confirmadas */}
-                        <div>
-                          <h4 className="font-semibold mb-3 flex items-center gap-2">
-                            <CalendarDays className="w-4 h-4 text-primary" />
-                            Próximas reservas confirmadas
-                          </h4>
-                          {isLoadingUpcoming ? (
-                            <div className="flex items-center justify-center py-8 text-muted-foreground gap-2">
-                              <Loader2 className="w-5 h-5 animate-spin" />
-                              <span className="text-sm">Carregando reservas...</span>
-                            </div>
-                          ) : !upcomingReservations?.length ? (
-                            <p className="text-sm text-muted-foreground py-4 px-4 rounded-xl bg-muted/30 border border-border/50">
-                              Nenhuma reserva confirmada para as próximas datas nesta unidade.
-                            </p>
-                          ) : (
-                            <div className="space-y-3">
-                              {(upcomingReservations || []).map((res: any) => {
-                                const guestName = res.guest?.firstName != null || res.guest?.lastName != null
-                                  ? [res.guest?.firstName, res.guest?.lastName].filter(Boolean).join(" ").trim()
-                                  : res.guest?.name || res.guestName || "Hóspede";
-                                const firstName = (guestName || "Hóspede").split(" ")[0] || "Hóspede";
-                                const adults = Number(res.adults ?? res.adults_count ?? 0) || 1;
-                                const children = Number(res.children ?? res.children_count ?? 0) || 0;
-                                const totalGuests = adults + children;
-                                const totalAmount = res.totalAmount ?? res.total_amount ?? 0;
-                                const paidAmount = res.paidAmount ?? res.paid_amount ?? 0;
-                                const protocol = res.reservationNumber ?? res.reservation_number ?? res.id;
-                                const checkIn = res.checkIn ? new Date(res.checkIn) : null;
-                                const checkOut = res.checkOut ? new Date(res.checkOut) : null;
-                                return (
-                                  <div
-                                    key={res.id}
-                                    className="p-4 rounded-xl border border-border bg-card hover:bg-muted/30 transition-colors"
-                                  >
-                                    <div className="flex items-start justify-between gap-3">
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 mb-2 flex-wrap">
-                                          <span className="font-mono text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">
-                                            {protocol}
-                                          </span>
-                                          <Badge variant="secondary" className="text-[10px]">
-                                            {res.status === "confirmed" ? "Confirmada" : res.status === "pending" ? "Pendente" : res.status}
-                                          </Badge>
-                                        </div>
-                                        <p className="font-semibold text-foreground truncate">{firstName}</p>
-                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-muted-foreground">
-                                          {checkIn && checkOut && (
-                                            <span className="flex items-center gap-1">
-                                              <Calendar className="w-3.5 h-3.5" />
-                                              {checkIn.toLocaleDateString("pt-BR")} – {checkOut.toLocaleDateString("pt-BR")}
-                                            </span>
-                                          )}
-                                          <span className="flex items-center gap-1">
-                                            <Users className="w-3.5 h-3.5" />
-                                            {totalGuests} {totalGuests === 1 ? "pessoa" : "pessoas"}
-                                          </span>
-                                        </div>
-                                      </div>
-                                      <div className="text-right shrink-0">
-                                        <p className="text-xs text-muted-foreground">Total</p>
-                                        <p className="font-bold text-foreground">
-                                          R$ {Number(totalAmount).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                                        </p>
-                                        {paidAmount > 0 && (
-                                          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">
-                                            Pago: R$ {Number(paidAmount).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                                          </p>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Amenities */}
-                        <div>
-                          <h4 className="font-semibold mb-3 flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-primary" />
-                            Comodidades
-                          </h4>
-                          <div className="flex flex-wrap gap-2">
-                            {(selectedUnitDetails?.data?.unit?.amenities || selectedRoom.amenities || []).map((amenity: string, index: number) => (
-                              <Badge key={index} variant="secondary" className="px-3 py-1">
-                                {amenity}
-                              </Badge>
-                            ))}
-                            {(selectedUnitDetails?.data?.unit?.amenities || selectedRoom.amenities || []).length === 0 && (
-                              <p className="text-muted-foreground text-sm">
-                                {isLoadingUnitDetails ? "Carregando comodidades..." : "Nenhuma comodidade registrada."}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </ScrollArea>
-
-                    {/* Footer Actions */}
-                    <div className="p-6 border-t border-border bg-background/95 backdrop-blur flex flex-col sm:flex-row flex-wrap justify-between gap-3">
-                      <Button
-                        variant="default"
-                        className="flex-1 min-w-[140px]"
-                        onClick={() => openDashboardDetails(selectedRoom)}
-                      >
-                        <BarChart3 className="w-4 h-4 mr-2" />
-                        Detalhes
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="flex-1 min-w-[140px]"
-                        onClick={() => {
-                          handleEditRoom(selectedRoom);
-                          setSelectedRoom(null);
-                        }}
-                      >
-                        <Pencil className="w-4 h-4 mr-2" />
-                        Editar Unidade
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        className="flex-1 min-w-[140px]"
-                        onClick={() => setNewTaskModalOpen(true)}
-                      >
-                        <Plus className="w-4 h-4 mr-2" />
-                        Criar Tarefa
-                      </Button>
-                      <Button
-                        className="flex-1 min-w-[140px] bg-emerald-600 hover:bg-emerald-700 text-white"
-                        onClick={() => {
-                          const prop = getProperty(selectedRoom.propertyId);
-                          setReservationInitialData({
-                            roomId: selectedRoom.id.toString(),
-                            category: selectedRoom.roomTypeId?.toString() || selectedRoom.type,
-                            propertyType: prop?.type
-                          });
-                          setShowNewReservationModal(true);
-                          setSelectedRoom(null); // Fecha o detalhe para abrir a reserva
-                        }}
-                      >
-                        <PlusCircle className="w-4 h-4 mr-2" />
-                        Nova Reserva
-                      </Button>
-                    </div>
-
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-        )}
+        <RoomDetailSheet
+          open={!!selectedRoom}
+          room={selectedRoom}
+          property={selectedRoom ? getProperty(selectedRoom.propertyId) : null}
+          upcomingReservations={upcomingReservations || []}
+          amenities={selectedUnitDetails?.data?.unit?.amenities || selectedRoom?.amenities || []}
+          loadingUpcoming={isLoadingUpcoming}
+          loadingDetails={isLoadingUnitDetails}
+          onOpenChange={(open) => {
+            if (!open) setSelectedRoom(null);
+          }}
+          onStatusUpdated={(unitId, status) => {
+            setSelectedRoom((current) =>
+              current && current.id === unitId
+                ? { ...current, status, originalStatus: status }
+                : current,
+            );
+            refreshData();
+          }}
+          onEdit={() => {
+            if (!selectedRoom) return;
+            handleEditRoom(selectedRoom);
+            setSelectedRoom(null);
+          }}
+          onCreateTask={() => setNewTaskModalOpen(true)}
+          onOpenDashboard={() => {
+            if (selectedRoom) openDashboardDetails(selectedRoom);
+          }}
+          onNewReservation={() => {
+            if (!selectedRoom) return;
+            const prop = getProperty(selectedRoom.propertyId);
+            setReservationInitialData({
+              roomId: selectedRoom.id.toString(),
+              category: selectedRoom.roomTypeId?.toString() || selectedRoom.type,
+              propertyType: prop?.type,
+            });
+            setShowNewReservationModal(true);
+            setSelectedRoom(null);
+          }}
+        />
 
         <UnitDashboardModal
           room={dashboardDetailsRoom}

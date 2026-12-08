@@ -1,6 +1,6 @@
 /**
  * Status operacional exibido / usado para bloquear reserva.
- * Alinha mapa de quartos e nova reserva: status de serviço sem tarefa ativa = disponível.
+ * Alinha mapa de quartos e nova reserva com governança (limpo, sujo, limpeza, manutenção).
  */
 export type UnitOperationalStatus =
   | "available"
@@ -11,9 +11,13 @@ export type UnitOperationalStatus =
   | "blocked"
   | "arrangement";
 
-const SERVICE_STATUSES = new Set<UnitOperationalStatus>([
+const KNOWN = new Set<UnitOperationalStatus>([
+  "available",
+  "occupied",
+  "checkout",
   "cleaning",
   "maintenance",
+  "blocked",
   "arrangement",
 ]);
 
@@ -23,30 +27,45 @@ export function resolveUnitOperationalStatus(options: {
   isOccupiedByReservation?: boolean;
   isCheckoutPassed?: boolean;
 }): UnitOperationalStatus {
-  const raw = (options.unitStatus || "available").toLowerCase() as UnitOperationalStatus;
-  let status: UnitOperationalStatus = SERVICE_STATUSES.has(raw) || raw === "blocked" || raw === "occupied"
-    ? raw
-    : "available";
+  const raw = String(options.unitStatus || "available").toLowerCase() as UnitOperationalStatus;
+  const unitStatus: UnitOperationalStatus = KNOWN.has(raw) ? raw : "available";
 
+  // Bloqueio e manutenção explícitos na unidade têm prioridade
+  if (unitStatus === "blocked" || unitStatus === "maintenance") {
+    return unitStatus;
+  }
+
+  // Tarefa ativa de governança
+  if (options.activeTask?.category) {
+    const category = String(options.activeTask.category).toLowerCase();
+    if (category === "cleaning" || category === "limpeza") return "cleaning";
+    if (category === "maintenance" || category === "manutencao" || category === "manutenção") {
+      return "maintenance";
+    }
+    if (category === "arrangement" || category === "arrumacao" || category === "arrumação") {
+      return "arrangement";
+    }
+  }
+
+  // Hóspede presente (antes do horário de check-out)
   if (options.isOccupiedByReservation) {
     return "occupied";
   }
 
-  if (options.activeTask?.category) {
-    const category = String(options.activeTask.category).toLowerCase();
-    if (category === "cleaning") return "cleaning";
-    if (category === "maintenance") return "maintenance";
-    if (category === "arrangement") return "arrangement";
-  }
-
+  // Check-out já passou → precisa limpeza
   if (options.isCheckoutPassed) {
     return "cleaning";
   }
 
-  // Status de governança sem tarefa ativa = disponível (evita bloqueio fantasma)
-  if (SERVICE_STATUSES.has(status)) {
-    return "available";
+  // Status de governança gravado na unidade (limpo / sujo / limpeza / arrumação)
+  if (
+    unitStatus === "available" ||
+    unitStatus === "checkout" ||
+    unitStatus === "cleaning" ||
+    unitStatus === "arrangement"
+  ) {
+    return unitStatus;
   }
 
-  return status;
+  return "available";
 }

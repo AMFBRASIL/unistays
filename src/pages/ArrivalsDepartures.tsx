@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useDateLocale } from "@/contexts/SystemSettingsContext";
+import { CheckInSheet } from "@/components/reservations/CheckInSheet";
+import type { ReservationDetail } from "@/components/reservations/ReservationDetailSheet";
 
 type RoomStatus = "clean" | "dirty" | "cleaning" | "inspect" | "maintenance";
 type MoveStatus = "pending" | "done";
@@ -145,6 +147,9 @@ export default function ArrivalsDepartures() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [actionId, setActionId] = useState<string | null>(null);
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [checkInReservation, setCheckInReservation] = useState<ReservationDetail | null>(null);
+  const [checkInReservationId, setCheckInReservationId] = useState<number | null>(null);
 
   const { fromKey, toKey } = useMemo(() => {
     if (rangePreset === "today") return { fromKey: todayKey, toKey: todayKey };
@@ -290,16 +295,46 @@ export default function ArrivalsDepartures() {
     onSuccess: () => invalidate(),
   });
 
-  const handleCheckIn = async (m: Movement) => {
-    if (m.roomStatus !== "clean") return toast.error(`Quarto ${m.room} ainda não está pronto`);
-    setActionId(m.id);
+  const openCheckInSheet = (m: Movement) => {
+    if (m.type !== "arrival" || m.status === "done") return;
+    if (m.roomStatus !== "clean") {
+      toast.error(`Quarto ${m.room} ainda não está pronto`);
+      return;
+    }
+
+    const res = (data || []).find((r) => Number(r.id) === m.reservationId);
+    const amount = Number(res?.totalAmount) || 0;
+    const paid = Number(res?.paidAmount) || 0;
+
+    setCheckInReservationId(m.reservationId);
+    setCheckInReservation({
+      id: String(res?.reservationNumber || m.reservationId),
+      guest: m.guest,
+      email: res?.guest?.email || "",
+      phone: res?.guest?.phone || "",
+      room: m.room,
+      roomType: m.roomType,
+      propertyType: res?.property?.type || "",
+      stayType: res?.stayType || "",
+      checkIn: dateLocale.extractDateOnly(res?.checkIn) || m.moveDate,
+      checkOut: dateLocale.extractDateOnly(res?.checkOut) || m.moveDate,
+      nights: m.nights,
+      guests: m.pax,
+      status: String(res?.status || "confirmed"),
+      amount,
+      paid,
+      channel: m.channel,
+      createdAt: dateLocale.extractDateOnly(res?.createdAt) || m.moveDate,
+    });
+    setCheckInOpen(true);
+  };
+
+  const handleCheckInComplete = async () => {
+    if (!checkInReservationId) return;
     try {
-      await checkInMutation.mutateAsync(m.reservationId);
-      toast.success(`Check-in de ${m.guest} realizado`);
+      await checkInMutation.mutateAsync(checkInReservationId);
     } catch (err: any) {
-      toast.error(err?.message || "Falha ao realizar check-in");
-    } finally {
-      setActionId(null);
+      toast.error(err?.message || "Falha ao registrar check-in no sistema");
     }
   };
 
@@ -363,8 +398,28 @@ export default function ArrivalsDepartures() {
     const done = m.status === "done";
     const late = !done && m.type === "departure" && m.time < "11:00" && m.moveDate <= todayKey;
     const busy = actionId === m.id;
+    const canOpenCheckIn = m.type === "arrival" && !done;
+
     return (
-      <div className={cn("flex items-center gap-4 rounded-xl border p-4 transition hover:shadow-md", done ? "bg-muted/40 opacity-70" : "bg-card")}>
+      <div
+        role={canOpenCheckIn ? "button" : undefined}
+        tabIndex={canOpenCheckIn ? 0 : undefined}
+        onClick={() => {
+          if (canOpenCheckIn) openCheckInSheet(m);
+        }}
+        onKeyDown={(e) => {
+          if (!canOpenCheckIn) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openCheckInSheet(m);
+          }
+        }}
+        className={cn(
+          "flex items-center gap-4 rounded-xl border p-4 transition hover:shadow-md",
+          done ? "bg-muted/40 opacity-70" : "bg-card",
+          canOpenCheckIn && "cursor-pointer hover:border-primary/40",
+        )}
+      >
         <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-primary/10 text-primary">
           <span className="text-[10px] uppercase">Quarto</span>
           <span className="text-lg font-bold leading-none">{m.room}</span>
@@ -387,19 +442,42 @@ export default function ArrivalsDepartures() {
             </span>
           )}
           <span className="flex items-center gap-1 text-sm font-medium"><Clock className="h-3.5 w-3.5" />{m.time}</span>
-          {m.type === "arrival" ? <RoomBadge m={m} /> : m.balance && m.balance > 0 ? (
+          {m.type === "arrival" ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <RoomBadge m={m} />
+            </span>
+          ) : m.balance && m.balance > 0 ? (
             <span className="text-xs font-medium text-destructive">Saldo R$ {m.balance.toFixed(2)}</span>
-          ) : <span className="text-xs text-success">Conta quitada</span>}
+          ) : (
+            <span className="text-xs text-success">Conta quitada</span>
+          )}
         </div>
         {done ? (
           <Badge variant="outline" className="gap-1 bg-success/10 text-success border-success/30"><CheckCircle2 className="h-3 w-3" />{m.type === "arrival" ? "Hospedado" : "Saiu"}</Badge>
         ) : m.type === "arrival" ? (
-          <Button size="sm" onClick={() => handleCheckIn(m)} disabled={m.roomStatus !== "clean" || busy} className="gap-1">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+          <Button
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              openCheckInSheet(m);
+            }}
+            disabled={m.roomStatus !== "clean"}
+            className="gap-1"
+          >
+            <LogIn className="h-4 w-4" />
             Check-in
           </Button>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => handleCheckOut(m)} disabled={busy} className="gap-1">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleCheckOut(m);
+            }}
+            disabled={busy}
+            className="gap-1"
+          >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
             Check-out
           </Button>
@@ -544,6 +622,18 @@ export default function ArrivalsDepartures() {
           </div>
         )}
       </div>
+
+      <CheckInSheet
+        open={checkInOpen}
+        reservation={checkInReservation}
+        onOpenChange={(open) => {
+          setCheckInOpen(open);
+          if (!open) setCheckInReservationId(null);
+        }}
+        onComplete={() => {
+          void handleCheckInComplete();
+        }}
+      />
     </DashboardLayout>
   );
 }

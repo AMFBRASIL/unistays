@@ -30,9 +30,8 @@ import {
   FileText,
   CalendarDays,
 } from "lucide-react";
-import { CheckInModal } from "@/components/dashboard/CheckInModal";
 import { NewReservationModal } from "@/components/reservations/NewReservationModal";
-import { ReservationDetailsModal } from "@/components/reservations/ReservationDetailsModal";
+import { ReservationDetailSheet } from "@/components/reservations/ReservationDetailSheet";
 
 type PropertyType = 'all' | 'hotel' | 'apart-hotel' | 'loft' | 'temporada';
 type StayType = 'daily' | 'weekly' | 'monthly' | 'longstay';
@@ -109,7 +108,7 @@ export default function Reservations() {
   const [selectedPropertyType, setSelectedPropertyType] = useState<PropertyType>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedReservation, setSelectedReservation] = useState<Reservation | null>(null);
-  const [checkInModalOpen, setCheckInModalOpen] = useState(false);
+  const [sheetRefreshKey, setSheetRefreshKey] = useState(0);
   const [editReservationModalOpen, setEditReservationModalOpen] = useState(false);
   const [editingReservationData, setEditingReservationData] = useState<any>(null);
 
@@ -704,50 +703,41 @@ export default function Reservations() {
           </div>
         </div>
 
-        {/* Reservation Detail Modal */}
-        <ReservationDetailsModal
+        <ReservationDetailSheet
           open={!!selectedReservation}
-          onOpenChange={(open) => !open && setSelectedReservation(null)}
-          reservationId={selectedReservation?.dbId}
+          reservationId={selectedReservation?.dbId ?? null}
+          refreshKey={sheetRefreshKey}
+          onClose={() => setSelectedReservation(null)}
           onEdit={() => {
             if (selectedReservation?.dbId) {
-              handleEditReservation(selectedReservation.dbId);
-              setSelectedReservation(null);
+              void handleEditReservation(selectedReservation.dbId);
             }
           }}
           onCheckIn={() => {
-            setCheckInModalOpen(true);
-          }}
-          onCheckOut={() => {
-            console.log("Check-out clicked");
-          }}
-          onCancel={() => {
+            // Check-in visual via CheckInSheet; API real no próximo passo
             queryClient.invalidateQueries({ queryKey: ["reservations"] });
             refetch();
+            setSheetRefreshKey((k) => k + 1);
           }}
-        />
-
-        <CheckInModal
-          open={checkInModalOpen}
-          onOpenChange={setCheckInModalOpen}
-          initialReservation={selectedReservation ? {
-            id: selectedReservation.dbId, // Use numeric ID instead of reservation number
-            guest: selectedReservation.guest,
-            room: selectedReservation.room,
-            checkIn: dateLocale.extractDateOnly(selectedReservation.checkIn),
-            checkOut: dateLocale.extractDateOnly(selectedReservation.checkOut),
-            guests: selectedReservation.guests,
-            status: selectedReservation.status,
-            preCheckinDone: false,
-            total: selectedReservation.amount,
-            email: selectedReservation.email,
-            phone: selectedReservation.phone,
-            document: selectedReservation.document,
-            address: selectedReservation.address,
-            paid: selectedReservation.paid,
-            roomType: selectedReservation.roomType,
-            rg: "",
-          } : undefined}
+          onCheckOut={async () => {
+            if (!selectedReservation?.dbId) return;
+            try {
+              const res = await api.checkOutReservation(selectedReservation.dbId);
+              if (res.success) {
+                queryClient.invalidateQueries({ queryKey: ["reservations"] });
+                refetch();
+                setSheetRefreshKey((k) => k + 1);
+              }
+            } catch (e) {
+              console.error(e);
+            }
+          }}
+          onCancelled={() => {
+            queryClient.invalidateQueries({ queryKey: ["reservations"] });
+            refetch();
+            setSheetRefreshKey((k) => k + 1);
+          }}
+          statusConfig={statusConfig}
         />
 
         <NewReservationModal
@@ -757,7 +747,8 @@ export default function Reservations() {
           initialData={editingReservationData}
           onSave={() => {
             queryClient.invalidateQueries({ queryKey: ["reservations"] });
-            refetch(); // Force refetch immediately
+            refetch();
+            setSheetRefreshKey((k) => k + 1);
           }}
         />
       </div>

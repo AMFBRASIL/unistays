@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { resolveUnitOperationalStatus } from "@/lib/unitOperationalStatus";
 
 type PropertyType = "hotel" | "apart-hotel" | "loft" | "temporada";
 
@@ -12,6 +13,7 @@ export interface Room {
     beds: string;
     amenities: string[];
     status: string;
+    originalStatus?: string;
     propertyId: number;
     propertyType: PropertyType; // Added for dashboard filtering
     propertyName: string;
@@ -100,51 +102,27 @@ export function useRoomMapData() {
                     return rUnitId === currentUnitId;
                 }) : null;
 
-                // Determine displayed status based on business priority:
-                // Initial status from unit, but if it's a service status without an active task, default to available
-                let baseStatus = u.status || 'available';
-
-                // Auto-detect checkout passed
                 let isCheckoutPassed = false;
                 if (guestRes) {
                     const settings = typeof property.settings === 'string' ? JSON.parse(property.settings) : property.settings;
-                    const checkoutTimeStr = settings?.checkOutTime || "11:00"; // default if missing
-
+                    const checkoutTimeStr = settings?.checkOutTime || "11:00";
                     const [hours, minutes] = (checkoutTimeStr || "11:00").split(':').map(Number);
 
                     if (guestRes.checkOut) {
-                        // Re-parse checkOut to local date object for comparison
                         const checkOutDateParts = guestRes.checkOut.toString().split('T')[0].split('-').map(Number);
                         const checkoutDateTime = new Date(checkOutDateParts[0], checkOutDateParts[1] - 1, checkOutDateParts[2], hours, minutes, 0, 0);
-
                         if (now > checkoutDateTime) {
                             isCheckoutPassed = true;
                         }
                     }
                 }
-                if (['cleaning', 'maintenance', 'arrangement'].includes(baseStatus) && !task) {
-                    baseStatus = 'available';
-                }
 
-                let displayedStatus = baseStatus;
-
-                // Priority Logic:
-                // 1. Blocked/Maintenance takes precedence if explicitly set via task or status
-                // 2. Occupied if there is a guest
-                // 3. Cleaning if checkout passed or cleaning task exists
-
-                if (task) {
-                    const category = (task.category || task.type)?.toLowerCase();
-                    if (category === 'cleaning' || category === 'limpeza') displayedStatus = 'cleaning';
-                    else if (category === 'maintenance' || category === 'manutencao') displayedStatus = 'maintenance';
-                    else if (category === 'arrangement' || category === 'arrumacao') displayedStatus = 'arrangement';
-                } else if (isCheckoutPassed) {
-                    displayedStatus = 'cleaning';
-                } else if (guestRes) {
-                    displayedStatus = 'occupied';
-                } else if (u.status === 'maintenance') {
-                    displayedStatus = 'maintenance';
-                }
+                const displayedStatus = resolveUnitOperationalStatus({
+                    unitStatus: u.status,
+                    activeTask: task,
+                    isOccupiedByReservation: !!guestRes && !isCheckoutPassed,
+                    isCheckoutPassed,
+                });
 
                 return {
                     id: u.id,
