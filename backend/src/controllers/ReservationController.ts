@@ -312,7 +312,7 @@ export class ReservationController {
 
   async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { propertyId, unitId, status, startDate, endDate, search, isActiveNow, movementDate, movementFrom, movementTo } = req.query;
+      const { propertyId, unitId, guestId, status, startDate, endDate, search, isActiveNow, movementDate, movementFrom, movementTo } = req.query;
       const reservationRepository = AppDataSource.getRepository(Reservation);
 
       const queryBuilder = reservationRepository
@@ -331,6 +331,10 @@ export class ReservationController {
 
       if (unitId) {
         queryBuilder.andWhere('reservation.unitId = :unitId', { unitId: parseInt(unitId as string) });
+      }
+
+      if (guestId) {
+        queryBuilder.andWhere('reservation.guestId = :guestId', { guestId: parseInt(guestId as string, 10) });
       }
 
       if (status && status !== 'all') {

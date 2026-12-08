@@ -59,6 +59,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { NewGuestModal } from "@/components/guests/NewGuestModal";
+import { GuestDetailSheet } from "@/components/guests/GuestDetailSheet";
 import { NewReservationModal } from "@/components/reservations/NewReservationModal";
 import { SendMessageModal } from "@/components/guests/SendMessageModal";
 
@@ -73,14 +74,14 @@ interface Guest {
   city: string;
   totalStays: number;
   totalSpent: number;
-  lastStay: string;
+  lastStay?: string;
   nextStay?: string;
-  rating: number;
   tier: "bronze" | "silver" | "gold" | "platinum";
   tags: string[];
   preferences: string[];
   avatar?: string;
   createdAt: string;
+  documentType?: string;
   // Extended fields
   address?: string;
   state?: string;
@@ -127,6 +128,7 @@ export default function Guests() {
   const [filterCity, setFilterCity] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
+  const [guestSheetRefreshKey, setGuestSheetRefreshKey] = useState(0);
   const [isNewGuestModalOpen, setIsNewGuestModalOpen] = useState(false);
   const [isNewReservationModalOpen, setIsNewReservationModalOpen] = useState(false);
   const [isSendMessageModalOpen, setIsSendMessageModalOpen] = useState(false);
@@ -174,13 +176,13 @@ export default function Guests() {
           city: g.city || "",
           totalStays: g.totalStays || 0,
           totalSpent: parseFloat(g.totalSpent || "0"),
-          lastStay: g.createdAt,
-          rating: 5,
+          lastStay: undefined,
+          nextStay: undefined,
           tier: g.tier,
           tags: g.tags || [],
           preferences: g.preferences || [],
           createdAt: g.createdAt,
-          nextStay: undefined,
+          documentType: g.documentType,
           address: g.address,
           state: g.state,
           zipCode: g.zipCode,
@@ -480,22 +482,14 @@ export default function Guests() {
                   <span className="absolute -bottom-1 -right-1 text-lg">{tierConfig[guest.tier].icon}</span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                     <div>
                       <h3 className="font-semibold text-foreground truncate">{guest.name}</h3>
                       <p className="text-sm text-muted-foreground">ID: {guest.id}</p>
                     </div>
-                    <div className="flex items-center">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          className={cn(
-                            "w-3.5 h-3.5",
-                            i < guest.rating ? "text-yellow-400 fill-yellow-400" : "text-muted-foreground/30"
-                          )}
-                        />
-                      ))}
-                    </div>
+                    <span className={cn("px-2 py-0.5 rounded-full text-xs font-medium", tierConfig[guest.tier].bg, tierConfig[guest.tier].color)}>
+                      {tierConfig[guest.tier].icon} {tierConfig[guest.tier].label}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -629,331 +623,37 @@ export default function Guests() {
           </div>
         )}
 
-        {/* Guest Detail Modal */}
-        {selectedGuest && (
-          <div
-            className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => setSelectedGuest(null)}
-          >
-            <div
-              className="bg-card border border-border rounded-3xl shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex h-full max-h-[90vh]">
-                {/* Left Sidebar - Profile */}
-                <div className="w-80 flex-shrink-0 bg-gradient-to-b from-primary via-primary/90 to-primary/70 p-6 flex flex-col text-white relative overflow-hidden">
-                  <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.3) 1px, transparent 1px)", backgroundSize: "20px 20px" }} />
-
-                  <div className="relative flex-1 flex flex-col">
-                    {/* Close Button */}
-                    <button
-                      onClick={() => setSelectedGuest(null)}
-                      className="absolute top-0 right-0 p-2 rounded-full hover:bg-white/20 transition-colors"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-
-                    {/* Avatar & Name */}
-                    <div className="text-center mt-8">
-                      <div className="relative inline-block">
-                        {selectedGuest.avatar ? (
-                          <img
-                            src={selectedGuest.avatar}
-                            alt={selectedGuest.name}
-                            className="w-28 h-28 rounded-full object-cover mx-auto ring-4 ring-white/30"
-                          />
-                        ) : (
-                          <div className="w-28 h-28 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center text-4xl font-bold mx-auto ring-4 ring-white/30">
-                            {selectedGuest.name
-                              .split(" ")
-                              .map((n) => n[0])
-                              .slice(0, 2)
-                              .join("")}
-                          </div>
-                        )}
-                        <span className="absolute -bottom-2 -right-2 text-4xl">{tierConfig[selectedGuest.tier].icon}</span>
-                      </div>
-                      <h2 className="text-2xl font-bold mt-4">{selectedGuest.name}</h2>
-                      <p className="text-white/70 text-sm">ID: {selectedGuest.id}</p>
-                      <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/20 backdrop-blur-sm text-sm font-medium mt-3">
-                        {tierConfig[selectedGuest.tier].icon} {tierConfig[selectedGuest.tier].label}
-                      </div>
-
-                      {/* Rating */}
-                      <div className="flex items-center justify-center gap-1 mt-4">
-                        {[...Array(5)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className={cn(
-                              "w-5 h-5",
-                              i < selectedGuest.rating ? "text-yellow-300 fill-yellow-300" : "text-white/30"
-                            )}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Stats */}
-                    <div className="mt-8 grid grid-cols-2 gap-3">
-                      <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-sm text-center">
-                        <p className="text-3xl font-bold">{selectedGuest.totalStays}</p>
-                        <p className="text-xs text-white/70 mt-1">Estadias</p>
-                      </div>
-                      <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-sm text-center">
-                        <p className="text-3xl font-bold">R$ {(selectedGuest.totalSpent / 1000).toFixed(0)}k</p>
-                        <p className="text-xs text-white/70 mt-1">Total Gasto</p>
-                      </div>
-                    </div>
-
-                    {/* Ticket Médio */}
-                    <div className="mt-3 p-4 rounded-2xl bg-white/10 backdrop-blur-sm text-center">
-                      <p className="text-2xl font-bold">
-                        {selectedGuest.totalStays > 0
-                          ? `R$ ${Math.round(selectedGuest.totalSpent / selectedGuest.totalStays).toLocaleString("pt-BR")}`
-                          : "—"}
-                      </p>
-                      <p className="text-xs text-white/70 mt-1">Ticket Médio por Estadia</p>
-                    </div>
-
-                    {/* Tags */}
-                    <div className="mt-6 flex flex-wrap gap-2 justify-center">
-                      {selectedGuest.tags.map((tag) => (
-                        <span key={tag} className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm text-xs font-medium">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* Cliente desde */}
-                    <div className="mt-auto pt-6 text-center text-sm text-white/60">
-                      <Calendar className="w-4 h-4 inline-block mr-2" />
-                      Cliente desde {new Date(selectedGuest.createdAt).toLocaleDateString("pt-BR")}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Content */}
-                <div className="flex-1 flex flex-col overflow-hidden">
-                  {/* Content Header */}
-                  <div className="p-6 border-b border-border bg-gradient-to-r from-muted/30 to-transparent">
-                    <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-                      <User className="w-5 h-5 text-primary" />
-                      Informações do Hóspede
-                    </h3>
-                    <p className="text-sm text-muted-foreground">Detalhes completos do perfil</p>
-                  </div>
-
-                  {/* Scrollable Content */}
-                  <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                    {/* Contact Info */}
-                    <div>
-                      <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                        <div className="p-1.5 rounded-lg bg-blue-500/10">
-                          <Phone className="w-4 h-4 text-blue-500" />
-                        </div>
-                        Contato
-                      </h4>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="p-4 rounded-xl bg-muted/30 border border-border/50">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-blue-500/10">
-                              <Mail className="w-4 h-4 text-blue-500" />
-                            </div>
-                            <div>
-                              <p className="text-xs text-muted-foreground">E-mail</p>
-                              <p className="text-sm font-medium text-foreground">{selectedGuest.email}</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="p-4 rounded-xl bg-muted/30 border border-border/50">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-green-500/10">
-                              <Phone className="w-4 h-4 text-green-500" />
-                            </div>
-                            <div>
-                              <p className="text-xs text-muted-foreground">Telefone</p>
-                              <p className="text-sm font-medium text-foreground">{selectedGuest.phone}</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="p-4 rounded-xl bg-muted/30 border border-border/50">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-violet-500/10">
-                              <MapPin className="w-4 h-4 text-violet-500" />
-                            </div>
-                            <div>
-                              <p className="text-xs text-muted-foreground">Cidade</p>
-                              <p className="text-sm font-medium text-foreground">{selectedGuest.city}</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="p-4 rounded-xl bg-muted/30 border border-border/50">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-amber-500/10">
-                              <CreditCard className="w-4 h-4 text-amber-500" />
-                            </div>
-                            <div>
-                              <p className="text-xs text-muted-foreground">Documento</p>
-                              <p className="text-sm font-medium text-foreground">{selectedGuest.document}</p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Pontos de fidelidade */}
-                    <div>
-                      <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                        <div className="p-1.5 rounded-lg bg-violet-500/10">
-                          <Coins className="w-4 h-4 text-violet-500" />
-                        </div>
-                        Pontos de fidelidade
-                      </h4>
-                      <div className="p-4 rounded-xl bg-gradient-to-br from-violet-500/5 to-violet-600/10 border border-violet-500/20 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-2xl font-bold text-violet-600">{(selectedGuest.loyaltyPoints ?? 0).toLocaleString()} pts</span>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="gap-1"
-                              onClick={() => {
-                                setAddRemoveOperation("credit");
-                                setAddRemovePoints("");
-                                setAddRemoveDescription("");
-                                setAddRemovePointsOpen(true);
-                              }}
-                            >
-                              <ArrowUpCircle className="w-4 h-4 text-green-500" />
-                              Adicionar
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="gap-1"
-                              onClick={() => {
-                                setAddRemoveOperation("debit");
-                                setAddRemovePoints("");
-                                setAddRemoveDescription("");
-                                setAddRemovePointsOpen(true);
-                              }}
-                            >
-                              <ArrowDownCircle className="w-4 h-4 text-amber-500" />
-                              Remover
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="gap-1"
-                              onClick={() => setLoyaltyHistoryOpen(true)}
-                            >
-                              <History className="w-4 h-4" />
-                              Ver histórico
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Preferences */}
-                    <div>
-                      <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                        <div className="p-1.5 rounded-lg bg-pink-500/10">
-                          <Heart className="w-4 h-4 text-pink-500" />
-                        </div>
-                        Preferências
-                      </h4>
-                      <div className="p-4 rounded-xl bg-gradient-to-br from-pink-500/5 to-pink-600/10 border border-pink-500/20">
-                        <div className="flex flex-wrap gap-2">
-                          {selectedGuest.preferences.map((pref) => (
-                            <span
-                              key={pref}
-                              className="px-4 py-2 rounded-xl bg-card border border-border text-sm font-medium text-foreground hover:border-pink-500/50 transition-colors"
-                            >
-                              {pref}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Timeline */}
-                    <div>
-                      <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                        <div className="p-1.5 rounded-lg bg-emerald-500/10">
-                          <Clock className="w-4 h-4 text-emerald-500" />
-                        </div>
-                        Histórico de Estadias
-                      </h4>
-                      <div className="space-y-3">
-                        {selectedGuest.nextStay && (
-                          <div className="p-4 rounded-xl bg-gradient-to-r from-success/10 to-success/5 border border-success/20 flex items-center gap-4">
-                            <div className="p-3 rounded-full bg-success/20">
-                              <Calendar className="w-5 h-5 text-success" />
-                            </div>
-                            <div className="flex-1">
-                              <p className="font-semibold text-foreground">Próxima Reserva</p>
-                              <p className="text-sm text-success">{new Date(selectedGuest.nextStay).toLocaleDateString("pt-BR", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-                            </div>
-                            <div className="p-2 rounded-full bg-success/20">
-                              <ChevronRight className="w-5 h-5 text-success" />
-                            </div>
-                          </div>
-                        )}
-                        <div className="p-4 rounded-xl bg-muted/30 border border-border/50 flex items-center gap-4">
-                          <div className="p-3 rounded-full bg-blue-500/10">
-                            <Calendar className="w-5 h-5 text-blue-500" />
-                          </div>
-                          <div className="flex-1">
-                            <p className="font-semibold text-foreground">Última Estadia</p>
-                            <p className="text-sm text-muted-foreground">{new Date(selectedGuest.lastStay).toLocaleDateString("pt-BR", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer Actions */}
-                  <div className="p-4 border-t border-border bg-muted/20 flex flex-wrap gap-3 justify-between">
-                    <Button
-                      variant="destructive"
-                      className="gap-2"
-                      onClick={() => setRemoveGuestDialogOpen(true)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Remover hóspede
-                    </Button>
-                    <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" onClick={() => setSelectedGuest(null)} className="gap-2">
-                        Fechar
-                      </Button>
-                      <Button variant="outline" className="gap-2" onClick={() => setIsSendMessageModalOpen(true)}>
-                        <MessageSquare className="w-4 h-4" />
-                        Enviar Mensagem
-                      </Button>
-                      <Button variant="default" className="gap-2" onClick={() => {
-                        setGuestToEdit(selectedGuest);
-                        setIsNewGuestModalOpen(true);
-                      }}>
-                        <User className="w-4 h-4" />
-                        Editar Perfil
-                      </Button>
-                      <Button variant="gradient" className="gap-2" onClick={() => setIsNewReservationModalOpen(true)}>
-                        <Plus className="w-4 h-4" />
-                        Nova Reserva
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        <GuestDetailSheet
+          key={selectedGuest?.id ?? "guest-sheet"}
+          open={!!selectedGuest}
+          guestId={selectedGuest?.id ?? null}
+          initialGuest={selectedGuest}
+          refreshKey={guestSheetRefreshKey}
+          loyaltyPointsOverride={selectedGuest?.loyaltyPoints}
+          onOpenChange={(open) => {
+            if (!open) setSelectedGuest(null);
+          }}
+          onEdit={(guest) => {
+            setGuestToEdit(guest as Guest);
+            setIsNewGuestModalOpen(true);
+          }}
+          onMessage={() => setIsSendMessageModalOpen(true)}
+          onNewReservation={() => setIsNewReservationModalOpen(true)}
+          onRemove={() => setRemoveGuestDialogOpen(true)}
+          onAddPoints={() => {
+            setAddRemoveOperation("credit");
+            setAddRemovePoints("");
+            setAddRemoveDescription("");
+            setAddRemovePointsOpen(true);
+          }}
+          onRemovePoints={() => {
+            setAddRemoveOperation("debit");
+            setAddRemovePoints("");
+            setAddRemoveDescription("");
+            setAddRemovePointsOpen(true);
+          }}
+          onLoyaltyHistory={() => setLoyaltyHistoryOpen(true)}
+        />
 
         {/* Confirmação para remover hóspede */}
         <AlertDialog open={removeGuestDialogOpen} onOpenChange={setRemoveGuestDialogOpen}>
@@ -1004,7 +704,10 @@ export default function Guests() {
             setIsNewGuestModalOpen(open);
             if (!open) setGuestToEdit(null);
           }}
-          onSuccess={() => refetch()}
+          onSuccess={() => {
+            refetch();
+            setGuestSheetRefreshKey((k) => k + 1);
+          }}
           guestToEdit={guestToEdit}
         />
 
@@ -1012,13 +715,21 @@ export default function Guests() {
           open={isNewReservationModalOpen}
           onOpenChange={setIsNewReservationModalOpen}
           initialData={selectedGuest ? {
+            guestId: String(selectedGuest.id),
             guestName: selectedGuest.name,
             guestEmail: selectedGuest.email,
             guestPhone: selectedGuest.phone,
             guestCPF: selectedGuest.document,
             guestCity: selectedGuest.city,
-            // Map simple fields
+            guestAddress: selectedGuest.address,
+            guestState: selectedGuest.state,
+            guestZipCode: selectedGuest.zipCode,
           } : undefined}
+          onSave={() => {
+            queryClient.invalidateQueries({ queryKey: ["guests"] });
+            refetch();
+            setGuestSheetRefreshKey((k) => k + 1);
+          }}
         />
 
         <SendMessageModal
@@ -1140,6 +851,7 @@ export default function Guests() {
                       });
                       if (res.success && res.data) {
                         setSelectedGuest((prev) => prev ? { ...prev, loyaltyPoints: res.data!.newBalance } : null);
+                        setGuestSheetRefreshKey((k) => k + 1);
                         queryClient.invalidateQueries({ queryKey: ["guests"] });
                         queryClient.invalidateQueries({ queryKey: ["guest-loyalty-history", selectedGuest.id] });
                         setAddRemovePointsOpen(false);
