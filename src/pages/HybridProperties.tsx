@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { api } from "@/lib/api";
@@ -8,10 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import PropertyModal from "@/components/properties/PropertyModal";
+import PropertyDetailSheet from "@/components/properties/PropertyDetailSheet";
 import CleaningServiceModal from "@/components/properties/CleaningServiceModal";
 import OwnerFinancialReportModal from "@/components/properties/OwnerFinancialReportModal";
 import {
@@ -114,110 +114,113 @@ interface Contract {
   status: "active" | "pending" | "expired";
 }
 
-const mockProperties: Property[] = [
-  {
-    id: "1",
-    name: "Hotel Beira Mar",
-    type: "hotel",
-    address: "Av. Atlântica, 1500 - Copacabana, RJ",
-    units: 120,
-    occupancy: 78,
-    rates: { daily: 350, weekly: 2100, monthly: 7500 },
-    amenities: ["wifi", "pool", "gym", "parking", "restaurant"],
-    services: { cleaning: "per-stay", coworking: false, rooftop: true },
-    status: "active",
-  },
-  {
-    id: "2",
-    name: "Apart Hotel Executive",
-    type: "apart-hotel",
-    address: "Rua Augusta, 2000 - Jardins, SP",
-    units: 45,
-    occupancy: 85,
-    owner: {
-      name: "Carlos Silva",
-      email: "carlos@email.com",
-      phone: "(11) 99999-1111",
-      commission: 30,
-    },
-    rates: { daily: 280, weekly: 1680, monthly: 5500 },
-    amenities: ["wifi", "gym", "parking", "kitchenette"],
-    services: { cleaning: "weekly", coworking: true, rooftop: false },
-    status: "active",
-  },
-  {
-    id: "3",
-    name: "Loft Design District",
-    type: "loft",
-    address: "Rua Oscar Freire, 800 - Pinheiros, SP",
-    units: 20,
-    occupancy: 90,
-    owner: {
-      name: "Marina Costa",
-      email: "marina@email.com",
-      phone: "(11) 99999-2222",
-      commission: 25,
-    },
-    rates: { daily: 450, weekly: 2700, monthly: 9000 },
-    amenities: ["wifi", "gym", "rooftop", "concierge"],
-    services: { cleaning: "biweekly", coworking: true, rooftop: true },
-    status: "active",
-  },
-  {
-    id: "4",
-    name: "Casa de Temporada Praia",
-    type: "temporada",
-    address: "Rua das Dunas, 50 - Florianópolis, SC",
-    units: 8,
-    occupancy: 62,
-    owner: {
-      name: "Roberto Mendes",
-      email: "roberto@email.com",
-      phone: "(48) 99999-3333",
-      commission: 20,
-    },
-    rates: { daily: 550, weekly: 3300, monthly: 11000 },
-    amenities: ["wifi", "pool", "bbq", "beach-access"],
-    services: { cleaning: "per-stay", coworking: false, rooftop: false },
-    status: "active",
-  },
-];
+const LONG_STAY_TYPES = new Set(["monthly", "long_stay", "longstay", "long-stay"]);
+const OCCUPANCY_STATUSES = new Set(["confirmed", "checked_in"]);
 
-const mockContracts: Contract[] = [
-  {
-    id: "c1",
-    propertyId: "2",
-    propertyName: "Apart Hotel Executive",
-    guestName: "João Pereira",
-    type: "monthly",
-    startDate: "2024-01-15",
-    endDate: "2024-07-15",
-    value: 33000,
-    status: "active",
-  },
-  {
-    id: "c2",
-    propertyId: "3",
-    propertyName: "Loft Design District",
-    guestName: "Ana Beatriz",
-    type: "weekly",
-    startDate: "2024-03-01",
-    endDate: "2024-03-08",
-    value: 2700,
-    status: "active",
-  },
-  {
-    id: "c3",
-    propertyId: "2",
-    propertyName: "Apart Hotel Executive",
-    guestName: "Pedro Santos",
-    type: "long-stay",
-    startDate: "2024-02-01",
-    endDate: "2025-02-01",
-    value: 66000,
-    status: "active",
-  },
-];
+const toDateOnly = (value: unknown): Date | null => {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  }
+  const raw = String(value);
+  const day = raw.includes("T") ? raw.split("T")[0] : raw.slice(0, 10);
+  const [y, m, d] = day.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+};
+
+const toIsoDate = (value: unknown): string => {
+  const d = toDateOnly(value);
+  if (!d) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const guestDisplayName = (guest: any): string => {
+  if (!guest) return "Hóspede";
+  if (guest.name) return String(guest.name);
+  const full = [guest.firstName, guest.lastName].filter(Boolean).join(" ").trim();
+  return full || guest.email || "Hóspede";
+};
+
+const mapStayType = (raw: unknown): StayType => {
+  const value = String(raw || "daily").toLowerCase();
+  if (value === "weekly") return "weekly";
+  if (value === "monthly") return "monthly";
+  if (value === "long_stay" || value === "longstay" || value === "long-stay") return "long-stay";
+  return "daily";
+};
+
+const isOccupiedToday = (reservation: any, today: Date): boolean => {
+  if (!OCCUPANCY_STATUSES.has(String(reservation.status || ""))) return false;
+  const checkIn = toDateOnly(reservation.checkIn);
+  const checkOut = toDateOnly(reservation.checkOut);
+  if (!checkIn || !checkOut) return false;
+  return today >= checkIn && today < checkOut;
+};
+
+const computeOccupancyByProperty = (
+  properties: Property[],
+  reservations: any[],
+): Record<string, number> => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const occupiedUnits = new Map<string, Set<string>>();
+
+  for (const reservation of reservations) {
+    if (!isOccupiedToday(reservation, today)) continue;
+    const propertyId = String(reservation.propertyId ?? reservation.property?.id ?? "");
+    const unitId = reservation.unitId ?? reservation.unit?.id;
+    if (!propertyId || unitId == null) continue;
+    if (!occupiedUnits.has(propertyId)) occupiedUnits.set(propertyId, new Set());
+    occupiedUnits.get(propertyId)!.add(String(unitId));
+  }
+
+  const result: Record<string, number> = {};
+  for (const property of properties) {
+    const units = property.units || 0;
+    const occupied = occupiedUnits.get(property.id)?.size || 0;
+    result[property.id] = units > 0 ? Math.round((occupied / units) * 100) : 0;
+  }
+  return result;
+};
+
+const mapReservationToContract = (reservation: any): Contract | null => {
+  const stayType = mapStayType(reservation.stayType);
+  if (!LONG_STAY_TYPES.has(String(reservation.stayType || "").toLowerCase()) && stayType !== "monthly" && stayType !== "long-stay") {
+    return null;
+  }
+  if (["cancelled", "no_show"].includes(String(reservation.status || ""))) return null;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const checkIn = toDateOnly(reservation.checkIn);
+  const checkOut = toDateOnly(reservation.checkOut);
+  let status: Contract["status"] = "pending";
+  if (checkIn && checkOut) {
+    if (today >= checkIn && today < checkOut && OCCUPANCY_STATUSES.has(String(reservation.status || ""))) {
+      status = "active";
+    } else if (today >= checkOut || reservation.status === "checked_out") {
+      status = "expired";
+    } else if (reservation.status === "pending" || reservation.status === "confirmed") {
+      status = "pending";
+    }
+  }
+
+  return {
+    id: String(reservation.id),
+    propertyId: String(reservation.propertyId ?? reservation.property?.id ?? ""),
+    propertyName: reservation.property?.name || "Propriedade",
+    guestName: guestDisplayName(reservation.guest),
+    type: stayType === "monthly" ? "monthly" : "long-stay",
+    startDate: toIsoDate(reservation.checkIn),
+    endDate: toIsoDate(reservation.checkOut),
+    value: Number(reservation.totalAmount ?? reservation.contractValue ?? 0) || 0,
+    status,
+  };
+};
 
 const propertyTypeConfig: Record<
   PropertyType,
@@ -295,7 +298,7 @@ const mapPropertyFromBackend = (property: any): Property => {
     type: property.type as PropertyType,
     address: property.address || `${property.city || ''}, ${property.state || ''}`.trim() || 'Endereço não informado',
     units: property.unitsCount || 0,
-    occupancy: 0, // Será calculado quando tivermos dados de reservas
+    occupancy: 0, // sobrescrito com ocupação real das reservas
     owner: property.owner ? {
       id: property.owner.id,
       name: property.owner.name,
@@ -338,6 +341,7 @@ const mapPropertyFromBackend = (property: any): Property => {
 };
 
 export default function HybridProperties() {
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState("properties");
   const [selectedType, setSelectedType] = useState<string>("all");
@@ -352,19 +356,53 @@ export default function HybridProperties() {
   const [selectedOwnerProperty, setSelectedOwnerProperty] = useState<Property | null>(null);
   const queryClient = useQueryClient();
 
-  // Buscar propriedades do backend
   const { data: propertiesData, isLoading, error, refetch } = useQuery({
-    queryKey: ['properties'],
+    queryKey: ["properties"],
     queryFn: async () => {
       const response = await api.getProperties();
       if (response.success && response.data) {
         return response.data.properties.map(mapPropertyFromBackend);
       }
-      throw new Error(response.error?.message || 'Erro ao carregar propriedades');
+      throw new Error(response.error?.message || "Erro ao carregar propriedades");
     },
   });
 
-  const properties = propertiesData || [];
+  const { data: reservationsData } = useQuery({
+    queryKey: ["hybrid-properties-reservations"],
+    queryFn: async () => {
+      const response = await api.getReservations({
+        status: "pending,confirmed,checked_in,checked_out",
+      });
+      if (response.success && response.data) {
+        return (response.data.reservations || []) as any[];
+      }
+      throw new Error(response.error?.message || "Erro ao carregar reservas");
+    },
+  });
+
+  const rawProperties = propertiesData || [];
+  const reservations = reservationsData || [];
+
+  const occupancyByProperty = useMemo(
+    () => computeOccupancyByProperty(rawProperties, reservations),
+    [rawProperties, reservations],
+  );
+
+  const properties = useMemo(
+    () =>
+      rawProperties.map((property) => ({
+        ...property,
+        occupancy: occupancyByProperty[property.id] ?? 0,
+      })),
+    [rawProperties, occupancyByProperty],
+  );
+
+  const contracts = useMemo(() => {
+    return reservations
+      .map(mapReservationToContract)
+      .filter((contract): contract is Contract => Boolean(contract));
+  }, [reservations]);
+
   const filteredProperties = properties.filter((property) => {
     const matchesSearch =
       property.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -375,19 +413,36 @@ export default function HybridProperties() {
 
   const stats = {
     totalUnits: properties.reduce((sum, p) => sum + p.units, 0),
-    avgOccupancy: properties.length > 0
-      ? properties.reduce((sum, p) => sum + p.occupancy, 0) / properties.length
-      : 0,
-    activeContracts: mockContracts.filter((c) => c.status === "active").length,
-    monthlyRevenue: mockContracts
+    avgOccupancy:
+      properties.length > 0
+        ? properties.reduce((sum, p) => sum + p.occupancy, 0) / properties.length
+        : 0,
+    activeContracts: contracts.filter((c) => c.status === "active").length,
+    monthlyRevenue: contracts
       .filter((c) => c.status === "active")
-      .reduce((sum, c) => sum + c.value / 6, 0),
+      .reduce((sum, c) => sum + c.value, 0),
   };
 
   const handlePropertyClick = (property: Property) => {
     setSelectedProperty(property);
     setIsPropertyModalOpen(true);
   };
+
+  const liveSelectedProperty =
+    selectedProperty
+      ? properties.find((p) => p.id === selectedProperty.id) ?? selectedProperty
+      : null;
+
+  const propertyContracts = contracts.map((c) => ({
+    id: c.id,
+    propertyId: c.propertyId,
+    guestName: c.guestName,
+    type: c.type,
+    startDate: c.startDate,
+    endDate: c.endDate,
+    value: c.value,
+    status: c.status,
+  }));
 
   // Mutation para deletar propriedade
   const deletePropertyMutation = useMutation({
@@ -398,8 +453,9 @@ export default function HybridProperties() {
       }
     },
     onSuccess: () => {
-      toast.success('Propriedade deletada com sucesso');
-      queryClient.invalidateQueries({ queryKey: ['properties'] });
+      toast.success("Propriedade deletada com sucesso");
+      queryClient.invalidateQueries({ queryKey: ["properties"] });
+      queryClient.invalidateQueries({ queryKey: ["hybrid-properties-reservations"] });
     },
     onError: (error: Error) => {
       toast.error(error.message || 'Erro ao deletar propriedade');
@@ -694,7 +750,7 @@ export default function HybridProperties() {
                             </div>
                             <div>
                               <p className="text-lg font-bold text-emerald-400">
-                                {property.occupancy > 0 ? `${property.occupancy}%` : 'N/A'}
+                                {`${property.occupancy}%`}
                               </p>
                               <p className="text-xs text-muted-foreground">Ocupação</p>
                             </div>
@@ -759,59 +815,76 @@ export default function HybridProperties() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {mockContracts.map((contract) => {
-                    const stayConfig = stayTypeConfig[contract.type];
-                    const StayIcon = stayConfig.icon;
+                  {contracts.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-muted-foreground">
+                      Nenhum contrato long stay encontrado nas reservas.
+                    </div>
+                  ) : (
+                    contracts.map((contract) => {
+                      const stayConfig = stayTypeConfig[contract.type] || stayTypeConfig["long-stay"];
+                      const StayIcon = stayConfig.icon;
 
-                    return (
-                      <div
-                        key={contract.id}
-                        className="flex items-center justify-between p-4 bg-muted/30 rounded-lg"
-                      >
-                        <div className="flex items-center gap-4">
-                          <div
-                            className={`h-10 w-10 rounded-lg bg-${stayConfig.color.split("-")[1]}-500/20 flex items-center justify-center`}
-                          >
-                            <StayIcon className={`h-5 w-5 ${stayConfig.color}`} />
+                      return (
+                        <div
+                          key={contract.id}
+                          className="flex items-center justify-between p-4 bg-muted/30 rounded-lg"
+                        >
+                          <div className="flex items-center gap-4">
+                            <div
+                              className={`h-10 w-10 rounded-lg bg-${stayConfig.color.split("-")[1]}-500/20 flex items-center justify-center`}
+                            >
+                              <StayIcon className={`h-5 w-5 ${stayConfig.color}`} />
+                            </div>
+                            <div>
+                              <p className="font-semibold">{contract.guestName}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {contract.propertyName}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="font-semibold">{contract.guestName}</p>
-                            <p className="text-sm text-muted-foreground">
-                              {contract.propertyName}
-                            </p>
+
+                          <div className="flex items-center gap-6">
+                            <Badge className={`${stayConfig.color}`}>
+                              {stayConfig.label}
+                            </Badge>
+                            <div className="text-right">
+                              <p className="text-sm text-muted-foreground">Período</p>
+                              <p className="text-sm">
+                                {contract.startDate
+                                  ? new Date(contract.startDate).toLocaleDateString("pt-BR")
+                                  : "—"}{" "}
+                                -{" "}
+                                {contract.endDate
+                                  ? new Date(contract.endDate).toLocaleDateString("pt-BR")
+                                  : "—"}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm text-muted-foreground">Valor</p>
+                              <p className="font-bold text-emerald-400">
+                                R$ {contract.value.toLocaleString("pt-BR")}
+                              </p>
+                            </div>
+                            <Badge
+                              className={
+                                contract.status === "active"
+                                  ? "bg-emerald-500/20 text-emerald-400"
+                                  : contract.status === "expired"
+                                    ? "bg-slate-500/20 text-slate-400"
+                                    : "bg-amber-500/20 text-amber-400"
+                              }
+                            >
+                              {contract.status === "active"
+                                ? "Ativo"
+                                : contract.status === "expired"
+                                  ? "Encerrado"
+                                  : "Pendente"}
+                            </Badge>
                           </div>
                         </div>
-
-                        <div className="flex items-center gap-6">
-                          <Badge className={`${stayConfig.color}`}>
-                            {stayConfig.label}
-                          </Badge>
-                          <div className="text-right">
-                            <p className="text-sm text-muted-foreground">Período</p>
-                            <p className="text-sm">
-                              {new Date(contract.startDate).toLocaleDateString("pt-BR")} -{" "}
-                              {new Date(contract.endDate).toLocaleDateString("pt-BR")}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm text-muted-foreground">Valor</p>
-                            <p className="font-bold text-emerald-400">
-                              R$ {contract.value.toLocaleString("pt-BR")}
-                            </p>
-                          </div>
-                          <Badge
-                            className={
-                              contract.status === "active"
-                                ? "bg-emerald-500/20 text-emerald-400"
-                                : "bg-amber-500/20 text-amber-400"
-                            }
-                          >
-                            {contract.status === "active" ? "Ativo" : "Pendente"}
-                          </Badge>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -886,48 +959,54 @@ export default function HybridProperties() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {mockProperties.map((property) => (
-                      <div
-                        key={property.id}
-                        className="flex items-center justify-between p-3 bg-muted/30 rounded-lg"
-                      >
-                        <div>
-                          <p className="font-medium">{property.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {propertyTypeConfig[property.type].label}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-4">
-                          <Badge
-                            className={
-                              property.services.cleaning === "per-stay"
-                                ? "bg-blue-500/20 text-blue-400"
-                                : property.services.cleaning === "weekly"
-                                  ? "bg-purple-500/20 text-purple-400"
-                                  : "bg-amber-500/20 text-amber-400"
-                            }
-                          >
-                            {property.services.cleaning === "per-stay"
-                              ? "Por Estadia"
-                              : property.services.cleaning === "weekly"
-                                ? "Semanal"
-                                : property.services.cleaning === "biweekly"
-                                  ? "Quinzenal"
-                                  : "Mensal"}
-                          </Badge>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedCleaningProperty(property);
-                              setIsCleaningModalOpen(true);
-                            }}
-                          >
-                            <Settings className="h-4 w-4" />
-                          </Button>
-                        </div>
+                    {properties.length === 0 ? (
+                      <div className="text-center py-8 text-sm text-muted-foreground">
+                        Nenhuma propriedade cadastrada.
                       </div>
-                    ))}
+                    ) : (
+                      properties.map((property) => (
+                        <div
+                          key={property.id}
+                          className="flex items-center justify-between p-3 bg-muted/30 rounded-lg"
+                        >
+                          <div>
+                            <p className="font-medium">{property.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {(propertyTypeConfig[property.type] || propertyTypeConfig.hotel).label}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <Badge
+                              className={
+                                property.services.cleaning === "per-stay"
+                                  ? "bg-blue-500/20 text-blue-400"
+                                  : property.services.cleaning === "weekly"
+                                    ? "bg-purple-500/20 text-purple-400"
+                                    : "bg-amber-500/20 text-amber-400"
+                              }
+                            >
+                              {property.services.cleaning === "per-stay"
+                                ? "Por Estadia"
+                                : property.services.cleaning === "weekly"
+                                  ? "Semanal"
+                                  : property.services.cleaning === "biweekly"
+                                    ? "Quinzenal"
+                                    : "Mensal"}
+                            </Badge>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedCleaningProperty(property);
+                                setIsCleaningModalOpen(true);
+                              }}
+                            >
+                              <Settings className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -941,41 +1020,47 @@ export default function HybridProperties() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {mockProperties.map((property) => (
-                      <div
-                        key={property.id}
-                        className="flex items-center justify-between p-3 bg-muted/30 rounded-lg"
-                      >
-                        <div>
-                          <p className="font-medium">{property.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {propertyTypeConfig[property.type].label}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Badge
-                            variant={property.services.coworking ? "default" : "outline"}
-                            className={
-                              property.services.coworking
-                                ? "bg-emerald-500/20 text-emerald-400"
-                                : ""
-                            }
-                          >
-                            Coworking
-                          </Badge>
-                          <Badge
-                            variant={property.services.rooftop ? "default" : "outline"}
-                            className={
-                              property.services.rooftop
-                                ? "bg-purple-500/20 text-purple-400"
-                                : ""
-                            }
-                          >
-                            Rooftop
-                          </Badge>
-                        </div>
+                    {properties.length === 0 ? (
+                      <div className="text-center py-8 text-sm text-muted-foreground">
+                        Nenhuma propriedade cadastrada.
                       </div>
-                    ))}
+                    ) : (
+                      properties.map((property) => (
+                        <div
+                          key={property.id}
+                          className="flex items-center justify-between p-3 bg-muted/30 rounded-lg"
+                        >
+                          <div>
+                            <p className="font-medium">{property.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {(propertyTypeConfig[property.type] || propertyTypeConfig.hotel).label}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <Badge
+                              variant={property.services.coworking ? "default" : "outline"}
+                              className={
+                                property.services.coworking
+                                  ? "bg-emerald-500/20 text-emerald-400"
+                                  : ""
+                              }
+                            >
+                              Coworking
+                            </Badge>
+                            <Badge
+                              variant={property.services.rooftop ? "default" : "outline"}
+                              className={
+                                property.services.rooftop
+                                  ? "bg-purple-500/20 text-purple-400"
+                                  : ""
+                              }
+                            >
+                              Rooftop
+                            </Badge>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -983,167 +1068,41 @@ export default function HybridProperties() {
           </TabsContent>
         </Tabs>
 
-        {/* Property Detail Modal */}
-        <Dialog open={isPropertyModalOpen} onOpenChange={setIsPropertyModalOpen}>
-          <DialogContent className="max-w-2xl">
-            {selectedProperty && (
-              <>
-                <DialogHeader>
-                  <div className="flex items-center gap-4">
-                    <div
-                      className={`h-14 w-14 rounded-xl ${propertyTypeConfig[selectedProperty.type].bgColor} flex items-center justify-center`}
-                    >
-                      {(() => {
-                        const TypeIcon = propertyTypeConfig[selectedProperty.type].icon;
-                        return (
-                          <TypeIcon
-                            className={`h-7 w-7 ${propertyTypeConfig[selectedProperty.type].color}`}
-                          />
-                        );
-                      })()}
-                    </div>
-                    <div>
-                      <DialogTitle className="text-2xl">
-                        {selectedProperty.name}
-                      </DialogTitle>
-                      <Badge
-                        className={`${propertyTypeConfig[selectedProperty.type].bgColor} ${propertyTypeConfig[selectedProperty.type].color}`}
-                      >
-                        {propertyTypeConfig[selectedProperty.type].label}
-                      </Badge>
-                    </div>
-                  </div>
-                </DialogHeader>
+        <PropertyDetailSheet
+          key={liveSelectedProperty?.id ?? "property-detail"}
+          open={isPropertyModalOpen && !!liveSelectedProperty}
+          onOpenChange={setIsPropertyModalOpen}
+          property={liveSelectedProperty}
+          contracts={propertyContracts}
+          typeConfig={propertyTypeConfig}
+          amenityIcons={amenityIcons}
+          onEdit={() => {
+            setIsPropertyModalOpen(false);
+            setIsEditPropertyModalOpen(true);
+          }}
+          onCleaning={() => {
+            if (!liveSelectedProperty) return;
+            setSelectedCleaningProperty(liveSelectedProperty);
+            setIsPropertyModalOpen(false);
+            setIsCleaningModalOpen(true);
+          }}
+          onOwnerReport={() => {
+            if (!liveSelectedProperty) return;
+            setSelectedOwnerProperty(liveSelectedProperty);
+            setIsPropertyModalOpen(false);
+            setIsFinancialReportModalOpen(true);
+          }}
+        />
 
-                <div className="space-y-6 mt-4">
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <MapPin className="h-4 w-4" />
-                    {selectedProperty.address}
-                  </div>
-
-                  {/* Rates */}
-                  {(selectedProperty.rates.daily > 0 || selectedProperty.rates.weekly > 0 || selectedProperty.rates.monthly > 0) && (
-                    <div>
-                      <h4 className="font-semibold mb-3">Tarifas Dinâmicas</h4>
-                      <div className="grid grid-cols-3 gap-4">
-                        {selectedProperty.rates.daily > 0 && (
-                          <Card className="bg-blue-500/10 border-blue-500/20">
-                            <CardContent className="p-4 text-center">
-                              <Calendar className="h-6 w-6 text-blue-400 mx-auto mb-2" />
-                              <p className="text-2xl font-bold text-blue-400">
-                                R$ {selectedProperty.rates.daily}
-                              </p>
-                              <p className="text-xs text-muted-foreground">Por Diária</p>
-                            </CardContent>
-                          </Card>
-                        )}
-                        {selectedProperty.rates.weekly > 0 && (
-                          <Card className="bg-purple-500/10 border-purple-500/20">
-                            <CardContent className="p-4 text-center">
-                              <CalendarDays className="h-6 w-6 text-purple-400 mx-auto mb-2" />
-                              <p className="text-2xl font-bold text-purple-400">
-                                R$ {selectedProperty.rates.weekly}
-                              </p>
-                              <p className="text-xs text-muted-foreground">Por Semana</p>
-                            </CardContent>
-                          </Card>
-                        )}
-                        {selectedProperty.rates.monthly > 0 && (
-                          <Card className="bg-amber-500/10 border-amber-500/20">
-                            <CardContent className="p-4 text-center">
-                              <CalendarRange className="h-6 w-6 text-amber-400 mx-auto mb-2" />
-                              <p className="text-2xl font-bold text-amber-400">
-                                R$ {(selectedProperty.rates.monthly / 1000).toFixed(1)}k
-                              </p>
-                              <p className="text-xs text-muted-foreground">Por Mês</p>
-                            </CardContent>
-                          </Card>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Owner Info */}
-                  {selectedProperty.owner && (
-                    <div className="p-4 bg-muted/30 rounded-lg">
-                      <h4 className="font-semibold mb-3 flex items-center gap-2">
-                        <User className="h-4 w-4" />
-                        Proprietário
-                      </h4>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <p className="text-sm text-muted-foreground">Nome</p>
-                          <p className="font-medium">{selectedProperty.owner.name}</p>
-                        </div>
-                        <div>
-                          <p className="text-sm text-muted-foreground">Comissão</p>
-                          <p className="font-medium text-emerald-400">
-                            {selectedProperty.owner.commission}%
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-sm text-muted-foreground">Email</p>
-                          <p className="font-medium">{selectedProperty.owner.email}</p>
-                        </div>
-                        <div>
-                          <p className="text-sm text-muted-foreground">Telefone</p>
-                          <p className="font-medium">{selectedProperty.owner.phone}</p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Services */}
-                  <div>
-                    <h4 className="font-semibold mb-3">Serviços Configurados</h4>
-                    <div className="flex gap-3">
-                      <Badge className="bg-blue-500/20 text-blue-400 gap-1">
-                        <Brush className="h-3 w-3" />
-                        Limpeza{" "}
-                        {selectedProperty.services.cleaning === "per-stay"
-                          ? "por Estadia"
-                          : selectedProperty.services.cleaning}
-                      </Badge>
-                      {selectedProperty.services.coworking && (
-                        <Badge className="bg-emerald-500/20 text-emerald-400 gap-1">
-                          <Coffee className="h-3 w-3" />
-                          Coworking
-                        </Badge>
-                      )}
-                      {selectedProperty.services.rooftop && (
-                        <Badge className="bg-purple-500/20 text-purple-400 gap-1">
-                          <Building className="h-3 w-3" />
-                          Rooftop
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setIsPropertyModalOpen(false)}>
-                    Fechar
-                  </Button>
-                  <Button onClick={() => {
-                    setIsPropertyModalOpen(false);
-                    setIsEditPropertyModalOpen(true);
-                  }}>
-                    <Settings className="h-4 w-4 mr-2" />
-                    Configurar
-                  </Button>
-                </DialogFooter>
-              </>
-            )}
-          </DialogContent>
-        </Dialog>
-
-        {/* Unified Property Modal - New Property */}
+        {/* Nova propriedade */}
         <PropertyModal
           open={isNewPropertyModalOpen}
           onOpenChange={setIsNewPropertyModalOpen}
           property={null}
           onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: ['properties'] });
+            queryClient.invalidateQueries({ queryKey: ["properties"] });
+            queryClient.invalidateQueries({ queryKey: ["hybrid-properties-reservations"] });
+            toast.success("Propriedade criada com sucesso");
           }}
         />
 
@@ -1166,77 +1125,42 @@ export default function HybridProperties() {
         <PropertyModal
           open={isEditPropertyModalOpen}
           onOpenChange={setIsEditPropertyModalOpen}
-          property={selectedProperty}
+          property={liveSelectedProperty}
           onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: ['properties'] });
+            queryClient.invalidateQueries({ queryKey: ["properties"] });
+            queryClient.invalidateQueries({ queryKey: ["hybrid-properties-reservations"] });
           }}
         />
 
-        {/* New Contract Modal */}
+        {/* Novo contrato = reserva long stay real em Reservas */}
         <Dialog open={isContractModalOpen} onOpenChange={setIsContractModalOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
               <DialogTitle>Novo Contrato de Long Stay</DialogTitle>
             </DialogHeader>
 
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>Propriedade</Label>
-                <select className="w-full h-10 px-3 rounded-md border border-input bg-background">
-                  <option value="">Selecione uma propriedade</option>
-                  {mockProperties.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Hóspede</Label>
-                <Input placeholder="Nome do hóspede" />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Tipo de Estadia</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  {Object.entries(stayTypeConfig).map(([type, config]) => (
-                    <Button key={type} variant="outline" className="justify-start gap-2">
-                      <config.icon className={`h-4 w-4 ${config.color}`} />
-                      {config.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Data Início</Label>
-                  <Input type="date" />
-                </div>
-                <div className="space-y-2">
-                  <Label>Data Fim</Label>
-                  <Input type="date" />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Valor Total do Contrato</Label>
-                <Input type="number" placeholder="R$ 0,00" />
-              </div>
+            <div className="space-y-3 text-sm text-muted-foreground">
+              <p>
+                Contratos desta tela são reservas reais com tipo <strong>mensal</strong> ou{" "}
+                <strong>long stay</strong>.
+              </p>
+              <p>
+                Crie a reserva em <strong>Reservas</strong> para gravar no banco; ela aparece
+                automaticamente aqui e no detalhe da propriedade.
+              </p>
             </div>
 
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsContractModalOpen(false)}>
-                Cancelar
+                Fechar
               </Button>
               <Button
                 onClick={() => {
-                  toast.success("Contrato criado com sucesso!");
                   setIsContractModalOpen(false);
+                  navigate("/reservations");
                 }}
               >
-                Criar Contrato
+                Ir para Reservas
               </Button>
             </DialogFooter>
           </DialogContent>

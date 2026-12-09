@@ -46,7 +46,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { format } from "date-fns";
-import { NewTaskModal } from "@/components/governanca/NewTaskModal";
+import { LateralNewTask } from "@/components/governanca/LateralNewTask";
 
 import { InventoryModal } from "@/components/governanca/InventoryModal";
 import { ConsumptionModal } from "@/components/governanca/ConsumptionModal";
@@ -203,7 +203,6 @@ export default function Governanca() {
   const handleCreateTask = () => {
     fetchData();
     invalidateRoomData();
-    setIsNewTaskModalOpen(false);
   };
 
   const handleUpdateStatus = async (task: Task, newStatus: TaskStatus) => {
@@ -663,7 +662,7 @@ export default function Governanca() {
       </div>
 
       {/* Modals */}
-      <NewTaskModal
+      <LateralNewTask
         open={isNewTaskModalOpen}
         onOpenChange={setIsNewTaskModalOpen}
         onSave={handleCreateTask}

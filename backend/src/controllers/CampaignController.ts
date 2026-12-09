@@ -50,9 +50,25 @@ export class CampaignController {
             const data = req.body;
             const campaignRepository = AppDataSource.getRepository(Campaign);
 
+            const requestedStatus = String(data.status || '').toLowerCase();
+            let status = CampaignStatus.DRAFT;
+            if (requestedStatus === CampaignStatus.SCHEDULED || data.scheduledAt) {
+                status = CampaignStatus.SCHEDULED;
+            } else if (requestedStatus === CampaignStatus.ACTIVE) {
+                status = CampaignStatus.ACTIVE;
+            }
+
             const campaign = campaignRepository.create({
-                ...data,
-                status: CampaignStatus.DRAFT,
+                name: data.name,
+                subject: data.subject ?? null,
+                preheader: data.preheader ?? null,
+                senderName: data.senderName ?? data.fromName ?? null,
+                senderEmail: data.senderEmail ?? data.fromEmail ?? null,
+                type: data.type || 'promotional',
+                content: data.content ?? null,
+                segments: data.segments ?? null,
+                scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null,
+                status,
             });
 
             await campaignRepository.save(campaign);

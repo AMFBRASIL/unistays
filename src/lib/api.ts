@@ -1692,6 +1692,7 @@ class ApiClient {
     is_active?: boolean;
     isActive?: boolean;
     status?: 'active' | 'paused' | 'draft';
+    settings?: unknown;
     steps?: Array<{
       stepType?: string;
       type?: string;
@@ -1699,6 +1700,8 @@ class ApiClient {
       actionId?: string | null;
       config?: unknown;
       delaySeconds?: number;
+      retryCount?: number;
+      retryDelaySeconds?: number;
     }>;
   }): Promise<ApiResponse<unknown>> {
     return this.request('/workflows', {
@@ -1713,6 +1716,7 @@ class ApiClient {
     is_active?: boolean;
     isActive?: boolean;
     status?: 'active' | 'paused' | 'draft';
+    settings?: unknown;
     steps?: Array<{
       stepType?: string;
       type?: string;

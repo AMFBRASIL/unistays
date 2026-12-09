@@ -48,6 +48,8 @@ import {
   Phone,
   CheckSquare,
   Globe,
+  LayoutTemplate,
+  Loader2,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -55,8 +57,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { WorkflowEditorModal } from "@/components/workflows/WorkflowEditorModal";
-import { NewWorkflowModal } from "@/components/workflows/NewWorkflowModal";
+import {
+  NewWorkflowLateral,
+  templateBlueprints,
+  resolveTriggerId,
+  resolveActionId,
+  isDelayAction,
+} from "@/components/workflows/NewWorkflowLateral";
 import { WorkflowHistoryModal } from "@/components/workflows/WorkflowHistoryModal";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -83,6 +90,7 @@ interface WorkflowItem {
   successRate?: number;
   lastRun?: string;
   hasFailed?: boolean;
+  settings?: Record<string, any> | null;
 }
 
 interface ApiData {
@@ -107,9 +115,8 @@ interface TriggerActionItem {
 
 const Workflow = () => {
   const [searchTerm, setSearchTerm] = useState("");
-  const [isNewWorkflowOpen, setIsNewWorkflowOpen] = useState(false);
+  const [isWorkflowSheetOpen, setIsWorkflowSheetOpen] = useState(false);
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowItem | null>(null);
-  const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [workflowForHistory, setWorkflowForHistory] = useState<WorkflowItem | null>(null);
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
@@ -119,6 +126,7 @@ const Workflow = () => {
   const [status, setStatus] = useState<{ total: number; active: number; totalExecutions: number }>({ total: 0, active: 0, totalExecutions: 0 });
   const [loading, setLoading] = useState(true);
   const [loadingExecutions, setLoadingExecutions] = useState(false);
+  const [installingExamples, setInstallingExamples] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -197,8 +205,109 @@ const Workflow = () => {
       setWorkflows((prev) => prev.filter((w) => w.id !== workflow.id));
       if (selectedWorkflow?.id === workflow.id) {
         setSelectedWorkflow(null);
-        setIsEditorOpen(false);
+        setIsWorkflowSheetOpen(false);
       }
+    }
+  };
+
+  const openCreateWorkflow = () => {
+    setSelectedWorkflow(null);
+    setIsWorkflowSheetOpen(true);
+  };
+
+  const openEditWorkflow = (workflow: WorkflowItem) => {
+    setSelectedWorkflow(workflow);
+    setIsWorkflowSheetOpen(true);
+  };
+
+  /** Cria no banco os modelos de exemplo que ainda não existem (por templateId ou nome). */
+  const installExampleWorkflows = async () => {
+    setInstallingExamples(true);
+    try {
+      const existingTemplateIds = new Set(
+        workflows
+          .map((w) => w.settings?.templateId)
+          .filter(Boolean)
+          .map(String),
+      );
+      const existingNames = new Set(workflows.map((w) => (w.name || "").trim().toLowerCase()));
+
+      let created = 0;
+      let skipped = 0;
+
+      for (const blueprint of templateBlueprints) {
+        if (existingTemplateIds.has(blueprint.id) || existingNames.has(blueprint.name.toLowerCase())) {
+          skipped += 1;
+          continue;
+        }
+        const triggerId = resolveTriggerId(triggers, blueprint.trigger);
+        const actionIds = blueprint.actions
+          .map((a) => resolveActionId(actions, a))
+          .filter(Boolean) as string[];
+        if (!triggerId || actionIds.length === 0) {
+          skipped += 1;
+          continue;
+        }
+
+        const settings = {
+          priority: "normal",
+          conditions: [],
+          filters: {},
+          quietHours: true,
+          quietFrom: "22:00",
+          quietTo: "08:00",
+          oncePerGuest: false,
+          notifyOnFail: true,
+          templateId: blueprint.id,
+          isExample: true,
+        };
+
+        const steps = [
+          {
+            stepType: "trigger",
+            triggerId,
+            config: { settings, filters: {}, conditions: [] },
+          },
+          ...actionIds.map((actionId) => {
+            const action = actions.find((a) => a.id === actionId);
+            const delay = isDelayAction(action, actionId);
+            return {
+              stepType: delay ? "delay" : "action",
+              actionId: delay ? null : actionId,
+              delaySeconds: delay ? 24 * 3600 : 0,
+              retryCount: 3,
+              retryDelaySeconds: 60,
+              config: delay ? { hours: 24 } : {},
+            };
+          }),
+        ];
+
+        const res = await api.createWorkflow({
+          name: blueprint.name,
+          description: blueprint.desc,
+          isActive: true,
+          is_active: true,
+          status: "active",
+          settings,
+          steps,
+        });
+        if (res.success) created += 1;
+      }
+
+      if (created > 0) {
+        toast.success(`${created} workflow(s) de exemplo instalados`);
+        await fetchAll();
+      } else {
+        toast.message("Nenhum modelo novo para instalar", {
+          description: skipped > 0
+            ? "Os modelos disponíveis já existem ou faltam gatilhos/ações no banco."
+            : "Cadastre gatilhos e ações em workflow_triggers / workflow_actions.",
+        });
+      }
+    } catch (e) {
+      toast.error("Erro ao instalar modelos de exemplo");
+    } finally {
+      setInstallingExamples(false);
     }
   };
 
@@ -302,10 +411,21 @@ const Workflow = () => {
               Automatize processos e crie fluxos inteligentes para seu sistema
             </p>
           </div>
-          <Button onClick={() => setIsNewWorkflowOpen(true)} className="gap-2">
-            <Plus className="h-4 w-4" />
-            Novo Workflow
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => void installExampleWorkflows()}
+              disabled={installingExamples || loading}
+              className="gap-2"
+            >
+              {installingExamples ? <Loader2 className="h-4 w-4 animate-spin" /> : <LayoutTemplate className="h-4 w-4" />}
+              Instalar modelos
+            </Button>
+            <Button onClick={openCreateWorkflow} className="gap-2">
+              <Plus className="h-4 w-4" />
+              Novo Workflow
+            </Button>
+          </div>
         </div>
 
         {/* KPIs */}
@@ -438,10 +558,7 @@ const Workflow = () => {
                               checked={workflow.status === 'active'}
                               onCheckedChange={(checked) => handleToggleWorkflow(workflow, checked)}
                             />
-                            <Button variant="outline" size="icon" onClick={() => {
-                              setSelectedWorkflow(workflow);
-                              setIsEditorOpen(true);
-                            }}>
+                            <Button variant="outline" size="icon" onClick={() => openEditWorkflow(workflow)}>
                               <Edit className="h-4 w-4" />
                             </Button>
                             <DropdownMenu>
@@ -636,29 +753,20 @@ const Workflow = () => {
           </TabsContent>
         </Tabs>
 
-        {/* New Workflow Modal */}
-        <NewWorkflowModal
-          open={isNewWorkflowOpen}
-          onOpenChange={setIsNewWorkflowOpen}
+        <NewWorkflowLateral
+          open={isWorkflowSheetOpen}
+          onOpenChange={(open) => {
+            setIsWorkflowSheetOpen(open);
+            if (!open) setSelectedWorkflow(null);
+          }}
+          workflow={selectedWorkflow}
           triggers={triggersWithIcons}
           actions={actionsWithIcons}
           onCreated={() => {
             fetchAll();
-            setIsNewWorkflowOpen(false);
           }}
-        />
-
-        {/* Workflow Editor Modal */}
-        <WorkflowEditorModal
-          open={isEditorOpen}
-          onOpenChange={setIsEditorOpen}
-          workflow={selectedWorkflow}
-          triggers={triggersWithIcons}
-          actions={actionsWithIcons}
-          onSave={() => {
+          onUpdated={() => {
             fetchAll();
-            setIsEditorOpen(false);
-            setSelectedWorkflow(null);
           }}
         />
 

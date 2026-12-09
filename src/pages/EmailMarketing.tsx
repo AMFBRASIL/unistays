@@ -83,7 +83,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
-import { NewCampaignModal } from "@/components/email/NewCampaignModal";
+import { NewCampaignModalLateral } from "@/components/email/NewCampaignModalLateral";
 import { NewTemplateModal } from "@/components/email/NewTemplateModal";
 import { NewAutomationModal } from "@/components/email/NewAutomationModal";
 import { NewSegmentModal } from "@/components/email/NewSegmentModal";
@@ -305,12 +305,11 @@ export default function EmailMarketing() {
               Nova Campanha
             </Button>
 
-            <NewCampaignModal
+            <NewCampaignModalLateral
               open={isNewCampaignOpen}
               onOpenChange={setIsNewCampaignOpen}
               onSuccess={() => {
                 loadData();
-                setIsNewCampaignOpen(false);
               }}
             />
           </div>

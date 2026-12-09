@@ -17,6 +17,8 @@ export class WorkflowController {
       const search = (req.query.search as string) || '';
       const statusFilter = req.query.status as string | undefined;
 
+      await this.ensureWorkflowSettingsColumn(queryRunner);
+
       let query = `
         SELECT 
           w.id, w.NAME as name, w.DESCRIPTION as description,
@@ -26,6 +28,22 @@ export class WorkflowController {
         FROM workflows w
         WHERE 1=1
       `;
+      try {
+        const cols = await queryRunner.query(`SHOW COLUMNS FROM workflows LIKE 'settings'`);
+        if ((cols as any[])?.length) {
+          query = `
+            SELECT 
+              w.id, w.NAME as name, w.DESCRIPTION as description, w.settings,
+              w.is_active, w.execution_count as executions,
+              w.last_executed_at as lastExecutedAt,
+              w.created_at as createdAt, w.updated_at as updatedAt
+            FROM workflows w
+            WHERE 1=1
+          `;
+        }
+      } catch {
+        // ignore
+      }
       const params: (string | number)[] = [];
       if (search.trim()) {
         query += ` AND (w.NAME LIKE ? OR w.DESCRIPTION LIKE ?)`;
@@ -97,10 +115,14 @@ export class WorkflowController {
       const workflows = (rows as any[]).map((w: any) => {
         const steps = (stepsRows as any[]).filter((s: any) => s.workflow_id === w.id);
         const triggerStep = steps.find((s: any) => s.step_type === 'trigger');
-        const actionSteps = steps.filter((s: any) => s.step_type === 'action').sort((a, b) => a.step_order - b.step_order);
+        const actionSteps = steps
+          .filter((s: any) => s.step_type === 'action' || s.step_type === 'delay')
+          .sort((a, b) => a.step_order - b.step_order);
         const triggerId = triggerStep?.trigger_id || null;
         const triggerName = triggerId ? triggerNames[triggerId] || '' : '';
-        const actions = actionSteps.map((s: any) => s.action_id);
+        const actions = actionSteps
+          .map((s: any) => (s.step_type === 'delay' ? s.action_id || 'delay' : s.action_id))
+          .filter(Boolean);
 
         const stats = executionsStats[w.id] || { total: 0, completed: 0, failed: 0 };
         const execCount = Number(w.executions) || 0;
@@ -126,6 +148,15 @@ export class WorkflowController {
           else lastRun = `Há ${diffD} dia${diffD > 1 ? 's' : ''}`;
         }
 
+        let settings = null;
+        if (w.settings) {
+          try {
+            settings = typeof w.settings === 'string' ? JSON.parse(w.settings) : w.settings;
+          } catch {
+            settings = w.settings;
+          }
+        }
+
         return {
           id: w.id,
           name: w.name,
@@ -138,6 +169,8 @@ export class WorkflowController {
           successRate,
           hasFailed,
           lastRun,
+          settings,
+          priority: settings?.priority || 'normal',
           createdAt: w.createdAt,
           updatedAt: w.updatedAt,
         };
@@ -156,8 +189,9 @@ export class WorkflowController {
     const queryRunner = AppDataSource.createQueryRunner();
     await queryRunner.connect();
     try {
+      await this.ensureWorkflowSettingsColumn(queryRunner);
       const wRows = await queryRunner.query(
-        `SELECT id, NAME as name, DESCRIPTION as description, is_active, execution_count, last_executed_at, created_at, updated_at FROM workflows WHERE id = ?`,
+        `SELECT id, NAME as name, DESCRIPTION as description, settings, is_active, execution_count, last_executed_at, created_at, updated_at FROM workflows WHERE id = ?`,
         [id]
       );
       if (!(wRows as any[]).length) {
@@ -173,7 +207,19 @@ export class WorkflowController {
       const steps = stepsRows as any[];
       const triggerStep = steps.find((s) => s.step_type === 'trigger');
       const triggerId = triggerStep?.trigger_id || null;
-      const actionsOrdered = steps.filter((s) => s.step_type === 'action').map((s) => s.action_id);
+      // Inclui delays na sequência para a UI de edição
+      const actionsOrdered = steps
+        .filter((s) => s.step_type === 'action' || s.step_type === 'delay')
+        .map((s) => (s.step_type === 'delay' ? { type: 'delay', actionId: null, delaySeconds: s.delay_seconds, config: s.config } : s.action_id));
+
+      let settings = null;
+      if (w.settings) {
+        try {
+          settings = typeof w.settings === 'string' ? JSON.parse(w.settings) : w.settings;
+        } catch {
+          settings = w.settings;
+        }
+      }
 
       const workflow = {
         id: w.id,
@@ -181,7 +227,9 @@ export class WorkflowController {
         description: w.description || '',
         status: w.is_active ? 'active' : 'paused',
         trigger: triggerId,
-        actions: actionsOrdered,
+        actions: steps.filter((s) => s.step_type === 'action').map((s) => s.action_id),
+        actionSequence: actionsOrdered,
+        settings,
         steps: steps.map((s) => ({
           id: s.id,
           type: s.step_type,
@@ -255,12 +303,25 @@ export class WorkflowController {
     }
   }
 
+  private async ensureWorkflowSettingsColumn(queryRunner: any): Promise<boolean> {
+    try {
+      const cols = await queryRunner.query(`SHOW COLUMNS FROM workflows LIKE 'settings'`);
+      if ((cols as any[])?.length) return true;
+      await queryRunner.query(`ALTER TABLE workflows ADD COLUMN settings JSON NULL AFTER DESCRIPTION`);
+      return true;
+    } catch (err) {
+      console.warn('[WorkflowController] Não foi possível garantir coluna settings:', err);
+      return false;
+    }
+  }
+
   async create(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
     const body = req.body || {};
     const name = (body.name || '').trim();
     const description = body.description ?? '';
-    const isActive = body.isActive ?? body.status === 'active';
+    const isActive = body.isActive ?? body.is_active ?? body.status === 'active';
     const steps = Array.isArray(body.steps) ? body.steps : [];
+    const settings = body.settings ?? null;
 
     if (!name) {
       throw new AppError('Nome do workflow é obrigatório', 400);
@@ -272,11 +333,20 @@ export class WorkflowController {
       await queryRunner.startTransaction();
       const id = uuidv4();
       const createdBy = (req as any).user?.id ?? null;
+      const hasSettingsCol = await this.ensureWorkflowSettingsColumn(queryRunner);
+      const settingsJson = settings ? JSON.stringify(settings) : null;
 
-      await queryRunner.query(
-        `INSERT INTO workflows (id, NAME, DESCRIPTION, is_active, created_by) VALUES (?, ?, ?, ?, ?)`,
-        [id, name, description, !!isActive, createdBy]
-      );
+      if (hasSettingsCol) {
+        await queryRunner.query(
+          `INSERT INTO workflows (id, NAME, DESCRIPTION, settings, is_active, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
+          [id, name, description, settingsJson, !!isActive, createdBy]
+        );
+      } else {
+        await queryRunner.query(
+          `INSERT INTO workflows (id, NAME, DESCRIPTION, is_active, created_by) VALUES (?, ?, ?, ?, ?)`,
+          [id, name, description, !!isActive, createdBy]
+        );
+      }
 
       for (let i = 0; i < steps.length; i++) {
         const s = steps[i];
@@ -284,7 +354,12 @@ export class WorkflowController {
         const stepType = s.stepType ?? s.type ?? 'action';
         const triggerId = s.triggerId ?? s.trigger_id ?? null;
         const actionId = s.actionId ?? s.action_id ?? null;
-        const config = s.config ? JSON.stringify(s.config) : null;
+        // No gatilho, mescla settings do workflow no config do step
+        const stepConfig =
+          stepType === 'trigger' && settings
+            ? { ...(s.config || {}), settings }
+            : s.config || null;
+        const config = stepConfig ? JSON.stringify(stepConfig) : null;
         const delaySeconds = s.delaySeconds ?? s.delay_seconds ?? 0;
         const retryCount = s.retryCount ?? s.retry_count ?? 0;
         const retryDelaySeconds = s.retryDelaySeconds ?? s.retry_delay_seconds ?? 60;
@@ -303,11 +378,15 @@ export class WorkflowController {
       );
       const w = (created as any[])[0];
       res.status(201).json({
-        id: w.id,
-        name: w.name,
-        description: w.description || '',
-        status: w.is_active ? 'active' : 'paused',
-        createdAt: w.createdAt,
+        success: true,
+        data: {
+          id: w.id,
+          name: w.name,
+          description: w.description || '',
+          status: w.is_active ? 'active' : 'paused',
+          settings: settings || null,
+          createdAt: w.createdAt,
+        },
       });
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -324,6 +403,7 @@ export class WorkflowController {
     const description = body.description !== undefined ? body.description : undefined;
     const isActive = body.isActive !== undefined ? body.isActive : body.status !== undefined ? body.status === 'active' : undefined;
     const steps = body.steps !== undefined && Array.isArray(body.steps) ? body.steps : undefined;
+    const settings = body.settings !== undefined ? body.settings : undefined;
 
     const queryRunner = AppDataSource.createQueryRunner();
     await queryRunner.connect();
@@ -334,9 +414,10 @@ export class WorkflowController {
       }
 
       await queryRunner.startTransaction();
+      const hasSettingsCol = await this.ensureWorkflowSettingsColumn(queryRunner);
 
       const updates: string[] = [];
-      const params: (string | number | boolean)[] = [];
+      const params: (string | number | boolean | null)[] = [];
       if (name !== undefined) {
         updates.push('NAME = ?');
         params.push(name);
@@ -348,6 +429,10 @@ export class WorkflowController {
       if (isActive !== undefined) {
         updates.push('is_active = ?');
         params.push(!!isActive);
+      }
+      if (settings !== undefined && hasSettingsCol) {
+        updates.push('settings = ?');
+        params.push(settings ? JSON.stringify(settings) : null);
       }
       if (updates.length) {
         params.push(id);
@@ -362,7 +447,11 @@ export class WorkflowController {
           const stepType = s.stepType ?? s.type ?? 'action';
           const triggerId = s.triggerId ?? s.trigger_id ?? null;
           const actionId = s.actionId ?? s.action_id ?? null;
-          const config = s.config ? JSON.stringify(s.config) : null;
+          const stepConfig =
+            stepType === 'trigger' && settings
+              ? { ...(s.config || {}), settings }
+              : s.config || null;
+          const config = stepConfig ? JSON.stringify(stepConfig) : null;
           const delaySeconds = s.delaySeconds ?? s.delay_seconds ?? 0;
           const retryCount = s.retryCount ?? s.retry_count ?? 0;
           const retryDelaySeconds = s.retryDelaySeconds ?? s.retry_delay_seconds ?? 60;
@@ -515,36 +604,23 @@ export class WorkflowController {
 
   async executeWorkflow(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
     const id = req.params.id;
-    const queryRunner = AppDataSource.createQueryRunner();
-    await queryRunner.connect();
     try {
-      const wRows = await queryRunner.query(
-        `SELECT id, NAME FROM workflows WHERE id = ?`,
-        [id]
-      );
-      if (!(wRows as any[]).length) {
-        throw new AppError('Workflow não encontrado', 404);
-      }
-      // TODO: integrar com WorkflowService para executar steps (trigger + actions)
-      // Por ora retorna sucesso e registra execução manual
-      const executionId = uuidv4();
-      await queryRunner.query(
-        `INSERT INTO workflow_executions (id, workflow_id, STATUS, triggered_by, started_at, completed_at, duration_ms) VALUES (?, ?, 'completed', 'manual', NOW(), NOW(), 0)`,
-        [executionId, id]
-      );
-      await queryRunner.query(
-        `UPDATE workflows SET execution_count = execution_count + 1, last_executed_at = NOW() WHERE id = ?`,
-        [id]
-      );
+      const eventData = (req.body && typeof req.body === 'object' ? req.body.eventData : null) || {
+        source: 'manual_ui_test',
+      };
+      const result = await WorkflowService.executeManual(id, eventData);
       res.json({
-        success: true,
-        executionId,
-        message: 'Execução registrada (execução real dos steps em desenvolvimento)',
+        success: result.success,
+        executionId: (result as any).executionId || null,
+        duration: result.duration,
+        results: result.results,
+        message: result.success
+          ? 'Workflow executado com steps reais'
+          : 'Workflow executado com falhas em um ou mais steps',
+        error: result.error || null,
       });
     } catch (error) {
       next(error);
-    } finally {
-      await queryRunner.release();
     }
   }
 

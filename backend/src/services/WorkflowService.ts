@@ -81,12 +81,19 @@ export class WorkflowService {
     const map: Record<string, string> = {
       new_guest: 'guest.created',
       guest_created: 'guest.created',
+      new_reservation: 'reservation.created',
       reservation_created: 'reservation.created',
+      checkin: 'reservation.checkin',
       reservation_checkin: 'reservation.checkin',
+      checkout: 'reservation.checkout',
       reservation_checkout: 'reservation.checkout',
       reservation_cancelled: 'reservation.cancelled',
       payment_received: 'payment.received',
+      birthday: 'guest.birthday',
+      low_occupancy: 'occupancy.low',
+      maintenance_request: 'maintenance.requested',
       maintenance_requested: 'maintenance.requested',
+      review_received: 'review.received',
       task_created: 'task.created',
       transaction_created: 'transaction.created',
       purchase_order_created: 'purchase_order.created',
@@ -129,7 +136,8 @@ export class WorkflowService {
 
     try {
       const query = `
-        SELECT DISTINCT w.id, w.name, w.description, w.is_active, w.property_id as propertyId
+        SELECT DISTINCT w.id, w.name, w.description, w.is_active, w.property_id as propertyId,
+          ws_trigger.config AS trigger_step_config
         FROM workflows w
         INNER JOIN workflow_steps ws_trigger ON ws_trigger.workflow_id = w.id AND ws_trigger.step_type = 'trigger' AND ws_trigger.is_active = TRUE
         INNER JOIN workflow_triggers wt ON wt.id = ws_trigger.trigger_id
@@ -198,7 +206,7 @@ export class WorkflowService {
           description: w.description || null,
           propertyId: w.propertyId || w.property_id || null,
           triggerType: event,
-          triggerConfig: {},
+          triggerConfig: this.parseTriggerConfig(w.trigger_step_config),
           actions,
           status: 'active' as const,
         };
@@ -294,20 +302,21 @@ export class WorkflowService {
       const w = (wRows as any[])[0];
 
       const triggerStepRows = await queryRunner.query(
-        `SELECT ws.trigger_id, wt.config
+        `SELECT ws.trigger_id, ws.config AS step_config, wt.config AS trigger_config, wt.trigger_type
          FROM workflow_steps ws
          LEFT JOIN workflow_triggers wt ON wt.id = ws.trigger_id
          WHERE ws.workflow_id = ? AND ws.step_type = 'trigger' AND ws.is_active = TRUE
          LIMIT 1`,
         [workflowId]
       );
-      let triggerType = 'reservation.created';
+      let triggerType = 'manual';
+      let triggerConfig: Record<string, any> = {};
       if ((triggerStepRows as any[]).length) {
-        const cfg = (triggerStepRows as any[])[0].config;
-        if (cfg) {
-          const parsed = typeof cfg === 'string' ? (cfg ? JSON.parse(cfg) : {}) : cfg;
-          if (parsed.event) triggerType = parsed.event;
-        }
+        const row = (triggerStepRows as any[])[0];
+        const wtCfg = this.parseJsonSafe(row.trigger_config);
+        if (wtCfg.event) triggerType = wtCfg.event;
+        else if (row.trigger_type) triggerType = this.triggerTypeToEvent(String(row.trigger_type));
+        triggerConfig = this.parseTriggerConfig(row.step_config);
       }
 
       const stepsRows = await queryRunner.query(
@@ -365,7 +374,7 @@ export class WorkflowService {
         name: w.name,
         description: w.description || null,
         triggerType,
-        triggerConfig: {},
+        triggerConfig,
         actions,
         status: 'active' as const,
         propertyId: null,
@@ -378,6 +387,86 @@ export class WorkflowService {
     }
   }
 
+  private static parseJsonSafe(value: unknown): Record<string, any> {
+    if (!value) return {};
+    if (typeof value === 'object') return value as Record<string, any>;
+    if (typeof value === 'string') {
+      try {
+        return value ? JSON.parse(value) : {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  }
+
+  /** Normaliza config do step trigger / settings do modal para triggerConfig. */
+  private static parseTriggerConfig(raw: unknown): Record<string, any> {
+    const parsed = this.parseJsonSafe(raw);
+    const settings = this.parseJsonSafe(parsed.settings);
+    return {
+      ...parsed,
+      filters: parsed.filters || settings.filters || {},
+      conditions: Array.isArray(parsed.conditions)
+        ? parsed.conditions
+        : Array.isArray(settings.conditions)
+          ? settings.conditions
+          : [],
+      quietHours: settings.quietHours ?? parsed.quietHours,
+      quietFrom: settings.quietFrom ?? parsed.quietFrom,
+      quietTo: settings.quietTo ?? parsed.quietTo,
+      oncePerGuest: settings.oncePerGuest ?? parsed.oncePerGuest,
+    };
+  }
+
+  private static readEventField(eventData: Record<string, any>, field: string): unknown {
+    const map: Record<string, string[]> = {
+      channel: ['channel'],
+      room_type: ['roomType', 'room_type', 'unitType'],
+      total_amount: ['totalAmount', 'total_amount', 'amount'],
+      nights: ['nights'],
+      guest_type: ['guestType', 'guest_type', 'tier'],
+      nationality: ['nationality', 'guestNationality'],
+      payment_method: ['paymentMethod', 'payment_method'],
+    };
+    const keys = map[field] || [field];
+    for (const key of keys) {
+      if (eventData[key] !== undefined && eventData[key] !== null) return eventData[key];
+      if (eventData.guest && eventData.guest[key] !== undefined) return eventData.guest[key];
+    }
+    return undefined;
+  }
+
+  private static matchCondition(
+    condition: { field?: string; op?: string; value?: string },
+    eventData: Record<string, any>
+  ): boolean {
+    if (!condition?.field || condition.value == null || condition.value === '') return true;
+    const raw = this.readEventField(eventData, condition.field);
+    if (raw === undefined || raw === null) return true; // sem dado no evento → não bloqueia
+    const left = String(raw);
+    const right = String(condition.value);
+    const op = condition.op || 'eq';
+    switch (op) {
+      case 'ne':
+      case 'é diferente de':
+        return left !== right;
+      case 'gt':
+      case 'maior que':
+        return Number(left) > Number(right);
+      case 'lt':
+      case 'menor que':
+        return Number(left) < Number(right);
+      case 'contains':
+      case 'contém':
+        return left.toLowerCase().includes(right.toLowerCase());
+      case 'eq':
+      case 'é igual a':
+      default:
+        return left.toLowerCase() === right.toLowerCase();
+    }
+  }
+
   /**
    * Verifica se um workflow deve ser executado baseado nas condições
    */
@@ -387,7 +476,13 @@ export class WorkflowService {
     }
 
     const config = workflow.triggerConfig;
-    const eventData = triggerData.eventData;
+    const eventData = triggerData.eventData || {};
+
+    if (Array.isArray(config.conditions) && config.conditions.length > 0) {
+      for (const condition of config.conditions) {
+        if (!this.matchCondition(condition, eventData)) return false;
+      }
+    }
 
     // Verificar filtros comuns
     if (config.filters) {
@@ -422,6 +517,27 @@ export class WorkflowService {
     }
 
     return true;
+  }
+
+  /**
+   * Executa um workflow manualmente (teste pela UI / API).
+   */
+  static async executeManual(
+    workflowId: string,
+    eventData: Record<string, any> = {}
+  ): Promise<ExecutionResult> {
+    const workflow = await this.getWorkflowById(workflowId);
+    if (!workflow) {
+      throw new AppError('Workflow não encontrado', 404);
+    }
+    return this.executeWorkflow(workflow, {
+      triggerType: workflow.triggerType || 'manual',
+      eventData: {
+        ...eventData,
+        _source: 'manual_test',
+      },
+      propertyId: workflow.propertyId ?? null,
+    });
   }
 
   /**
