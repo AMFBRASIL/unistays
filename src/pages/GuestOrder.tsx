@@ -177,6 +177,7 @@ export default function GuestOrder() {
   const [pixOpen, setPixOpen] = useState(false);
   const [pix, setPix] = useState<(PixPayload & { orderUuid: string; orderNumber: string }) | null>(null);
   const [polling, setPolling] = useState(false);
+  const [pixPaidSuccess, setPixPaidSuccess] = useState(false);
   const [proofStep, setProofStep] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [analyzingProof, setAnalyzingProof] = useState(false);
@@ -569,6 +570,7 @@ export default function GuestOrder() {
         orderUuid: res.data.orderUuid,
         orderNumber: res.data.orderNumber,
       });
+      setPixPaidSuccess(false);
       setPixOpen(true);
       setCartOpen(false);
       setProofStep(false);
@@ -644,44 +646,76 @@ export default function GuestOrder() {
     };
   }, [tracking?.orderUuid, tracking?.status, routeKey]);
 
-  // PIX Efí/webhook: se o pagamento for confirmado sozinho, vai direto para o acompanhamento
+  // Consulta Efí a cada 10s: se CONCLUIDA, libera e segue para acompanhamento
   useEffect(() => {
-    if (!pixOpen || !pix?.orderUuid || tracking || proofStep || analyzingProof) return;
-    setPolling(true);
-    const timer = setInterval(async () => {
+    if (!pixOpen || !pix?.orderUuid || tracking || proofStep || analyzingProof || pixPaidSuccess) return;
+
+    let cancelled = false;
+    let advancing = false;
+
+    const advancePaid = (st: string, items?: Array<{ name: string; price: number; quantity: number }>) => {
+      if (advancing || cancelled) return;
+      advancing = true;
+      clearCartAndSession();
+      setPixPaidSuccess(true);
+      setPolling(false);
+      toast.success("Pagamento confirmado!", {
+        description: "A Efí registrou o PIX. Seu pedido foi liberado.",
+      });
+      const track = {
+        orderUuid: pix.orderUuid,
+        orderNumber: pix.orderNumber,
+        status: st,
+        total: pix.amount,
+        guestName: guestName || undefined,
+        unitNumber: unitNumber || null,
+        items,
+        summary: null as string | null,
+      };
       try {
-        const res = await api.getPublicOrder(pix.orderUuid);
-        const st = res.data?.status;
-        if (!res.success || !st) return;
-        if (st === "paid" || st === "preparing" || st === "delivered") {
-          clearCartAndSession();
-          const track = {
-            orderUuid: pix.orderUuid,
-            orderNumber: pix.orderNumber,
-            status: st,
-            total: pix.amount,
-            guestName: guestName || undefined,
-            unitNumber: unitNumber || null,
-            items: Array.isArray(res.data?.items)
-              ? (res.data!.items as Array<{ name: string; price: number; quantity: number }>)
-              : undefined,
-            summary: null as string | null,
-          };
-          setTracking(track);
-          try {
-            sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
-          } catch {
-            /* ignore */
-          }
-          setPixOpen(false);
-          setProofStep(false);
-        }
+        sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
       } catch {
         /* ignore */
       }
-    }, 4000);
+      window.setTimeout(() => {
+        if (cancelled) return;
+        setTracking(track);
+        setPixOpen(false);
+        setProofStep(false);
+        setPixPaidSuccess(false);
+      }, 1800);
+    };
+
+    const tick = async () => {
+      try {
+        const res = await api.getPublicOrder(pix.orderUuid);
+        if (cancelled || !res.success || !res.data) return;
+        const st = String(res.data.status || "");
+        if (st === "paid" || st === "preparing" || st === "delivered" || res.data.paymentConfirmed) {
+          advancePaid(
+            st || "paid",
+            Array.isArray(res.data.items)
+              ? (res.data.items as Array<{ name: string; price: number; quantity: number }>)
+              : undefined,
+          );
+        }
+      } catch {
+        /* ignore poll errors */
+      }
+    };
+
+    setPolling(true);
+    void tick();
+    const timer = setInterval(() => void tick(), 10_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
     return () => {
+      cancelled = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       setPolling(false);
     };
   }, [
@@ -692,13 +726,57 @@ export default function GuestOrder() {
     tracking,
     proofStep,
     analyzingProof,
+    pixPaidSuccess,
     guestName,
     unitNumber,
     routeKey,
   ]);
 
-  /** Abre etapa de upload do comprovante (não libera o pedido ainda) */
-  const openProofUpload = () => {
+  /** Efí: consulta agora; estático: pede comprovante */
+  const handleConfirmPaidClick = async () => {
+    if (!pix?.orderUuid) return;
+    if (pix.provider === "efi") {
+      setSubmitting(true);
+      try {
+        const res = await api.confirmPublicOrderPaid(pix.orderUuid);
+        if (!res.success) {
+          throw new Error(res.error?.message || "Pagamento ainda não identificado.");
+        }
+        const st = String(res.data?.status || "");
+        if (st === "paid" || st === "preparing" || st === "delivered" || res.data?.alreadyPaid) {
+          clearCartAndSession();
+          setPixPaidSuccess(true);
+          toast.success("Pagamento confirmado pela Efí!");
+          const track = {
+            orderUuid: pix.orderUuid,
+            orderNumber: pix.orderNumber,
+            status: st === "awaiting_proof" ? "paid" : st || "paid",
+            total: pix.amount,
+            guestName: guestName || undefined,
+            unitNumber: unitNumber || null,
+            summary: null as string | null,
+          };
+          try {
+            sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
+          } catch {
+            /* ignore */
+          }
+          window.setTimeout(() => {
+            setTracking(track);
+            setPixOpen(false);
+            setProofStep(false);
+            setPixPaidSuccess(false);
+          }, 1800);
+          return;
+        }
+        toast.message("Ainda não identificamos o PIX. Continue aguardando a confirmação automática.");
+      } catch (e: any) {
+        toast.error(e?.message || "Pagamento ainda não identificado na Efí.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     setProofStep(true);
     setProofFile(null);
   };
@@ -1621,6 +1699,20 @@ export default function GuestOrder() {
                   Voltar ao QR Code
                 </button>
               </div>
+            ) : pixPaidSuccess ? (
+              <div className="flex flex-col items-center gap-4 py-10 text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
+                  <CheckCircle2 className="h-9 w-9 text-emerald-600" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900" style={{ fontFamily: "Syne, sans-serif" }}>
+                    Pagamento confirmado!
+                  </h2>
+                  <p className="mt-2 text-sm text-slate-500">
+                    PIX de {money(pix.amount)} recebido. Liberando seu pedido…
+                  </p>
+                </div>
+              </div>
             ) : (
               <>
                 <div className="flex items-center justify-between mb-2">
@@ -1633,7 +1725,7 @@ export default function GuestOrder() {
                 </div>
                 <p className="text-sm text-slate-500 mb-4">
                   Pedido <strong>{pix.orderNumber}</strong> · {money(pix.amount)}
-                  {polling ? " · aguardando pagamento…" : ""}
+                  {polling ? " · verificando a cada 10s…" : ""}
                 </p>
                 <div className="flex flex-col items-center gap-4">
                   {pix.qrCodeDataUrl ? (
@@ -1659,22 +1751,36 @@ export default function GuestOrder() {
                     <Copy className="h-4 w-4" /> Copiar código PIX
                   </button>
 
-                  <div className="w-full rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-left">
-                    <p className="text-xs font-bold uppercase tracking-wide text-amber-800 mb-1">
-                      Importante
-                    </p>
-                    <p className="text-sm text-amber-950/90 leading-snug">
-                      Depois de pagar, toque em <strong>Já paguei — confirmar</strong> e anexe o{" "}
-                      <strong>comprovante</strong> (foto ou PDF). A IA confere valor e data. Se não
-                      conseguir validar, o pedido fica no bar para o funcionário aprovar.
-                    </p>
-                  </div>
+                  {pix.provider === "efi" ? (
+                    <div className="w-full rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-3 text-left">
+                      <p className="text-xs font-bold uppercase tracking-wide text-teal-800 mb-1 flex items-center gap-1.5">
+                        {polling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                        Confirmação automática
+                      </p>
+                      <p className="text-sm text-teal-950/90 leading-snug">
+                        Assim que a Efí confirmar o PIX, esta tela libera o pedido sozinha. Você também
+                        pode tocar em <strong>Já paguei — confirmar</strong> se preferir.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="w-full rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-left">
+                      <p className="text-xs font-bold uppercase tracking-wide text-amber-800 mb-1">
+                        Importante
+                      </p>
+                      <p className="text-sm text-amber-950/90 leading-snug">
+                        Depois de pagar, toque em <strong>Já paguei — confirmar</strong> e anexe o{" "}
+                        <strong>comprovante</strong> (foto ou PDF). A IA confere valor e data. Se não
+                        conseguir validar, o pedido fica no bar para o funcionário aprovar.
+                      </p>
+                    </div>
+                  )}
 
                   <button
                     disabled={submitting}
-                    onClick={openProofUpload}
-                    className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 disabled:opacity-60"
+                    onClick={() => void handleConfirmPaidClick()}
+                    className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 inline-flex items-center justify-center gap-2 disabled:opacity-60"
                   >
+                    {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
                     Já paguei — confirmar
                   </button>
                 </div>

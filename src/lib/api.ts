@@ -4286,6 +4286,7 @@ class ApiClient {
       unitNumber: string;
       items: unknown[];
       paidAt?: string | null;
+      paymentConfirmed?: boolean;
       pix?: { provider?: string; txid?: string; brCode?: string };
     }>
   > {

@@ -707,13 +707,14 @@ export class GuestOrderController {
       if (!rows?.length) throw new AppError('Pedido não encontrado.', 404);
       let order = rows[0];
 
+      // Poll do /pedir: se a Efí confirmou (CONCLUIDA), libera o pedido automaticamente
       if (order.status === 'pending_payment' && order.pix_provider === 'efi' && order.pix_txid) {
         try {
           const detail = await PaymentService.getPixChargeStatus(String(order.pix_txid));
           if (detail.paid) {
-            await this.markAwaitingProof(order);
+            await this.markPaidAndFinance(order);
             const refreshed = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [uuid]);
-            order = refreshed[0];
+            order = refreshed[0] || order;
           }
         } catch {
           // consulta falhou — devolve status atual
@@ -733,6 +734,7 @@ export class GuestOrderController {
           unitNumber: order.unit_number,
           items: typeof order.items_json === 'string' ? JSON.parse(order.items_json) : order.items_json,
           paidAt: order.paid_at,
+          paymentConfirmed: ['paid', 'preparing', 'delivered'].includes(String(order.status)),
           pix: {
             provider: order.pix_provider,
             txid: order.pix_txid,
@@ -774,11 +776,14 @@ export class GuestOrderController {
       if (order.pix_provider === 'efi' && order.pix_txid) {
         const detail = await PaymentService.getPixChargeStatus(String(order.pix_txid));
         if (!detail.paid) {
-          throw new AppError('Pagamento ainda não identificado. Aguarde a confirmação do PIX.', 402);
+          throw new AppError('Pagamento ainda não identificado. Aguarde a confirmação automática do PIX.', 402);
         }
+        // Efí confirmou → libera direto (sem comprovante)
+        await this.markPaidAndFinance(order);
+      } else {
+        // PIX estático: aguarda comprovante / validação no bar
+        await this.markAwaitingProof(order);
       }
-
-      await this.markAwaitingProof(order);
       const refreshed = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [uuid]);
 
       res.json({
@@ -788,7 +793,10 @@ export class GuestOrderController {
           orderNumber: refreshed[0].order_number,
           status: refreshed[0].status,
           paidAt: refreshed[0].paid_at,
-          message: 'Pedido enviado. Mostre o comprovante do PIX à equipe do bar.',
+          message:
+            refreshed[0].status === 'paid'
+              ? 'Pagamento confirmado pela Efí. Pedido liberado!'
+              : 'Pedido enviado. Mostre o comprovante do PIX à equipe do bar.',
         },
       });
     } catch (error) {
