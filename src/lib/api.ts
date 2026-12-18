@@ -4163,6 +4163,24 @@ class ApiClient {
         trackInventory?: boolean;
       }>;
       pixAvailable: boolean;
+      guestCheckoutAvailable?: boolean;
+      paymentOptions?: {
+        provider: string | null;
+        integrationId: number | null;
+        integrationName: string | null;
+        pixAvailable: boolean;
+        pixMode?: 'immediate' | 'static' | null;
+        guestCheckoutAvailable?: boolean;
+        guestCheckoutMethods?: Array<{
+          id: number;
+          name: string;
+          code: string | null;
+          type: string;
+          mode?: 'immediate' | 'static' | 'manual';
+        }>;
+        enabledMethodTypes: string[];
+        methods: Array<{ id: number; name: string; code: string | null; type: string }>;
+      };
       publicUrlPath?: string;
     }>
   > {

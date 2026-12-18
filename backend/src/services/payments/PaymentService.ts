@@ -3,15 +3,34 @@ import { EfiPaymentService } from './EfiPaymentService';
 import type { CreatePixImmediateInput, PixChargeStatusResult, PixImmediateChargeResult } from './types';
 
 /**
- * Fachada de pagamentos da plataforma. Qualquer módulo (web check-in, reservas, PDV, etc.)
- * deve usar esta classe para não acoplar diretamente a um PSP.
+ * Serviço padrão de pagamentos do sistema.
+ * Qualquer módulo (/pedir, web check-in, reservas, PDV) deve usar esta fachada —
+ * a integração ativa em Cadastros define os meios disponíveis.
  *
- * Hoje: **Efí (Gerencianet)** para PIX imediato (banco `payment_integrations` ou `.env`).
+ * Hoje: PIX imediato via **Efí**; PIX estático via chave na integração (ex.: Personalizada).
  */
 export class PaymentService {
-  /** Há pelo menos um gateway PIX configurado e habilitado. */
+  /** Opções unificadas da integração ativa (fonte única do sistema). */
+  static async getSystemCheckoutOptions() {
+    const { ActivePaymentGatewayService } = await import('./ActivePaymentGatewayService');
+    return ActivePaymentGatewayService.getPublicPaymentOptions();
+  }
+
+  /** Há PIX utilizável (dinâmico Efí ou estático com chave cadastrada). */
+  static async isPixAvailable(): Promise<boolean> {
+    const options = await this.getSystemCheckoutOptions();
+    if (options.pixAvailable) return true;
+    // Fallback env legado se nenhuma integração ativa no banco
+    if (!options.integrationId) return EfiPaymentService.isConfigured();
+    return false;
+  }
+
+  /** Há gateway PIX dinâmico (API) na integração ativa. */
   static async isPixImmediateAvailable(): Promise<boolean> {
-    return EfiPaymentService.isConfigured();
+    const options = await this.getSystemCheckoutOptions();
+    if (options.pixMode === 'immediate') return true;
+    if (!options.integrationId) return EfiPaymentService.isConfigured();
+    return false;
   }
 
   /**
@@ -21,11 +40,11 @@ export class PaymentService {
   static async createPixImmediateCharge(
     input: CreatePixImmediateInput
   ): Promise<PixImmediateChargeResult> {
-    if (await EfiPaymentService.isConfigured()) {
+    if (await this.isPixImmediateAvailable()) {
       return EfiPaymentService.createPixImmediateCharge(input);
     }
     throw new AppError(
-      'Nenhum provedor de pagamento PIX está configurado. Cadastre Efí em Integração de Pagamentos ou defina EFI_GN_* no .env.',
+      'Nenhum provedor de pagamento PIX dinâmico está ativo. Ative Efí em Cadastros → Integração de Pagamentos e habilite PIX.',
       503
     );
   }

@@ -41,32 +41,56 @@ interface PaymentIntegrationsListModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+const METHOD_LABELS: Record<string, string> = {
+  pix: "PIX",
+  credit: "Crédito",
+  debit: "Débito",
+  boleto: "Boleto",
+  cash: "Dinheiro",
+  transfer: "Transferência",
+  check: "Cheque",
+  invoice: "Faturado",
+  voucher: "Voucher",
+};
+
 const CATALOG: {
   code: PaymentProviderCode;
   label: string;
   desc: string;
   ready: boolean;
+  methods: string[];
   icon: typeof Zap;
 }[] = [
   {
     code: "efi",
     label: "Efí Pay",
-    desc: "PIX dinâmico (Gerencianet). Certificado .p12 + Client ID/Secret.",
+    desc: "Ative e escolha PIX/Boleto — passam a valer no sistema inteiro.",
     ready: true,
+    methods: ["pix", "boleto"],
     icon: Zap,
+  },
+  {
+    code: "custom",
+    label: "Personalizada",
+    desc: "Escolha os meios e preencha dados manuais (PIX estático, conta, instruções).",
+    ready: true,
+    methods: ["pix", "credit", "debit", "boleto", "cash", "transfer"],
+    icon: Wallet,
   },
   {
     code: "cielo",
     label: "Cielo",
-    desc: "Cartões e PIX — cadastro disponível; motor em breve.",
+    desc: "Cartões, PIX e boleto — cadastro disponível; motor em breve.",
     ready: false,
+    methods: ["credit", "debit", "pix", "boleto"],
     icon: CreditCard,
   },
   {
     code: "mercadopago",
     label: "Mercado Pago",
-    desc: "Checkout e PIX — em breve.",
+    desc: "PIX e cartões — em breve.",
     ready: false,
+    methods: ["pix", "credit", "debit"],
     icon: Wallet,
   },
   {
@@ -74,6 +98,7 @@ const CATALOG: {
     label: "Stripe",
     desc: "Cartões internacionais — em breve.",
     ready: false,
+    methods: ["credit", "debit"],
     icon: Landmark,
   },
 ];
@@ -162,7 +187,7 @@ export function PaymentIntegrationsListModal({ open, onOpenChange }: PaymentInte
                 </span>
                 <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Integração de Pagamentos</h2>
                 <p className="text-sm text-sky-200/90">
-                  Provedores — Escolha e configure Efí, Cielo e outros
+                  Fonte única: o provedor ativo define PIX, cartão e boleto em todo o sistema
                 </p>
               </div>
               <div className="flex shrink-0 items-start gap-3">
@@ -296,9 +321,11 @@ export function PaymentIntegrationsListModal({ open, onOpenChange }: PaymentInte
                           <SelectedIcon className="mx-auto mb-3 h-8 w-8 text-slate-300" />
                           <p className="text-sm font-medium text-slate-700">Nenhuma configuração ainda</p>
                           <p className="mt-1 text-xs text-slate-500">
-                            {selectedMeta.ready
-                              ? "Configure as credenciais para começar a usar este gateway."
-                              : "Cadastro liberado; o motor deste provedor chega em breve."}
+                            {selectedMeta.code === "custom"
+                              ? "Escolha os meios e preencha os dados manuais para começar."
+                              : selectedMeta.ready
+                                ? "Configure as credenciais para começar a usar este gateway."
+                                : "Cadastro liberado; o motor deste provedor chega em breve."}
                           </p>
                         </div>
                       ) : (
@@ -312,7 +339,7 @@ export function PaymentIntegrationsListModal({ open, onOpenChange }: PaymentInte
                               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                                 {row.isActive ? (
                                   <span className="inline-flex items-center gap-1 text-emerald-600">
-                                    <CheckCircle2 className="h-3.5 w-3.5" /> Ativa
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> Ativa no sistema
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-slate-400">
@@ -325,6 +352,24 @@ export function PaymentIntegrationsListModal({ open, onOpenChange }: PaymentInte
                                   </span>
                                 )}
                                 <span>{row.sandbox ? "Sandbox" : "Produção"}</span>
+                              </div>
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                {(row.enabledMethodTypes?.length
+                                  ? row.enabledMethodTypes
+                                  : selectedMeta.methods
+                                ).map((t) => (
+                                  <span
+                                    key={t}
+                                    className={cn(
+                                      "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                                      row.isActive
+                                        ? "bg-sky-50 text-sky-700"
+                                        : "bg-slate-100 text-slate-500"
+                                    )}
+                                  >
+                                    {METHOD_LABELS[t] || t}
+                                  </span>
+                                ))}
                               </div>
                             </div>
                             <div className="flex shrink-0 gap-1">

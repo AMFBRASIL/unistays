@@ -53,6 +53,10 @@ export class PaymentMethod {
     @Column({ type: 'json', nullable: true })
     details: any;
 
+    /** Quando preenchido, a forma é gerenciada pela integração de pagamento (fonte única). */
+    @Column({ name: 'payment_integration_id', type: 'int', nullable: true })
+    paymentIntegrationId: number | null;
+
     @CreateDateColumn({ name: 'created_at' })
     createdAt: Date;
 

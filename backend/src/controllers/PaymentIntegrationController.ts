@@ -4,16 +4,31 @@ import { PaymentIntegration } from '@/entities/PaymentIntegration.entity';
 import { AppError } from '@/middlewares/error.middleware';
 import { ensurePaymentIntegrationSchema } from '@/services/payments/ensurePaymentIntegrationSchema';
 import { EfiPaymentService } from '@/services/payments/EfiPaymentService';
+import {
+  ActivePaymentGatewayService,
+  PROVIDER_CAPABILITIES,
+} from '@/services/payments/ActivePaymentGatewayService';
 
 const SECRET_MASK = '***';
 
 function maskIntegration(row: PaymentIntegration) {
+  const provider = String(row.provider || '').toLowerCase();
   return {
     ...row,
     clientSecret: row.clientSecret ? SECRET_MASK : null,
     certificatePassword: row.certificatePassword ? SECRET_MASK : null,
     hasCertificate: !!row.certificatePath,
+    availableMethodTypes: PROVIDER_CAPABILITIES[provider] || PROVIDER_CAPABILITIES.other,
+    enabledMethodTypes: row.enabledMethodTypes || PROVIDER_CAPABILITIES[provider] || ['pix'],
   };
+}
+
+async function afterSaveSync(row: PaymentIntegration) {
+  if (row.isActive) {
+    await ActivePaymentGatewayService.deactivateOtherIntegrations(row.id);
+  }
+  const methods = await ActivePaymentGatewayService.syncMethodsForIntegration(row);
+  return methods;
 }
 
 export class PaymentIntegrationController {
@@ -70,6 +85,11 @@ export class PaymentIntegrationController {
       if (!provider) throw new AppError('provider é obrigatório', 400);
       if (!body.name?.trim()) throw new AppError('name é obrigatório', 400);
 
+      const caps = ActivePaymentGatewayService.capabilitiesFor(provider);
+      const enabledMethodTypes = Array.isArray(body.enabledMethodTypes)
+        ? body.enabledMethodTypes.map((t: unknown) => String(t).toLowerCase()).filter((t: string) => caps.includes(t))
+        : caps.slice();
+
       const payload: Partial<PaymentIntegration> = {
         provider,
         name: String(body.name).trim(),
@@ -85,11 +105,16 @@ export class PaymentIntegrationController {
           Math.max(60, parseInt(String(body.chargeExpirationSeconds || 3600), 10) || 3600)
         ),
         config: body.config && typeof body.config === 'object' ? body.config : null,
+        enabledMethodTypes: enabledMethodTypes.length ? enabledMethodTypes : caps.slice(0, 1),
       };
 
       const created = this.repository.create(payload);
       const result = await this.repository.save(created);
-      res.status(201).json({ success: true, data: maskIntegration(result) });
+      const syncedMethods = await afterSaveSync(result);
+      res.status(201).json({
+        success: true,
+        data: { ...maskIntegration(result), syncedMethods },
+      });
     } catch (error) {
       next(error);
     }
@@ -133,9 +158,20 @@ export class PaymentIntegrationController {
       if (body.config !== undefined) {
         row.config = body.config && typeof body.config === 'object' ? body.config : null;
       }
+      if (body.enabledMethodTypes !== undefined) {
+        const caps = ActivePaymentGatewayService.capabilitiesFor(row.provider);
+        const list = Array.isArray(body.enabledMethodTypes)
+          ? body.enabledMethodTypes.map((t: unknown) => String(t).toLowerCase()).filter((t: string) => caps.includes(t))
+          : caps.slice();
+        row.enabledMethodTypes = list.length ? list : caps.slice(0, 1);
+      }
 
       const result = await this.repository.save(row);
-      res.json({ success: true, data: maskIntegration(result) });
+      const syncedMethods = await afterSaveSync(result);
+      res.json({
+        success: true,
+        data: { ...maskIntegration(result), syncedMethods },
+      });
     } catch (error) {
       next(error);
     }
@@ -167,7 +203,28 @@ export class PaymentIntegrationController {
       }
       row.isActive = !row.isActive;
       const result = await this.repository.save(row);
-      res.json({ success: true, data: maskIntegration(result) });
+      const syncedMethods = await afterSaveSync(result);
+      res.json({
+        success: true,
+        data: { ...maskIntegration(result), syncedMethods },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** GET /capabilities — tipos disponíveis por provedor + opções públicas unificadas */
+  async capabilities(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.ready();
+      const options = await ActivePaymentGatewayService.getPublicPaymentOptions();
+      res.json({
+        success: true,
+        data: {
+          providers: PROVIDER_CAPABILITIES,
+          active: options,
+        },
+      });
     } catch (error) {
       next(error);
     }

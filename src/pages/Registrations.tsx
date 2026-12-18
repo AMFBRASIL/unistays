@@ -11,7 +11,6 @@ import {
   Filter,
   BedDouble,
   Building2,
-  CreditCard,
   Truck,
   Tag,
   Percent,
@@ -57,7 +56,6 @@ import { NewRegistrationModal } from "@/components/registrations/NewRegistration
 import { RoomTypesListModal } from "@/components/registrations/RoomTypesListModal";
 import { RoomModal } from "@/components/registrations/RoomModal";
 import { CompaniesListModal } from "@/components/registrations/CompaniesListModal";
-import { PaymentMethodsListModal } from "@/components/registrations/PaymentMethodsListModal";
 import { PaymentIntegrationsListModal } from "@/components/registrations/PaymentIntegrationsListModal";
 import { RatePlansListModal } from "@/components/registrations/RatePlansListModal";
 import { PromotionsListModal } from "@/components/registrations/PromotionsListModal";
@@ -140,19 +138,10 @@ const registrationCategories: RegistrationCategory[] = [
     bgColor: "bg-rose-500/10",
   },
   {
-    id: "payment-methods",
-    icon: CreditCard,
-    title: "Formas de Pagamento",
-    description: "Métodos de pagamento aceitos",
-    count: 6,
-    color: "text-amber-400",
-    bgColor: "bg-amber-500/10",
-  },
-  {
     id: "payment-integrations",
     icon: Zap,
     title: "Integração de Pagamentos",
-    description: "Efí, Cielo e outros gateways",
+    description: "Efí, Cielo ou Mercado Pago — métodos do provedor ativo valem no sistema inteiro",
     count: 0,
     color: "text-emerald-400",
     bgColor: "bg-emerald-500/10",
@@ -500,7 +489,6 @@ export default function Registrations() {
   const [roomTypesListModalOpen, setRoomTypesListModalOpen] = useState(false);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [companiesListModalOpen, setCompaniesListModalOpen] = useState(false);
-  const [paymentMethodModalOpen, setPaymentMethodModalOpen] = useState(false);
   const [paymentIntegrationsModalOpen, setPaymentIntegrationsModalOpen] = useState(false);
   const [ratePlansListModalOpen, setRatePlansListModalOpen] = useState(false);
   const [promotionsListModalOpen, setPromotionsListModalOpen] = useState(false);
@@ -542,7 +530,7 @@ export default function Registrations() {
 
     const filterMapping: Record<string, string[]> = {
       accommodation: ["room-types", "rooms", "amenities", "policies"],
-      financial: ["payment-methods", "payment-integrations", "rate-plans", "promotions", "seasons", "chart-of-accounts", "financial-categories", "bank-accounts"],
+      financial: ["payment-integrations", "rate-plans", "promotions", "seasons", "chart-of-accounts", "financial-categories", "bank-accounts"],
       fiscal: ["invoice-params", "fiscal-params"],
       services: ["extras", "meals", "parking", "suppliers", "equipment-categories", "equipments"],
       web: ["webcheckin", "dayuse-params", "booking-engine-params"],
@@ -568,10 +556,8 @@ export default function Registrations() {
       case "companies":
         setCompaniesListModalOpen(true);
         break;
-      case "payment-methods":
-        setPaymentMethodModalOpen(true);
-        break;
       case "payment-integrations":
+      case "payment-methods":
         setPaymentIntegrationsModalOpen(true);
         break;
       case "rate-plans":
@@ -849,7 +835,6 @@ export default function Registrations() {
       <RoomTypesListModal open={roomTypesListModalOpen} onOpenChange={setRoomTypesListModalOpen} />
       <RoomModal open={roomModalOpen} onOpenChange={setRoomModalOpen} />
       <CompaniesListModal open={companiesListModalOpen} onOpenChange={setCompaniesListModalOpen} />
-      <PaymentMethodsListModal open={paymentMethodModalOpen} onOpenChange={setPaymentMethodModalOpen} />
       <PaymentIntegrationsListModal open={paymentIntegrationsModalOpen} onOpenChange={setPaymentIntegrationsModalOpen} />
       <RatePlansListModal open={ratePlansListModalOpen} onOpenChange={setRatePlansListModalOpen} />
       <PromotionsListModal open={promotionsListModalOpen} onOpenChange={setPromotionsListModalOpen} />

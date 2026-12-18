@@ -1,20 +1,58 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppDataSource } from '@/config/database';
 import { PaymentMethod } from '@/entities/PaymentMethod.entity';
+import { PaymentIntegration } from '@/entities/PaymentIntegration.entity';
+import { ActivePaymentGatewayService } from '@/services/payments/ActivePaymentGatewayService';
 
 export class PaymentMethodController {
     private repository = AppDataSource.getRepository(PaymentMethod);
 
     async list(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const { all } = req.query;
+            await ActivePaymentGatewayService.ready().catch(() => undefined);
+            const { all, source } = req.query;
             const methods = await this.repository.find({
                 where: all === 'true' ? {} : { isActive: true },
                 order: {
                     name: 'ASC'
                 }
             });
-            res.json({ success: true, data: { paymentMethods: methods } });
+
+            const integrations = await AppDataSource.getRepository(PaymentIntegration).find();
+            const byId = new Map(integrations.map((i) => [i.id, i]));
+            const active = await ActivePaymentGatewayService.getActiveIntegration().catch(() => null);
+
+            let enriched = methods.map((m) => {
+                const integration = m.paymentIntegrationId ? byId.get(m.paymentIntegrationId) : null;
+                return {
+                    ...m,
+                    source: m.paymentIntegrationId ? 'gateway' : 'manual',
+                    integrationProvider: integration?.provider || null,
+                    integrationName: integration?.name || null,
+                    integrationActive: !!integration?.isActive,
+                };
+            });
+
+            if (source === 'gateway') {
+                enriched = enriched.filter((m) => m.source === 'gateway');
+            } else if (source === 'manual') {
+                enriched = enriched.filter((m) => m.source === 'manual');
+            }
+
+            res.json({
+                success: true,
+                data: {
+                    paymentMethods: enriched,
+                    activeIntegration: active
+                        ? {
+                            id: active.id,
+                            provider: active.provider,
+                            name: active.name,
+                            enabledMethodTypes: active.enabledMethodTypes,
+                          }
+                        : null,
+                },
+            });
         } catch (error) {
             next(error);
         }

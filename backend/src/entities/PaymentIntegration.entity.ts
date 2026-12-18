@@ -10,7 +10,7 @@ export class PaymentIntegration {
   @Column({ type: 'varchar', length: 36, unique: true })
   uuid: string;
 
-  /** efi | cielo | stripe | other */
+  /** efi | cielo | stripe | custom | other */
   @Index()
   @Column({ type: 'varchar', length: 50 })
   provider: string;
@@ -48,6 +48,13 @@ export class PaymentIntegration {
   /** Campos extras por provedor */
   @Column({ type: 'json', nullable: true })
   config: Record<string, unknown> | null;
+
+  /**
+   * Tipos de forma de pagamento habilitados nesta integração (ex.: ["pix","credit"]).
+   * A lista possível vem das capacidades do provedor (ActivePaymentGatewayService).
+   */
+  @Column({ name: 'enabled_method_types', type: 'json', nullable: true })
+  enabledMethodTypes: string[] | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

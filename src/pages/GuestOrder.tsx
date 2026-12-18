@@ -62,6 +62,32 @@ type StayInfo = {
   guestName: string;
 };
 
+type PaymentOptions = {
+  provider: string | null;
+  integrationId: number | null;
+  integrationName: string | null;
+  pixAvailable: boolean;
+  pixMode?: "immediate" | "static" | null;
+  guestCheckoutAvailable?: boolean;
+  guestCheckoutMethods?: Array<{
+    id: number;
+    name: string;
+    code: string | null;
+    type: string;
+    mode?: "immediate" | "static" | "manual";
+  }>;
+  enabledMethodTypes: string[];
+  methods: Array<{ id: number; name: string; code: string | null; type: string }>;
+};
+
+const PROVIDER_LABELS: Record<string, string> = {
+  efi: "Efí Pay",
+  custom: "Personalizada",
+  cielo: "Cielo",
+  mercadopago: "Mercado Pago",
+  stripe: "Stripe",
+};
+
 const money = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -181,6 +207,8 @@ export default function GuestOrder() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
+  const [paymentOptions, setPaymentOptions] = useState<PaymentOptions | null>(null);
+  const [selectedPayType, setSelectedPayType] = useState<string>("pix");
 
   useEffect(() => {
     const id = "guest-order-fonts";
@@ -225,6 +253,23 @@ export default function GuestOrder() {
           );
         }
         setProducts(res.data.products as MenuProduct[]);
+        const opts = (res.data.paymentOptions || {
+          provider: null,
+          integrationId: null,
+          integrationName: null,
+          pixAvailable: !!res.data.pixAvailable,
+          guestCheckoutAvailable: !!res.data.guestCheckoutAvailable || !!res.data.pixAvailable,
+          guestCheckoutMethods: res.data.pixAvailable
+            ? [{ id: 0, name: "PIX", code: "pix", type: "pix", mode: "immediate" as const }]
+            : [],
+          enabledMethodTypes: res.data.pixAvailable ? ["pix"] : [],
+          methods: [],
+        }) as PaymentOptions;
+        setPaymentOptions(opts);
+        const first =
+          opts.guestCheckoutMethods?.[0]?.type ||
+          (opts.pixAvailable ? "pix" : opts.enabledMethodTypes[0] || "pix");
+        setSelectedPayType(first);
       } catch (e: any) {
         if (!cancelled) setError(e?.message || "Falha ao carregar.");
       } finally {
@@ -360,6 +405,18 @@ export default function GuestOrder() {
 
   const cartCount = cart.reduce((s, l) => s + l.quantity, 0);
   const cartTotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
+  const guestPayReady =
+    !!paymentOptions?.pixAvailable ||
+    !!paymentOptions?.guestCheckoutAvailable ||
+    (paymentOptions?.guestCheckoutMethods || []).some((m) => m.type === "pix");
+  const payMethodLabel =
+    (paymentOptions?.guestCheckoutMethods || []).find((m) => m.type === selectedPayType)?.name ||
+    "PIX";
+  const providerLabel = paymentOptions?.provider
+    ? PROVIDER_LABELS[paymentOptions.provider] ||
+      paymentOptions.integrationName ||
+      paymentOptions.provider
+    : null;
   const qtyOf = (id: number) => cart.find((c) => c.product.id === id)?.quantity || 0;
 
   const maxQtyFor = (product: MenuProduct) => {
@@ -478,9 +535,21 @@ export default function GuestOrder() {
       return;
     }
 
-    // Convidado → PIX
+    // Convidado → meio da integração ativa (hoje: PIX)
     if (!guestName.trim() || guestName.trim().length < 2) {
       toast.error("Informe seu nome para identificar o pedido.");
+      return;
+    }
+    const pixOk =
+      paymentOptions?.pixAvailable ||
+      paymentOptions?.guestCheckoutAvailable ||
+      (paymentOptions?.guestCheckoutMethods || []).some((m) => m.type === "pix");
+    if (!pixOk || selectedPayType !== "pix") {
+      toast.error(
+        paymentOptions?.integrationName
+          ? `PIX não está disponível na integração "${paymentOptions.integrationName}". Ative PIX em Cadastros → Integração de Pagamentos.`
+          : "Nenhum meio de pagamento ativo para convidados. Configure a Integração de Pagamentos em Cadastros.",
+      );
       return;
     }
     setSubmitting(true);
@@ -952,7 +1021,8 @@ export default function GuestOrder() {
           <p className="mt-4 text-teal-50/90 text-base">{propertyName}</p>
           <p className="mt-2 text-sm text-teal-100/70 max-w-sm">
             Escolha como deseja pedir. Hóspedes logados lançam o consumo na conta da estadia;
-            convidados pagam com PIX.
+            convidados usam o pagamento ativo do hotel
+            {providerLabel ? ` (${providerLabel})` : ""}.
           </p>
 
           <div className="mt-10 space-y-3">
@@ -969,7 +1039,9 @@ export default function GuestOrder() {
                   Continuar como convidado
                 </span>
                 <span className="block text-sm text-slate-500 mt-1">
-                  Sem conta UniStays — pague com PIX na hora
+                  {guestPayReady
+                    ? `Sem conta UniStays — pague com ${payMethodLabel} na hora`
+                    : "Sem conta UniStays — pagamento via integração do hotel"}
                 </span>
               </span>
             </button>
@@ -1119,7 +1191,9 @@ export default function GuestOrder() {
   const checkoutLabel =
     mode === "member"
       ? `Lançar na conta · ${money(cartTotal)}`
-      : `Pagar com PIX · ${money(cartTotal)}`;
+      : guestPayReady
+        ? `Pagar com ${payMethodLabel} · ${money(cartTotal)}`
+        : "Pagamento indisponível";
 
   return (
     <div
@@ -1154,7 +1228,9 @@ export default function GuestOrder() {
           <p className="mt-3 text-teal-50/90 text-sm max-w-sm">
             {mode === "member"
               ? `Consumo vinculado à unidade ${unitLabel || "da sua estadia"}.`
-              : "Peça bebidas e alimentos — pague com PIX na hora."}
+              : guestPayReady
+                ? `Peça bebidas e alimentos — pague com ${payMethodLabel}${providerLabel ? ` (${providerLabel})` : ""}.`
+                : "Peça itens do cardápio — configure a Integração de Pagamentos para liberar o checkout."}
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur px-3 py-1.5 text-sm font-medium border border-white/20">
@@ -1166,9 +1242,15 @@ export default function GuestOrder() {
                 Unidade {unitLabel}
               </span>
             )}
-            {mode === "guest" && (
+            {mode === "guest" && guestPayReady && (
               <span className="inline-flex items-center rounded-full bg-white/20 px-3 py-1.5 text-sm font-medium">
-                Convidado · PIX
+                Convidado · {payMethodLabel}
+                {paymentOptions?.pixMode === "static" ? " estático" : ""}
+              </span>
+            )}
+            {mode === "guest" && !guestPayReady && (
+              <span className="inline-flex items-center rounded-full bg-amber-400/90 text-[#073a40] px-3 py-1.5 text-sm font-bold">
+                Pagamento offline
               </span>
             )}
           </div>
@@ -1394,8 +1476,73 @@ export default function GuestOrder() {
               <span>Total</span>
               <span className="text-[#0b4a52]">{money(cartTotal)}</span>
             </div>
+
+            {mode === "guest" && (
+              <div className="mb-4 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Forma de pagamento
+                </p>
+                {(paymentOptions?.guestCheckoutMethods || []).length > 0 ? (
+                  <div className="grid gap-2">
+                    {(paymentOptions?.guestCheckoutMethods || []).map((m) => {
+                      const selected = selectedPayType === m.type;
+                      return (
+                        <button
+                          key={`${m.type}-${m.id}`}
+                          type="button"
+                          onClick={() => setSelectedPayType(m.type)}
+                          className={cn(
+                            "flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition",
+                            selected
+                              ? "border-teal-500 bg-teal-50 ring-1 ring-teal-200"
+                              : "border-slate-200 bg-white hover:border-slate-300",
+                          )}
+                        >
+                          <span className="flex items-center gap-3">
+                            <span
+                              className={cn(
+                                "flex h-9 w-9 items-center justify-center rounded-xl",
+                                selected ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-500",
+                              )}
+                            >
+                              <QrCode className="h-4 w-4" />
+                            </span>
+                            <span>
+                              <span className="block text-sm font-semibold text-slate-900">{m.name}</span>
+                              <span className="block text-xs text-slate-500">
+                                {m.mode === "immediate"
+                                  ? `QR dinâmico · ${providerLabel || "gateway"}`
+                                  : m.mode === "static"
+                                    ? `Chave cadastrada · ${providerLabel || "manual"}`
+                                    : providerLabel || "Integração ativa"}
+                              </span>
+                            </span>
+                          </span>
+                          <span
+                            className={cn(
+                              "flex h-5 w-5 items-center justify-center rounded-full border",
+                              selected
+                                ? "border-teal-600 bg-teal-600 text-white"
+                                : "border-slate-300 text-transparent",
+                            )}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    Nenhum meio ativo para convidados. Em Cadastros → Integração de Pagamentos, ative a
+                    integração e habilite PIX.
+                  </div>
+                )}
+              </div>
+            )}
+
             <button
-              disabled={submitting}
+              disabled={submitting || (mode === "guest" && !guestPayReady)}
               onClick={() => void handleCheckout()}
               className="w-full rounded-2xl bg-gradient-to-r from-teal-600 to-[#073a40] text-white font-bold py-4 flex items-center justify-center gap-2 disabled:opacity-60"
             >

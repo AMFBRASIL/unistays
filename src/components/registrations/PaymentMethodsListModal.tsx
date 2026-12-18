@@ -60,6 +60,10 @@ interface ApiPaymentMethod {
   minValue?: number | null;
   maxValue?: number | null;
   isActive?: boolean;
+  source?: "gateway" | "manual";
+  integrationProvider?: string | null;
+  integrationName?: string | null;
+  paymentIntegrationId?: number | null;
   [key: string]: unknown;
 }
 
@@ -360,6 +364,15 @@ export function PaymentMethodsListModal({ open, onOpenChange }: PaymentMethodsLi
                               ) : (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
                                   <XCircle className="h-3 w-3" /> Inativo
+                                </span>
+                              )}
+                              {method.source === "gateway" || method.paymentIntegrationId ? (
+                                <span className="inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">
+                                  via {method.integrationName || method.integrationProvider || "integração"}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center rounded-full bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                                  manual
                                 </span>
                               )}
                             </div>

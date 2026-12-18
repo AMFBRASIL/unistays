@@ -43,7 +43,7 @@ import { ProductCategoriesModal } from "@/components/registrations/ProductCatego
 import { ProductsModal } from "@/components/registrations/ProductsModal";
 import { StockConfigModal } from "@/components/registrations/StockConfigModal";
 import { SuppliersListModal } from "@/components/registrations/SuppliersListModal";
-import { PaymentMethodsListModal } from "@/components/registrations/PaymentMethodsListModal";
+import { PaymentIntegrationsListModal } from "@/components/registrations/PaymentIntegrationsListModal";
 import { ConnectedAppsModal } from "@/components/registrations/ConnectedAppsModal";
 import { InvoiceParamsModal } from "@/components/registrations/InvoiceParamsModal";
 import { FiscalParamsModal } from "@/components/registrations/FiscalParamsModal";
@@ -253,24 +253,24 @@ const setupCategoryDefs: SetupCategoryDef[] = [
   {
     id: "payments",
     title: "Pagamentos",
-    description: "Formas de pagamento e gateway",
+    description: "Gateway único (Efí, Cielo, Mercado Pago)",
     icon: CreditCard,
     route: "/financial",
     color: "from-emerald-500 to-emerald-600",
     items: [
       {
         id: "pay-1",
-        name: "Formas de pagamento",
-        description: "PIX, cartão, boleto",
-        points: 10,
+        name: "Integração de pagamentos",
+        description: "Ative Efí/Cielo/ML — os métodos do provedor valem no sistema",
+        points: 20,
         priority: "critical",
-        action: { kind: "modal", modal: "paymentMethods" },
+        action: { kind: "modal", modal: "paymentIntegrations" },
       },
       {
         id: "pay-2",
-        name: "Gateway de pagamento",
-        description: "Integração com processador / detalhes nos métodos",
-        points: 15,
+        name: "Apps conectados",
+        description: "Integrações auxiliares do hotel",
+        points: 10,
         priority: "important",
         action: { kind: "modal", modal: "connectedApps" },
       },
@@ -713,7 +713,7 @@ export default function SetupProgress() {
         <ProductsModal {...modalProps("products")} />
         <StockConfigModal {...modalProps("stockConfig")} />
         <SuppliersListModal {...modalProps("suppliers")} />
-        <PaymentMethodsListModal {...modalProps("paymentMethods")} />
+        <PaymentIntegrationsListModal {...modalProps("paymentIntegrations")} />
         <ConnectedAppsModal {...modalProps("connectedApps")} />
         <InvoiceParamsModal {...modalProps("invoiceParams")} />
         <FiscalParamsModal {...modalProps("fiscalParams")} />

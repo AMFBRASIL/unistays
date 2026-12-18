@@ -204,6 +204,8 @@ export class GuestOrderController {
         }
       }
 
+      const paymentOptions = await PaymentService.getSystemCheckoutOptions();
+
       res.json({
         success: true,
         data: {
@@ -218,7 +220,9 @@ export class GuestOrderController {
           unit,
           categories: [...categoriesMap.values()],
           products: menu,
-          pixAvailable: await PaymentService.isPixImmediateAvailable(),
+          pixAvailable: paymentOptions.pixAvailable,
+          guestCheckoutAvailable: paymentOptions.guestCheckoutAvailable,
+          paymentOptions,
           publicUrlPath: `/pedir/${orderSlug}`,
         },
       });
@@ -327,6 +331,14 @@ export class GuestOrderController {
       const placeLabel = resolvedUnitNumber ? `Unidade ${resolvedUnitNumber}` : 'Convidado';
       const description = `Pedido ${orderNumber} · ${placeLabel} · ${guestName}`.slice(0, 140);
 
+      const checkout = await PaymentService.getSystemCheckoutOptions();
+      if (!checkout.pixAvailable || !checkout.enabledMethodTypes.includes('pix')) {
+        throw new AppError(
+          'PIX indisponível neste empreendimento. Ative uma Integração de Pagamentos em Cadastros, habilite PIX e configure a chave ou a Efí.',
+          503,
+        );
+      }
+
       let provider: 'efi' | 'static' = 'efi';
       let txid: string | undefined;
       let brCode = '';
@@ -344,21 +356,28 @@ export class GuestOrderController {
         });
         brCode = charge.brCode;
         txid = charge.txid;
+        provider = 'efi';
       } else {
+        // PIX estático da integração ativa (ex.: Personalizada com chave cadastrada)
         provider = 'static';
         const pmRepo = AppDataSource.getRepository(PaymentMethod);
-        const methods = await pmRepo.find({ where: { isActive: true }, order: { id: 'ASC' } });
+        const methods = await pmRepo.find({
+          where: checkout.integrationId
+            ? { paymentIntegrationId: checkout.integrationId, isActive: true }
+            : { isActive: true },
+          order: { id: 'ASC' },
+        });
         const pixMethod = methods.find((m) => {
           const t = (m.type || '').toLowerCase();
           const c = (m.code || '').toLowerCase();
-          return t === 'pix' || c === 'pix';
+          return t === 'pix' || c === 'pix' || c === 'custom_pix';
         });
         const details = pixMethod?.details as Record<string, unknown> | null | undefined;
         const rawKey = details?.pixKey ?? details?.pix_key ?? details?.key;
         const pixKey = rawKey != null ? String(rawKey).trim() : '';
         if (!pixKey) {
           throw new AppError(
-            'PIX indisponível: configure Efí (EFI_GN_*) ou uma chave PIX em métodos de pagamento.',
+            'PIX indisponível: cadastre a chave PIX na Integração de Pagamentos ativa (ou configure a Efí).',
             503,
           );
         }

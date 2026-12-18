@@ -1,5 +1,6 @@
 import { AppDataSource } from '@/config/database';
 import { logger } from '@/utils/logger';
+import { ensurePaymentMethodGatewayLinkSchema } from './ensurePaymentMethodGatewayLinkSchema';
 
 let schemaReady = false;
 
@@ -27,6 +28,7 @@ export async function ensurePaymentIntegrationSchema(): Promise<void> {
         certificate_password VARCHAR(255) NULL,
         charge_expiration_seconds INT NOT NULL DEFAULT 3600,
         config JSON NULL,
+        enabled_method_types JSON NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
@@ -40,6 +42,11 @@ export async function ensurePaymentIntegrationSchema(): Promise<void> {
       schemaReady = false;
       throw new Error('Tabela payment_integrations não foi criada (verifique permissões CREATE no MySQL).');
     }
+
+    // Colunas de vínculo (ALTER em bases já existentes)
+    await ensurePaymentMethodGatewayLinkSchema().catch((e) => {
+      logger.warn('[ensurePaymentIntegrationSchema] Link schema pending', e);
+    });
 
     schemaReady = true;
   } catch (e) {
