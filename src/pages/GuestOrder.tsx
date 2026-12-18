@@ -177,7 +177,6 @@ export default function GuestOrder() {
   const [pixOpen, setPixOpen] = useState(false);
   const [pix, setPix] = useState<(PixPayload & { orderUuid: string; orderNumber: string }) | null>(null);
   const [polling, setPolling] = useState(false);
-  const [pixPaidSuccess, setPixPaidSuccess] = useState(false);
   const [proofStep, setProofStep] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [analyzingProof, setAnalyzingProof] = useState(false);
@@ -570,7 +569,6 @@ export default function GuestOrder() {
         orderUuid: res.data.orderUuid,
         orderNumber: res.data.orderNumber,
       });
-      setPixPaidSuccess(false);
       setPixOpen(true);
       setCartOpen(false);
       setProofStep(false);
@@ -605,6 +603,19 @@ export default function GuestOrder() {
             JSON.stringify(prev.items) === JSON.stringify(res.data!.items || prev.items)
           ) {
             return prev;
+          }
+          if (prev.status !== nextStatus) {
+            const label =
+              nextStatus === "paid"
+                ? "Pedido liberado"
+                : nextStatus === "preparing"
+                  ? "Bar preparando seu pedido"
+                  : nextStatus === "delivered"
+                    ? "Pedido entregue"
+                    : nextStatus === "cancelled"
+                      ? "Pedido cancelado"
+                      : `Situação: ${nextStatus}`;
+            toast.message(label, { description: prev.orderNumber });
           }
           // Mensagem do comprovante só vale enquanto aguarda validação
           const summary =
@@ -646,58 +657,59 @@ export default function GuestOrder() {
     };
   }, [tracking?.orderUuid, tracking?.status, routeKey]);
 
-  // Consulta Efí a cada 10s: se CONCLUIDA, libera e segue para acompanhamento
+  /** Abre a tela de acompanhamento (código, situação, Novo Pedido) — já existia */
+  const goToOrderTracking = (track: {
+    orderUuid: string;
+    orderNumber: string;
+    status: string;
+    total: number;
+    guestName?: string;
+    unitNumber?: string | null;
+    items?: Array<{ name: string; price: number; quantity: number }>;
+    summary?: string | null;
+  }) => {
+    clearCartAndSession();
+    try {
+      sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
+    } catch {
+      /* ignore */
+    }
+    setTracking(track);
+    setPixOpen(false);
+    setProofStep(false);
+    setProofFile(null);
+    setPolling(false);
+  };
+
+  // Consulta Efí a cada 10s: se CONCLUIDA, libera e abre acompanhamento
   useEffect(() => {
-    if (!pixOpen || !pix?.orderUuid || tracking || proofStep || analyzingProof || pixPaidSuccess) return;
+    if (!pixOpen || !pix?.orderUuid || tracking || proofStep || analyzingProof) return;
 
     let cancelled = false;
     let advancing = false;
 
-    const advancePaid = (st: string, items?: Array<{ name: string; price: number; quantity: number }>) => {
-      if (advancing || cancelled) return;
-      advancing = true;
-      clearCartAndSession();
-      setPixPaidSuccess(true);
-      setPolling(false);
-      toast.success("Pagamento confirmado!", {
-        description: "A Efí registrou o PIX. Seu pedido foi liberado.",
-      });
-      const track = {
-        orderUuid: pix.orderUuid,
-        orderNumber: pix.orderNumber,
-        status: st,
-        total: pix.amount,
-        guestName: guestName || undefined,
-        unitNumber: unitNumber || null,
-        items,
-        summary: null as string | null,
-      };
-      try {
-        sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
-      } catch {
-        /* ignore */
-      }
-      window.setTimeout(() => {
-        if (cancelled) return;
-        setTracking(track);
-        setPixOpen(false);
-        setProofStep(false);
-        setPixPaidSuccess(false);
-      }, 1800);
-    };
-
     const tick = async () => {
       try {
         const res = await api.getPublicOrder(pix.orderUuid);
-        if (cancelled || !res.success || !res.data) return;
+        if (cancelled || advancing || !res.success || !res.data) return;
         const st = String(res.data.status || "");
         if (st === "paid" || st === "preparing" || st === "delivered" || res.data.paymentConfirmed) {
-          advancePaid(
-            st || "paid",
-            Array.isArray(res.data.items)
+          advancing = true;
+          toast.success("Pagamento confirmado!", {
+            description: `${pix.orderNumber} · acompanhe a situação do pedido`,
+          });
+          goToOrderTracking({
+            orderUuid: pix.orderUuid,
+            orderNumber: pix.orderNumber,
+            status: st || "paid",
+            total: pix.amount,
+            guestName: guestName || undefined,
+            unitNumber: unitNumber || null,
+            items: Array.isArray(res.data.items)
               ? (res.data.items as Array<{ name: string; price: number; quantity: number }>)
               : undefined,
-          );
+            summary: null,
+          });
         }
       } catch {
         /* ignore poll errors */
@@ -718,6 +730,7 @@ export default function GuestOrder() {
       document.removeEventListener("visibilitychange", onVisible);
       setPolling(false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- goToOrderTracking usa estado atual do pix
   }, [
     pixOpen,
     pix?.orderUuid,
@@ -726,7 +739,6 @@ export default function GuestOrder() {
     tracking,
     proofStep,
     analyzingProof,
-    pixPaidSuccess,
     guestName,
     unitNumber,
     routeKey,
@@ -744,29 +756,16 @@ export default function GuestOrder() {
         }
         const st = String(res.data?.status || "");
         if (st === "paid" || st === "preparing" || st === "delivered" || res.data?.alreadyPaid) {
-          clearCartAndSession();
-          setPixPaidSuccess(true);
           toast.success("Pagamento confirmado pela Efí!");
-          const track = {
+          goToOrderTracking({
             orderUuid: pix.orderUuid,
             orderNumber: pix.orderNumber,
             status: st === "awaiting_proof" ? "paid" : st || "paid",
             total: pix.amount,
             guestName: guestName || undefined,
             unitNumber: unitNumber || null,
-            summary: null as string | null,
-          };
-          try {
-            sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
-          } catch {
-            /* ignore */
-          }
-          window.setTimeout(() => {
-            setTracking(track);
-            setPixOpen(false);
-            setProofStep(false);
-            setPixPaidSuccess(false);
-          }, 1800);
+            summary: null,
+          });
           return;
         }
         toast.message("Ainda não identificamos o PIX. Continue aguardando a confirmação automática.");
@@ -802,11 +801,7 @@ export default function GuestOrder() {
         throw new Error(res.error?.message || "Não foi possível analisar o comprovante.");
       }
 
-      clearCartAndSession();
-      setProofStep(false);
-      setPixOpen(false);
-
-      const track = {
+      goToOrderTracking({
         orderUuid: res.data.orderUuid,
         orderNumber: res.data.orderNumber || pix.orderNumber,
         status: res.data.status || "awaiting_proof",
@@ -814,13 +809,7 @@ export default function GuestOrder() {
         guestName: guestName || undefined,
         unitNumber: unitNumber || null,
         summary: res.data.summary || null,
-      };
-      setTracking(track);
-      try {
-        sessionStorage.setItem(`guest_order_tracking_${routeKey || "x"}`, JSON.stringify(track));
-      } catch {
-        /* ignore */
-      }
+      });
 
       if (res.data.autoLiberated || res.data.status === "paid") {
         toast.success("Comprovante validado pela IA! Pedido liberado.");
@@ -852,10 +841,13 @@ export default function GuestOrder() {
   const trackingSteps = [
     {
       id: "awaiting_proof",
-      label: "Comprovante",
-      hint: "Aguardando validação no bar",
+      label: tracking?.status === "awaiting_proof" ? "Comprovante" : "Pagamento",
+      hint:
+        tracking?.status === "awaiting_proof"
+          ? "Aguardando validação no bar"
+          : "PIX confirmado",
     },
-    { id: "paid", label: "Liberado", hint: "Pagamento confirmado" },
+    { id: "paid", label: "Liberado", hint: "Pedido liberado para o bar" },
     { id: "preparing", label: "Preparando", hint: "Bar em produção" },
     { id: "delivered", label: "Entregue", hint: "Pedido concluído" },
   ] as const;
@@ -967,13 +959,23 @@ export default function GuestOrder() {
                 "rounded-2xl px-4 py-3 text-sm font-semibold",
                 cancelled
                   ? "bg-rose-50 text-rose-800 border border-rose-200"
-                  : isDelivered
+                  : isDelivered || tracking.status === "paid"
                     ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                    : "bg-amber-50 text-amber-950 border border-amber-200",
+                    : tracking.status === "preparing"
+                      ? "bg-sky-50 text-sky-900 border border-sky-200"
+                      : "bg-amber-50 text-amber-950 border border-amber-200",
               )}
             >
-              {statusTitle}
+              <div className="flex items-center gap-2">
+                {(isDelivered || tracking.status === "paid") && (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                )}
+                <span>{statusTitle}</span>
+              </div>
               <p className="mt-1 font-normal text-xs opacity-90">{statusDetail}</p>
+              <p className="mt-2 font-normal text-[11px] uppercase tracking-wide opacity-70">
+                Situação: {tracking.status}
+              </p>
             </div>
 
             {!cancelled && (
@@ -1698,20 +1700,6 @@ export default function GuestOrder() {
                 >
                   Voltar ao QR Code
                 </button>
-              </div>
-            ) : pixPaidSuccess ? (
-              <div className="flex flex-col items-center gap-4 py-10 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
-                  <CheckCircle2 className="h-9 w-9 text-emerald-600" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-slate-900" style={{ fontFamily: "Syne, sans-serif" }}>
-                    Pagamento confirmado!
-                  </h2>
-                  <p className="mt-2 text-sm text-slate-500">
-                    PIX de {money(pix.amount)} recebido. Liberando seu pedido…
-                  </p>
-                </div>
               </div>
             ) : (
               <>
