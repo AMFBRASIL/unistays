@@ -1,14 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -29,8 +24,8 @@ import {
 import {
   Plus,
   Search,
-  ArrowLeft,
   Package,
+  ChevronRight,
   Sparkles,
   Wine,
   Shirt,
@@ -177,43 +172,67 @@ export function ExtrasListModal({ open, onOpenChange }: ExtrasListModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-          <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Button 
-                  variant="ghost" 
-                  size="icon"
-                  onClick={() => onOpenChange(false)}
-                  className="h-10 w-10"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-                <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center">
-                  <Package className="h-7 w-7 text-white" />
-                </div>
-                <div>
-                  <DialogTitle className="text-2xl font-bold text-foreground">
-                    Extras e Serviços
-                  </DialogTitle>
-                  <p className="text-muted-foreground mt-1">
-                    Gerencie serviços adicionais disponíveis
-                  </p>
-                </div>
-              </div>
-              <Button 
-                onClick={() => setNewExtraModalOpen(true)}
-                className="bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white"
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Extras e Serviços"
+        subtitle="Gerencie serviços adicionais disponíveis"
+        badgeIcon={Package}
+        progress={stats.total ? Math.min(100, (stats.active / stats.total) * 100) : 10}
+        headerMeta={`${stats.total} total · ${stats.active} ativos`}
+        sidebar={
+          <>
+            <div className="flex-1 space-y-1 p-4">
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Categoria</p>
+              <button
+                type="button"
+                onClick={() => setFilterCategory("all")}
+                className={cn(
+                  "flex w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium transition",
+                  filterCategory === "all" ? "bg-sky-50 ring-1 ring-sky-200 text-sky-900" : "text-slate-700 hover:bg-slate-100"
+                )}
               >
-                <Plus className="h-4 w-4 mr-2" />
-                Novo Extra
-              </Button>
+                Todas
+              </button>
+              {Object.entries(categoryConfig).map(([key, config]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilterCategory(key)}
+                  className={cn(
+                    "flex w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium transition",
+                    filterCategory === key ? "bg-sky-50 ring-1 ring-sky-200 text-sky-900" : "text-slate-700 hover:bg-slate-100"
+                  )}
+                >
+                  {config.label}
+                </button>
+              ))}
             </div>
-          </DialogHeader>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-4 flex-shrink-0">
+            <LateralSheetSummary
+              rows={[
+                { label: "Total", value: stats.total },
+                { label: "Ativos", value: stats.active, emphasis: true },
+                { label: "Exibidos", value: filteredExtras.length },
+                { label: "Categorias", value: new Set(extras.map((e) => e.category)).size },
+              ]}
+            />
+          </>
+        }
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <Button variant="outline" className="border-slate-200" onClick={() => onOpenChange(false)}>
+              Fechar
+            </Button>
+            <Button className="bg-sky-600 text-white hover:bg-sky-700" onClick={() => setNewExtraModalOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Novo Extra
+              <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
+          </div>
+        }
+        contentClassName="px-6 py-5"
+      >
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-4">
             <div className="p-3 rounded-xl border border-border bg-card">
               <p className="text-xl font-bold text-foreground">{stats.total}</p>
               <p className="text-xs text-muted-foreground">Total</p>
@@ -232,8 +251,7 @@ export function ExtrasListModal({ open, onOpenChange }: ExtrasListModalProps) {
             </div>
           </div>
 
-          {/* Search & Filters */}
-          <div className="flex flex-col sm:flex-row gap-3 pb-4 flex-shrink-0">
+          <div className="flex flex-col sm:flex-row gap-3 pb-4">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
@@ -281,9 +299,7 @@ export function ExtrasListModal({ open, onOpenChange }: ExtrasListModalProps) {
             </Select>
           </div>
 
-          {/* Extras Grid */}
-          <div className="flex-1 min-h-0 overflow-hidden">
-            <ScrollArea className="h-full">
+          <div>
               {loading ? (
                 <div className="flex flex-col items-center justify-center py-12">
                   <Loader2 className="h-10 w-10 animate-spin text-muted-foreground mb-4" />
@@ -383,10 +399,8 @@ export function ExtrasListModal({ open, onOpenChange }: ExtrasListModalProps) {
                   </Button>
                 </div>
               )}
-            </ScrollArea>
           </div>
-        </DialogContent>
-      </Dialog>
+      </LateralSheet>
 
       <ExtraModal
         open={newExtraModalOpen}

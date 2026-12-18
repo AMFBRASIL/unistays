@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -1977,34 +1977,6 @@ export function StorageLocationsModal({ open, onOpenChange }: StorageLocationsMo
   // List View
   const renderListView = () => (
     <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="relative px-6 py-5 border-b bg-gradient-to-r from-teal-500/10 via-cyan-500/10 to-emerald-500/10 flex-shrink-0">
-        <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
-          <svg viewBox="0 0 200 200" className="w-full h-full text-teal-500">
-            <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-            <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-          </svg>
-        </div>
-        
-        <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-          <Warehouse className="h-24 w-24 text-teal-500" />
-        </div>
-
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-3 text-xl">
-            <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-teal-500 to-cyan-500">
-              <Warehouse className="h-6 w-6 text-white" />
-            </div>
-            <div>
-              <span className="block">Locais de Armazenamento</span>
-              <span className="text-sm font-normal text-muted-foreground">
-                {locations.length} locais cadastrados em {Object.keys(groupedLocations).length} propriedades
-              </span>
-            </div>
-          </DialogTitle>
-        </DialogHeader>
-      </div>
-
       {/* Filters */}
       <div className="p-4 border-b bg-muted/30 flex-shrink-0">
         <div className="flex flex-col md:flex-row gap-4">
@@ -2341,12 +2313,24 @@ export function StorageLocationsModal({ open, onOpenChange }: StorageLocationsMo
   );
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl h-[90vh] p-0 gap-0 overflow-hidden flex flex-col">
-        {view === "list" && renderListView()}
+    <LateralSheet
+      open={open}
+      onOpenChange={(v) => !v && handleClose()}
+      title="Locais de Armazenamento"
+      subtitle={
+        view === "list"
+          ? `${locations.length} locais cadastrados em ${Object.keys(groupedLocations).length} propriedades`
+          : view === "create"
+            ? "Novo local de armazenamento"
+            : "Editar local de armazenamento"
+      }
+      badgeIcon={Warehouse}
+      maxWidthClass="sm:max-w-6xl"
+      contentClassName="p-0 flex flex-col min-h-0"
+    >
+      {view === "list" && renderListView()}
         {view === "create" && renderWizardView()}
         {view === "edit" && renderEditView()}
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

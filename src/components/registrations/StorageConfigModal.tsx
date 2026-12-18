@@ -1,11 +1,5 @@
 import { useState, useEffect } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -417,9 +412,16 @@ export function StorageConfigModal({ open, onOpenChange }: StorageConfigModalPro
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col">
-        {/* Header */}
+    <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Configuração de Armazenamento"
+      subtitle="Parâmetros de depósito"
+      badge="Cadastros"
+      badgeIcon={HardDrive}
+      contentClassName="px-6 py-5"
+    >
+      {/* Header */}
         <div className="relative px-6 py-5 border-b bg-gradient-to-r from-slate-500/10 via-gray-500/10 to-slate-500/10 flex-shrink-0">
           <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
             <svg viewBox="0 0 200 200" className="w-full h-full text-slate-500">
@@ -432,20 +434,12 @@ export function StorageConfigModal({ open, onOpenChange }: StorageConfigModalPro
             <HardDrive className="h-24 w-24 text-slate-500" />
           </div>
 
-          <DialogHeader>
-            <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-slate-500 to-gray-500">
                   <HardDrive className="h-6 w-6 text-white" />
                 </div>
                 <div>
-                  <DialogTitle className="text-xl">
-                    {mode === "list" 
-                      ? "Armazenamento" 
-                      : mode === "edit"
-                      ? "Editar Configuração"
-                      : "Nova Configuração"}
-                  </DialogTitle>
                   <p className="text-sm font-normal text-slate-600">
                     {mode === "list" 
                       ? "Gerencie as configurações de armazenamento" 
@@ -456,8 +450,7 @@ export function StorageConfigModal({ open, onOpenChange }: StorageConfigModalPro
                 </div>
               </div>
             </div>
-          </DialogHeader>
-        </div>
+          </div>
 
         <ScrollArea className="flex-1 overflow-auto">
           <div className="p-6 space-y-6">
@@ -1094,8 +1087,6 @@ export function StorageConfigModal({ open, onOpenChange }: StorageConfigModalPro
             </>
           )}
         </div>
-      </DialogContent>
-
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
@@ -1132,6 +1123,6 @@ export function StorageConfigModal({ open, onOpenChange }: StorageConfigModalPro
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Dialog>
+    </LateralSheet>
   );
 }

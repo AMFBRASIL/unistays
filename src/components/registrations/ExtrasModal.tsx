@@ -1,9 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import {
-  Dialog,
-  DialogContent,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -824,9 +821,16 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[90vh] p-0 gap-0 overflow-hidden bg-background border-border">
-        <div className="flex h-full">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Extra"
+      subtitle="Cadastro e edição de extras"
+      badge="Cadastros"
+      badgeIcon={Sparkles}
+      contentClassName="px-6 py-5"
+    >
+      <div className="flex h-full">
           {/* Left Sidebar */}
           <div className="w-72 bg-gradient-to-b from-indigo-50 to-violet-50 border-r border-border flex flex-col">
             {/* Header */}
@@ -1017,7 +1021,6 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

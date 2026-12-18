@@ -218,7 +218,7 @@ export class GuestOrderController {
           unit,
           categories: [...categoriesMap.values()],
           products: menu,
-          pixAvailable: PaymentService.isPixImmediateAvailable(),
+          pixAvailable: await PaymentService.isPixImmediateAvailable(),
           publicUrlPath: `/pedir/${orderSlug}`,
         },
       });
@@ -331,7 +331,7 @@ export class GuestOrderController {
       let txid: string | undefined;
       let brCode = '';
 
-      if (PaymentService.isPixImmediateAvailable()) {
+      if (await PaymentService.isPixImmediateAvailable()) {
         const charge = await PaymentService.createPixImmediateCharge({
           amount: total,
           description,

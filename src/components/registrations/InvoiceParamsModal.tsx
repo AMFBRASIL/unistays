@@ -1,15 +1,9 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -259,34 +253,46 @@ export function InvoiceParamsModal({ open, onOpenChange }: InvoiceParamsModalPro
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl max-h-[95vh] p-0 gap-0 overflow-hidden">
-        <div className="relative px-6 py-5 border-b bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-orange-500/10">
-          <div className="absolute top-0 right-0 w-96 h-96 opacity-10 pointer-events-none">
-            <svg viewBox="0 0 200 200" className="w-full h-full text-orange-500">
-              <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-            </svg>
+    <LateralSheet
+      open={open}
+      onOpenChange={(v) => !v && handleClose()}
+      title="Parâmetros de Nota Fiscal"
+      subtitle="Configure emissão de notas fiscais eletrônicas"
+      badgeIcon={FileSpreadsheet}
+      maxWidthClass="sm:max-w-6xl"
+      contentClassName="p-6"
+      footer={
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Info className="h-4 w-4 shrink-0" />
+            <span>Certifique-se de que o certificado digital está válido</span>
           </div>
-          <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-            <FileSpreadsheet className="h-32 w-32 text-orange-500" />
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={handleClose}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleSubmit}
+              disabled={isSubmitting || isLoading}
+              className="bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-700 hover:to-amber-600 text-white shadow-lg shadow-orange-500/25"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4 mr-2" />
+                  Salvar Configurações
+                </>
+              )}
+            </Button>
           </div>
-          <DialogHeader>
-            <div className="flex items-center gap-4">
-              <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-orange-500 to-amber-500">
-                <FileSpreadsheet className="h-8 w-8 text-white" />
-              </div>
-              <div>
-                <DialogTitle className="text-2xl font-bold text-orange-600">Parâmetros de Nota Fiscal</DialogTitle>
-                <p className="text-sm font-normal text-orange-500 mt-1">
-                  Configure emissão de notas fiscais eletrônicas
-                </p>
-              </div>
-            </div>
-          </DialogHeader>
         </div>
-
-        <ScrollArea className="max-h-[calc(95vh-180px)]">
-          <div className="p-6">
+      }
+    >
+          <div>
             {isLoading ? (
               <div className="flex items-center justify-center py-12">
                 <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
@@ -675,37 +681,6 @@ export function InvoiceParamsModal({ open, onOpenChange }: InvoiceParamsModalPro
             </Tabs>
             )}
           </div>
-        </ScrollArea>
-
-        <div className="flex items-center justify-between p-6 border-t bg-muted/30">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Info className="h-4 w-4" />
-            <span>Certifique-se de que o certificado digital está válido</span>
-          </div>
-          <div className="flex gap-3">
-            <Button variant="outline" onClick={handleClose}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={isSubmitting || isLoading}
-              className="bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-700 hover:to-amber-600 text-white shadow-lg shadow-orange-500/25"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Salvando...
-                </>
-              ) : (
-                <>
-                  <Check className="h-4 w-4 mr-2" />
-                  Salvar Configurações
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </LateralSheet>
   );
 }

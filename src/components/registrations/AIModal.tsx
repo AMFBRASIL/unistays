@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -421,9 +416,16 @@ export function AIModal({ open, onOpenChange }: AIModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-5xl"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {/* Header */}
+      <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Inteligência Artificial"
+      subtitle="Assistentes e automações"
+      badge="Cadastros"
+      badgeIcon={Bot}
+      contentClassName="px-6 py-5"
+    >
+        {/* Header */}
           <div className="relative px-6 py-5 border-b bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-blue-500/10 flex-shrink-0">
             <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
               <svg viewBox="0 0 200 200" className="w-full h-full text-purple-500">
@@ -436,20 +438,12 @@ export function AIModal({ open, onOpenChange }: AIModalProps) {
               <Sparkles className="h-24 w-24 text-purple-500" />
             </div>
 
-            <DialogHeader>
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-purple-500 to-indigo-500">
                     <Sparkles className="h-6 w-6 text-white" />
                   </div>
                   <div>
-                    <DialogTitle className="text-xl">
-                      {mode === "list" 
-                        ? "Configuração de IA" 
-                        : mode === "edit"
-                        ? "Editar Configuração"
-                        : "Nova Configuração de IA"}
-                    </DialogTitle>
                     <p className="text-sm font-normal text-purple-600">
                       {mode === "list" 
                         ? "Gerencie os provedores de IA do sistema" 
@@ -460,8 +454,7 @@ export function AIModal({ open, onOpenChange }: AIModalProps) {
                   </div>
                 </div>
               </div>
-            </DialogHeader>
-          </div>
+            </div>
 
           <ScrollArea className="flex-1 overflow-auto">
             <div className="p-6 space-y-6">
@@ -915,8 +908,7 @@ export function AIModal({ open, onOpenChange }: AIModalProps) {
               </>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

@@ -1,11 +1,6 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -376,18 +371,23 @@ export function EquipmentModal({ open, onOpenChange, initialView = "list" }: Equ
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border p-0 z-[100]">
-        {viewMode === "list" ? (
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Equipamento"
+      subtitle="Cadastro e edição"
+      badge="Cadastros"
+      badgeIcon={Wrench}
+      contentClassName="px-6 py-5"
+    >
+      {viewMode === "list" ? (
           <>
-            <DialogHeader className="p-6 pb-4 border-b border-border flex-shrink-0">
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center">
                     <Package className="h-6 w-6 text-white" />
                   </div>
                   <div>
-                    <DialogTitle className="text-xl font-bold text-foreground">Equipamentos</DialogTitle>
                     <p className="text-sm text-muted-foreground mt-0.5">Lista de equipamentos cadastrados</p>
                   </div>
                 </div>
@@ -396,7 +396,6 @@ export function EquipmentModal({ open, onOpenChange, initialView = "list" }: Equ
                   Novo Equipamento
                 </Button>
               </div>
-            </DialogHeader>
             <ScrollArea className="flex-1 min-h-0">
               <div className="p-6">
                 {loadingList ? (
@@ -563,12 +562,8 @@ export function EquipmentModal({ open, onOpenChange, initialView = "list" }: Equ
 
           {/* Main Content */}
           <div className="flex-1 flex flex-col min-h-0">
-            <DialogHeader className="p-6 pb-4 border-b border-border flex-shrink-0">
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div>
-                  <DialogTitle className="text-xl font-bold text-foreground">
-                    {steps[step - 1].title}
-                  </DialogTitle>
                   <p className="text-sm text-muted-foreground mt-1">
                     {step === 1 && "Selecione a propriedade do equipamento"}
                     {step === 2 && "Escolha a categoria do equipamento"}
@@ -581,8 +576,6 @@ export function EquipmentModal({ open, onOpenChange, initialView = "list" }: Equ
                   Etapa {step} de {steps.length}
                 </Badge>
               </div>
-            </DialogHeader>
-
             <ScrollArea className="flex-1">
               <div className="p-6 space-y-6">
                 {/* Step 1: Property Selection */}
@@ -1087,8 +1080,7 @@ export function EquipmentModal({ open, onOpenChange, initialView = "list" }: Equ
         </div>
           </>
         )}
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
 
     {/* Category Creation Modal */}
     <EquipmentCategoryModal

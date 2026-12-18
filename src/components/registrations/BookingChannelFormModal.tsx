@@ -1,17 +1,10 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2, Globe } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -149,29 +142,32 @@ export function BookingChannelFormModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-background/95 backdrop-blur-md">
-        <DialogHeader className="px-8 py-6 border-b bg-muted/20 shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-600 shadow-lg shadow-rose-500/20">
-              <Globe className="h-6 w-6 text-white" />
-            </div>
-            <div>
-              <DialogTitle className="text-2xl font-bold">
-                {isEdit ? "Editar Canal de Venda" : "Novo Canal de Venda"}
-              </DialogTitle>
-              <p className="text-muted-foreground mt-1">
-                {isEdit
-                  ? "Altere os dados do canal de distribuição."
-                  : "Cadastre um novo canal (OTA, agência ou direto)."}
-              </p>
-            </div>
-          </div>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          <ScrollArea className="flex-1 px-8 py-6">
-            <div className="space-y-6 pr-4">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isEdit ? "Editar Canal de Venda" : "Novo Canal de Venda"}
+      subtitle={
+        isEdit
+          ? "Altere os dados do canal de distribuição."
+          : "Cadastre um novo canal (OTA, agência ou direto)."
+      }
+      badge="Canais"
+      badgeIcon={Globe}
+      maxWidthClass="sm:max-w-2xl"
+      contentClassName="px-6 py-5"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button type="submit" form="booking-channel-form" disabled={saving}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {saving ? "Salvando…" : isEdit ? "Salvar alterações" : "Cadastrar canal"}
+          </Button>
+        </div>
+      }
+    >
+        <form id="booking-channel-form" onSubmit={handleSubmit} className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="channel-name">Nome *</Label>
@@ -268,20 +264,7 @@ export function BookingChannelFormModal({
                   Dados extras (chaves de API, IDs externos, etc.) em JSON. Opcional.
                 </p>
               </div>
-            </div>
-          </ScrollArea>
-
-          <DialogFooter className="px-8 py-4 border-t bg-muted/10 shrink-0">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {saving ? "Salvando…" : isEdit ? "Salvar alterações" : "Cadastrar canal"}
-            </Button>
-          </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

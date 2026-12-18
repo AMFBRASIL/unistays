@@ -1,9 +1,6 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -317,9 +314,16 @@ export function SeasonModal({ open, onOpenChange, initialData, onSuccess, season
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl h-[85vh] p-0 gap-0 overflow-hidden bg-background border-border">
-        {/* Progress Bar */}
+    <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Temporada"
+      subtitle="Cadastro e edição de temporadas"
+      badge="Cadastros"
+      badgeIcon={Calendar}
+      contentClassName="px-6 py-5"
+    >
+      {/* Progress Bar */}
         <div className="h-1 bg-muted">
           <Progress value={progress} className="h-1 rounded-none" />
         </div>
@@ -831,7 +835,6 @@ export function SeasonModal({ open, onOpenChange, initialData, onSuccess, season
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

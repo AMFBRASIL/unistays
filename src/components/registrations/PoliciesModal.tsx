@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -303,16 +303,17 @@ export function PoliciesModal({ open, onOpenChange }: PoliciesModalProps) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-[95vw] md:max-w-6xl h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-full">
+    <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Políticas"
+      subtitle="Cancelamento, check-in e regras"
+      badge="Cadastros"
+      badgeIcon={ShieldCheck}
+      contentClassName="px-6 py-5"
+    >
+      <div className="flex h-full">
           <div className="hidden md:flex w-72 border-r bg-gradient-to-b from-red-500/10 via-rose-500/5 to-background p-6 flex-col">
-            <DialogHeader>
-              <DialogTitle className="text-xl font-bold flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-red-500" />
-                Políticas do Hotel
-              </DialogTitle>
-            </DialogHeader>
             <p className="text-sm text-muted-foreground mt-3">
               Configure políticas reais da propriedade com fluxo robusto e integrado ao banco.
             </p>
@@ -567,8 +568,7 @@ export function PoliciesModal({ open, onOpenChange }: PoliciesModalProps) {
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }
 

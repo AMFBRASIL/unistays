@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -196,10 +191,16 @@ export function UnitsListModal({ open, onOpenChange }: UnitsListModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-          <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center justify-between">
+      <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Unidades"
+      subtitle="Lista de unidades de medida"
+      badge="Cadastros"
+      badgeIcon={Ruler}
+      contentClassName="px-6 py-5"
+    >
+        <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <Button 
                   variant="ghost" 
@@ -213,9 +214,6 @@ export function UnitsListModal({ open, onOpenChange }: UnitsListModalProps) {
                   <Ruler className="h-7 w-7 text-white" />
                 </div>
                 <div>
-                  <DialogTitle className="text-2xl font-bold text-foreground">
-                    Unidades de Medida
-                  </DialogTitle>
                   <p className="text-muted-foreground mt-1">
                     Gerencie unidades para produtos e estoque
                   </p>
@@ -229,8 +227,6 @@ export function UnitsListModal({ open, onOpenChange }: UnitsListModalProps) {
                 Nova Unidade
               </Button>
             </div>
-          </DialogHeader>
-
           {/* Stats Cards */}
           <div className="grid grid-cols-4 gap-3 py-4 flex-shrink-0">
             <div className="p-3 rounded-xl border border-border bg-card">
@@ -406,18 +402,21 @@ export function UnitsListModal({ open, onOpenChange }: UnitsListModalProps) {
               )}
             </ScrollArea>
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* TODO: Create UnitModal component */}
-      <Dialog open={newUnitModalOpen} onOpenChange={setNewUnitModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Nova Unidade de Medida</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">Modal de cadastro de unidade em desenvolvimento.</p>
-        </DialogContent>
-      </Dialog>
+      <LateralSheet
+      open={newUnitModalOpen}
+      onOpenChange={setNewUnitModalOpen}
+      title="Nova Unidade de Medida"
+      subtitle="Cadastro rápido"
+      badge="Produtos"
+      badgeIcon={Ruler}
+      maxWidthClass="sm:max-w-md"
+      contentClassName="px-6 py-5"
+    >
+        <p className="text-muted-foreground">Modal de cadastro de unidade em desenvolvimento.</p>
+        </LateralSheet>
     </>
   );
 }

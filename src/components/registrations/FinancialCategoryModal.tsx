@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -272,50 +267,57 @@ export function FinancialCategoryModal({ open, onOpenChange }: FinancialCategory
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent
-          className={cn(
-            "max-w-5xl max-h-[92vh] p-0 gap-0 overflow-hidden flex flex-col",
-            mode === "list" ? "sm:max-w-5xl" : "sm:max-w-2xl"
-          )}
-        >
-          {mode === "list" ? (
+      <LateralSheet
+        open={open}
+        onOpenChange={(v) => !v && handleClose()}
+        title={
+          mode === "list"
+            ? "Categorias Financeiras"
+            : mode === "edit"
+              ? "Editar Categoria"
+              : "Nova Categoria"
+        }
+        subtitle={
+          mode === "list"
+            ? "Gerencie categorias para receitas e despesas na tela Financeiro"
+            : formData.type === "income"
+              ? "Receita"
+              : "Despesa"
+        }
+        badgeIcon={Tag}
+        maxWidthClass={mode === "list" ? "sm:max-w-5xl" : "sm:max-w-2xl"}
+        contentClassName={mode === "list" ? "p-0" : "p-6"}
+        headerActions={
+          mode === "list" ? (
+            <Button
+              onClick={handleCreate}
+              className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-lg shadow-emerald-500/25"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Nova Categoria
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon" onClick={handleBack} className="text-white/80 hover:bg-white/10 hover:text-white">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          )
+        }
+        footer={
+          mode !== "list" ? (
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={handleBack}>
+                Cancelar
+              </Button>
+              <Button onClick={handleSubmit} disabled={isSubmitting} className="gap-2">
+                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {mode === "edit" ? "Salvar" : "Criar"}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {mode === "list" ? (
             <>
-              {/* Header ilustrativo */}
-              <div className="relative px-8 py-6 border-b bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-amber-500/10 flex-shrink-0 overflow-hidden">
-                <div className="absolute inset-0 opacity-30">
-                  <div className="absolute -top-12 -right-12 w-64 h-64 rounded-full bg-emerald-400/20 blur-3xl" />
-                  <div className="absolute top-1/2 -left-24 w-48 h-48 rounded-full bg-amber-400/20 blur-3xl" />
-                </div>
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 opacity-15 pointer-events-none">
-                  <Tag className="h-40 w-40 text-emerald-600" strokeWidth={0.5} />
-                </div>
-                <DialogHeader className="relative z-10">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-emerald-500 to-teal-600">
-                        <Tag className="h-10 w-10 text-white" />
-                      </div>
-                      <div>
-                        <DialogTitle className="text-2xl font-bold text-emerald-800 dark:text-emerald-200">
-                          Categorias Financeiras
-                        </DialogTitle>
-                        <p className="text-sm font-normal text-emerald-600/80 dark:text-emerald-400/80 mt-1">
-                          Gerencie categorias para receitas e despesas na tela Financeiro
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      onClick={handleCreate}
-                      className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-lg shadow-emerald-500/25 relative z-10"
-                    >
-                      <Plus className="h-4 w-4 mr-2" />
-                      Nova Categoria
-                    </Button>
-                  </div>
-                </DialogHeader>
-              </div>
-
               <div className="flex-1 min-h-0 flex flex-col">
                 <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "income" | "expense")} className="flex-1 flex flex-col min-h-0">
                   <div className="px-6 pt-4 flex-shrink-0">
@@ -488,22 +490,7 @@ export function FinancialCategoryModal({ open, onOpenChange }: FinancialCategory
             </>
           ) : (
             <>
-              <div className="px-6 py-4 border-b flex items-center gap-4">
-                <Button variant="ghost" size="icon" onClick={handleBack}>
-                  <ArrowLeft className="h-4 w-4" />
-                </Button>
-                <div>
-                  <DialogTitle>
-                    {mode === "edit" ? "Editar Categoria" : "Nova Categoria"}
-                  </DialogTitle>
-                  <p className="text-sm text-muted-foreground">
-                    {formData.type === "income" ? "Receita" : "Despesa"}
-                  </p>
-                </div>
-              </div>
-
-              <ScrollArea className="flex-1 max-h-[60vh]">
-                <div className="p-6 space-y-6">
+                <div className="space-y-6">
                   <div>
                     <Label htmlFor="name">Nome *</Label>
                     <Input
@@ -588,21 +575,9 @@ export function FinancialCategoryModal({ open, onOpenChange }: FinancialCategory
                     />
                   </div>
                 </div>
-              </ScrollArea>
-
-              <div className="px-6 py-4 border-t flex justify-end gap-2">
-                <Button variant="outline" onClick={handleBack}>
-                  Cancelar
-                </Button>
-                <Button onClick={handleSubmit} disabled={isSubmitting} className="gap-2">
-                  {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {mode === "edit" ? "Salvar" : "Criar"}
-                </Button>
-              </div>
             </>
           )}
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>

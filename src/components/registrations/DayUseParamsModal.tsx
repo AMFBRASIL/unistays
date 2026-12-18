@@ -1,17 +1,11 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -105,38 +99,36 @@ export function DayUseParamsModal({ open, onOpenChange }: DayUseParamsModalProps
   ];
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl max-h-[95vh] p-0 gap-0 overflow-hidden">
-        {/* Header */}
-        <div className="relative px-6 py-5 border-b bg-gradient-to-r from-sky-500/10 via-blue-500/10 to-sky-500/10">
-          <div className="absolute top-0 right-0 w-96 h-96 opacity-10 pointer-events-none">
-            <svg viewBox="0 0 200 200" className="w-full h-full text-sky-500">
-              <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-              <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-            </svg>
+    <LateralSheet
+      open={open}
+      onOpenChange={(v) => !v && handleClose()}
+      title="Parametrização Day Use"
+      subtitle="Configure o sistema de hospedagem por horas (Day Use)"
+      badgeIcon={CalendarCheck}
+      maxWidthClass="sm:max-w-6xl"
+      contentClassName="p-6"
+      footer={
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Info className="h-4 w-4 shrink-0" />
+            <span>As configurações serão aplicadas a todas as reservas Day Use</span>
           </div>
-          
-          <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-            <CalendarCheck className="h-32 w-32 text-sky-500" />
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={handleClose}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleSubmit}
+              className="bg-gradient-to-r from-sky-600 to-blue-500 hover:from-sky-700 hover:to-blue-600 text-white shadow-lg shadow-sky-500/25"
+            >
+              <Check className="h-4 w-4 mr-2" />
+              Salvar Configurações
+            </Button>
           </div>
-
-          <DialogHeader>
-            <div className="flex items-center gap-4">
-              <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-sky-500 to-blue-500">
-                <CalendarCheck className="h-8 w-8 text-white" />
-              </div>
-              <div>
-                <DialogTitle className="text-2xl font-bold text-sky-600">Parametrização Day Use</DialogTitle>
-                <p className="text-sm font-normal text-sky-500 mt-1">
-                  Configure o sistema de hospedagem por horas (Day Use)
-                </p>
-              </div>
-            </div>
-          </DialogHeader>
         </div>
-
-        <ScrollArea className="max-h-[calc(95vh-180px)]">
-          <div className="p-6">
+      }
+    >
+          <div>
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
               <TabsList className="grid w-full grid-cols-4 bg-muted/50 p-1">
                 <TabsTrigger value="general">Geral</TabsTrigger>
@@ -599,28 +591,6 @@ export function DayUseParamsModal({ open, onOpenChange }: DayUseParamsModalProps
               </TabsContent>
             </Tabs>
           </div>
-        </ScrollArea>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between p-6 border-t bg-muted/30">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Info className="h-4 w-4" />
-            <span>As configurações serão aplicadas a todas as reservas Day Use</span>
-          </div>
-          <div className="flex gap-3">
-            <Button variant="outline" onClick={handleClose}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={handleSubmit}
-              className="bg-gradient-to-r from-sky-600 to-blue-500 hover:from-sky-700 hover:to-blue-600 text-white shadow-lg shadow-sky-500/25"
-            >
-              <Check className="h-4 w-4 mr-2" />
-              Salvar Configurações
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </LateralSheet>
   );
 }

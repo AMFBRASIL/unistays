@@ -1,11 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
@@ -39,6 +35,7 @@ import {
   Copy,
   Loader2,
   X,
+  ChevronRight,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -229,116 +226,101 @@ export function RoomTypesListModal({ open, onOpenChange }: RoomTypesListModalPro
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-6xl w-[95vw] h-[90vh] max-h-[90vh] p-0 gap-0 overflow-hidden flex flex-col sm:rounded-xl">
-          {/* Header fixo */}
-          <DialogHeader className="px-5 pt-5 pb-4 border-b border-border shrink-0 space-y-0">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pr-8">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 shrink-0">
-                  <BedDouble className="h-6 w-6 text-blue-600" />
-                </div>
-                <div className="min-w-0 text-left">
-                  <DialogTitle className="text-xl font-semibold text-foreground">
-                    Tipos de Quarto
-                  </DialogTitle>
-                  <p className="text-sm text-muted-foreground mt-0.5">
-                    Categorias de acomodação · {stats.total} cadastrado
-                    {stats.total !== 1 ? "s" : ""}
-                    {stats.active !== stats.total ? ` · ${stats.active} ativo${stats.active !== 1 ? "s" : ""}` : ""}
-                  </p>
-                </div>
-              </div>
-              <Button
-                onClick={handleOpenNewRoomType}
-                className="bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Tipos de Quarto"
+        subtitle="Categorias de acomodação e tarifação"
+        badge="Cadastros"
+        badgeIcon={BedDouble}
+        progress={stats.total ? Math.min(100, (stats.active / Math.max(1, stats.total)) * 100) : 10}
+        headerMeta={`${stats.total} cadastrados · ${filteredRoomTypes.length} exibindo`}
+        maxWidthClass="sm:max-w-5xl"
+        contentClassName="p-0 flex flex-col min-h-0"
+        sidebar={
+          <>
+            <div className="flex-1 space-y-1 p-4">
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Propriedade
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelectedPropertyType(null)}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition",
+                  selectedPropertyType === null ? "bg-sky-50 ring-1 ring-sky-200 font-medium text-sky-900" : "hover:bg-slate-100 text-slate-700",
+                )}
               >
-                <Plus className="h-4 w-4 mr-2" />
-                Novo tipo
-              </Button>
+                Todos
+                <span className="text-xs tabular-nums text-slate-400">{stats.total}</span>
+              </button>
+              {Object.entries(propertyTypeConfig).map(([key, config]) => {
+                const count = stats.byType[key] || 0;
+                if (count === 0 && selectedPropertyType !== key) return null;
+                const Icon = config.icon;
+                const cur = selectedPropertyType === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSelectedPropertyType((prev) => (prev === key ? null : key))}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition",
+                      cur ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-100",
+                    )}
+                  >
+                    <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", cur ? "bg-sky-600 text-white" : "bg-slate-200 text-slate-500")}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className={cn("min-w-0 flex-1 text-sm font-medium", cur ? "text-sky-900" : "text-slate-700")}>
+                      {config.label}
+                    </span>
+                    <span className="text-xs tabular-nums text-slate-400">{count}</span>
+                  </button>
+                );
+              })}
             </div>
-          </DialogHeader>
-
-          {/* KPIs + busca/filtros (fixos) */}
-          <div className="shrink-0 border-b border-border bg-muted/20">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 px-5 pt-4">
-              <div className="rounded-lg border border-border bg-background px-3 py-2.5">
-                <p className="text-xs text-muted-foreground">Total</p>
-                <p className="text-xl font-semibold tabular-nums">{stats.total}</p>
-              </div>
-              <div className="rounded-lg border border-border bg-background px-3 py-2.5">
-                <p className="text-xs text-muted-foreground">Ativos</p>
-                <p className="text-xl font-semibold tabular-nums text-emerald-600">{stats.active}</p>
-              </div>
-              <div className="rounded-lg border border-border bg-background px-3 py-2.5 col-span-2 sm:col-span-1">
-                <p className="text-xs text-muted-foreground">Exibindo agora</p>
-                <p className="text-xl font-semibold tabular-nums">{filteredRoomTypes.length}</p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 px-5 py-4">
+            <LateralSheetSummary
+              rows={[
+                { label: "Total", value: stats.total },
+                { label: "Ativos", value: stats.active, emphasis: true },
+                { label: "Exibindo", value: filteredRoomTypes.length },
+              ]}
+            />
+          </>
+        }
+        footer={
+          <div className="flex w-full items-center justify-between gap-3">
+            <Button variant="outline" className="border-slate-200" onClick={() => onOpenChange(false)}>
+              Fechar
+            </Button>
+            <Button className="bg-sky-600 text-white hover:bg-sky-700" onClick={handleOpenNewRoomType}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Novo tipo
+              <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
+          </div>
+        }
+      >
+            <div className="shrink-0 border-b border-slate-200 px-6 py-4 space-y-3">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
                   placeholder="Buscar por nome, código, propriedade…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10 bg-background"
+                  className="h-10 border-slate-200 pl-10"
                 />
               </div>
-
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="flex gap-1.5 overflow-x-auto pb-1 flex-1 min-w-0 scrollbar-thin">
-                  <Button
-                    variant={selectedPropertyType === null ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setSelectedPropertyType(null)}
-                    className="shrink-0 h-8"
-                  >
-                    Todos
-                    <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[10px]">
-                      {stats.total}
-                    </Badge>
-                  </Button>
-                  {Object.entries(propertyTypeConfig).map(([key, config]) => {
-                    const count = stats.byType[key] || 0;
-                    if (count === 0 && selectedPropertyType !== key) return null;
-                    return (
-                      <Button
-                        key={key}
-                        variant={selectedPropertyType === key ? "default" : "outline"}
-                        size="sm"
-                        onClick={() =>
-                          setSelectedPropertyType((prev) => (prev === key ? null : key))
-                        }
-                        className="shrink-0 h-8"
-                      >
-                        <config.icon className="h-3.5 w-3.5 mr-1" />
-                        {config.label}
-                        <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[10px]">
-                          {count}
-                        </Badge>
-                      </Button>
-                    );
-                  })}
-                </div>
-                {hasFilters && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearFilters}
-                    className="shrink-0 h-8 text-muted-foreground"
-                  >
-                    <X className="h-3.5 w-3.5 mr-1" />
-                    Limpar
-                  </Button>
-                )}
-              </div>
+              {hasFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-8 text-muted-foreground">
+                  <X className="h-3.5 w-3.5 mr-1" />
+                  Limpar filtros
+                </Button>
+              )}
             </div>
-          </div>
 
-          {/* Catálogo com scroll */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-20">
                 <Loader2 className="h-9 w-9 animate-spin text-blue-500 mb-3" />
@@ -524,8 +506,7 @@ export function RoomTypesListModal({ open, onOpenChange }: RoomTypesListModalPro
               </div>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       <RoomTypeModal
         open={newRoomTypeModalOpen}

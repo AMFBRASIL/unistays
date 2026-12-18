@@ -1,16 +1,10 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -123,42 +117,35 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border-white/10">
-        <DialogHeader className="pb-4 border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 border border-cyan-500/30">
-              <Layers className="h-8 w-8 text-cyan-400" />
-            </div>
-            <div className="flex-1">
-              <DialogTitle className="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">
-                Novo Quarto
-              </DialogTitle>
-              <p className="text-muted-foreground mt-1">
-                Cadastre uma nova unidade habitacional
-              </p>
-            </div>
-            <div className="flex gap-2">
-              {[1, 2, 3].map((s) => (
-                <div
-                  key={s}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
-                    step === s
-                      ? "bg-gradient-to-r from-cyan-500 to-blue-500 text-white"
-                      : step > s
-                      ? "bg-emerald-500 text-white"
-                      : "bg-white/10 text-muted-foreground"
-                  }`}
-                >
-                  {step > s ? <Check className="h-5 w-5" /> : s}
-                </div>
-              ))}
-            </div>
-          </div>
-        </DialogHeader>
-
-        <ScrollArea className="flex-1 min-h-0">
-          <div className="py-6 px-1 space-y-6">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Novo Quarto"
+      subtitle="Cadastre uma nova unidade habitacional"
+      badge="Cadastros"
+      badgeIcon={Layers}
+      progress={(step / 3) * 100}
+      headerMeta={`Etapa ${step} de 3`}
+      contentClassName="px-6 py-5"
+      footer={
+        <div className="flex w-full justify-between gap-3">
+          <Button
+            variant="outline"
+            className="border-slate-200"
+            onClick={() => (step > 1 ? setStep(step - 1) : onOpenChange(false))}
+          >
+            {step > 1 ? "Voltar" : "Cancelar"}
+          </Button>
+          <Button
+            onClick={() => (step < 3 ? setStep(step + 1) : handleSubmit())}
+            className="bg-sky-600 text-white hover:bg-sky-700"
+          >
+            {step < 3 ? "Continuar" : "Cadastrar Quarto"}
+          </Button>
+        </div>
+      }
+    >
+          <div className="space-y-6">
             {step === 1 && (
               <div className="space-y-6">
                 {/* Property Type Selection */}
@@ -174,8 +161,8 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
                         onClick={() => setFormData(prev => ({ ...prev, propertyType: type.id }))}
                         className={`p-4 rounded-xl border-2 transition-all ${
                           formData.propertyType === type.id
-                            ? "border-cyan-500 bg-cyan-500/10"
-                            : "border-white/10 bg-white/5 hover:border-white/20"
+                            ? "border-sky-500 bg-sky-50"
+                            : "border-slate-200 bg-white hover:border-slate-300"
                         }`}
                       >
                         <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${type.color} flex items-center justify-center mx-auto mb-3`}>
@@ -199,7 +186,7 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
                       placeholder="Ex: 101"
                       value={formData.number}
                       onChange={(e) => setFormData(prev => ({ ...prev, number: e.target.value }))}
-                      className="bg-white/5 border-white/10"
+                      className="border-slate-200"
                     />
                   </div>
                   <div className="space-y-2">
@@ -208,7 +195,7 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
                       Andar
                     </Label>
                     <Select value={formData.floor} onValueChange={(v) => setFormData(prev => ({ ...prev, floor: v }))}>
-                      <SelectTrigger className="bg-white/5 border-white/10">
+                      <SelectTrigger className="border-slate-200">
                         <SelectValue placeholder="Selecione" />
                       </SelectTrigger>
                       <SelectContent>
@@ -224,7 +211,7 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
                       Posição
                     </Label>
                     <Select value={formData.position} onValueChange={(v) => setFormData(prev => ({ ...prev, position: v }))}>
-                      <SelectTrigger className="bg-white/5 border-white/10">
+                      <SelectTrigger className="border-slate-200">
                         <SelectValue placeholder="Selecione" />
                       </SelectTrigger>
                       <SelectContent>
@@ -254,8 +241,8 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
                         onClick={() => setFormData(prev => ({ ...prev, roomType: type.id }))}
                         className={`p-4 rounded-xl border-2 transition-all text-left ${
                           formData.roomType === type.id
-                            ? "border-violet-500 bg-violet-500/10"
-                            : "border-white/10 bg-white/5 hover:border-white/20"
+                            ? "border-violet-500 bg-violet-50"
+                            : "border-slate-200 bg-white hover:border-slate-300"
                         }`}
                       >
                         <div className="flex justify-between items-start">
@@ -285,8 +272,8 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
                         onClick={() => setFormData(prev => ({ ...prev, view: view.id }))}
                         className={`p-4 rounded-xl border-2 transition-all ${
                           formData.view === view.id
-                            ? "border-amber-500 bg-amber-500/10"
-                            : "border-white/10 bg-white/5 hover:border-white/20"
+                            ? "border-amber-500 bg-amber-50"
+                            : "border-slate-200 bg-white hover:border-slate-300"
                         }`}
                       >
                         <view.icon className={`h-8 w-8 mx-auto mb-2 ${
@@ -315,8 +302,8 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
                         onClick={() => toggleFeature(feature.id)}
                         className={`p-4 rounded-xl border-2 transition-all ${
                           formData.selectedFeatures.includes(feature.id)
-                            ? "border-pink-500 bg-pink-500/10"
-                            : "border-white/10 bg-white/5 hover:border-white/20"
+                            ? "border-pink-500 bg-pink-50"
+                            : "border-slate-200 bg-white hover:border-slate-300"
                         }`}
                       >
                         <feature.icon className={`h-6 w-6 mx-auto mb-2 ${
@@ -398,24 +385,6 @@ export function RoomModal({ open, onOpenChange }: RoomModalProps) {
               </div>
             )}
           </div>
-        </ScrollArea>
-
-        <div className="flex justify-between gap-3 pt-4 border-t border-white/10 flex-shrink-0">
-          <Button
-            variant="outline"
-            onClick={() => step > 1 ? setStep(step - 1) : onOpenChange(false)}
-            className="border-white/10"
-          >
-            {step > 1 ? "Voltar" : "Cancelar"}
-          </Button>
-          <Button
-            onClick={() => step < 3 ? setStep(step + 1) : handleSubmit()}
-            className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white"
-          >
-            {step < 3 ? "Continuar" : "Cadastrar Quarto"}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </LateralSheet>
   );
 }

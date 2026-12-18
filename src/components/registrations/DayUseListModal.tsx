@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -19,7 +14,6 @@ import {
 import {
   Plus,
   Search,
-  ArrowLeft,
   CalendarCheck,
   Clock,
   Users,
@@ -167,41 +161,24 @@ export function DayUseListModal({ open, onOpenChange }: DayUseListModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-          <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Button 
-                  variant="ghost" 
-                  size="icon"
-                  onClick={() => onOpenChange(false)}
-                  className="h-10 w-10"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-                <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 flex items-center justify-center">
-                  <CalendarCheck className="h-7 w-7 text-white" />
-                </div>
-                <div>
-                  <DialogTitle className="text-2xl font-bold text-foreground">
-                    Parametrização DayUse
-                  </DialogTitle>
-                  <p className="text-muted-foreground mt-1">
-                    Configure pacotes de uso diário
-                  </p>
-                </div>
-              </div>
-              <Button 
-                onClick={() => setNewDayUseModalOpen(true)}
-                className="bg-gradient-to-r from-sky-500 to-cyan-600 hover:from-sky-600 hover:to-cyan-700 text-white"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Novo Pacote
-              </Button>
-            </div>
-          </DialogHeader>
-
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Parametrização DayUse"
+        subtitle="Configure pacotes de uso diário"
+        badgeIcon={CalendarCheck}
+        maxWidthClass="sm:max-w-5xl"
+        contentClassName="p-6"
+        headerActions={
+          <Button
+            onClick={() => setNewDayUseModalOpen(true)}
+            className="bg-gradient-to-r from-sky-500 to-cyan-600 hover:from-sky-600 hover:to-cyan-700 text-white"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Novo Pacote
+          </Button>
+        }
+      >
           {/* Stats Cards */}
           <div className="grid grid-cols-4 gap-3 py-4 flex-shrink-0">
             <div className="p-3 rounded-xl border border-border bg-card">
@@ -404,18 +381,20 @@ export function DayUseListModal({ open, onOpenChange }: DayUseListModalProps) {
               )}
             </ScrollArea>
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* TODO: Create DayUseModal component */}
-      <Dialog open={newDayUseModalOpen} onOpenChange={setNewDayUseModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Novo Pacote DayUse</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">Modal de cadastro de pacote DayUse em desenvolvimento.</p>
-        </DialogContent>
-      </Dialog>
+      <LateralSheet
+        open={newDayUseModalOpen}
+        onOpenChange={setNewDayUseModalOpen}
+        title="Novo Pacote DayUse"
+        subtitle="Cadastro de pacote em desenvolvimento"
+        badgeIcon={CalendarCheck}
+        maxWidthClass="sm:max-w-lg"
+        contentClassName="p-6"
+      >
+        <p className="text-muted-foreground">Modal de cadastro de pacote DayUse em desenvolvimento.</p>
+      </LateralSheet>
     </>
   );
 }

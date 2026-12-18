@@ -68,7 +68,7 @@ export class GuestWebCheckinPixService {
     const guest = reservation.guest;
 
     let efiError: Error | null = null;
-    if (PaymentService.isPixImmediateAvailable()) {
+    if (await PaymentService.isPixImmediateAvailable()) {
       try {
         const fullName = [guest?.firstName, guest?.lastName].filter(Boolean).join(' ').trim();
         const cpfDigits = guest?.documentNumber ? String(guest.documentNumber).replace(/\D/g, '') : '';

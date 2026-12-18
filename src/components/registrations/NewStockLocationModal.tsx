@@ -1,13 +1,6 @@
 import { useState, useEffect } from "react";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -176,23 +169,32 @@ export function NewStockLocationModal({
     ];
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[800px] p-0 overflow-hidden gap-0">
-                <div className="p-6 bg-muted/40 border-b">
-                    <DialogHeader>
-                        <DialogTitle className="text-xl flex items-center gap-2">
-                            <div className="p-2 bg-primary/10 rounded-lg">
-                                <MapPin className="w-5 h-5 text-primary" />
-                            </div>
-                            {editItem ? "Editar Local de Estoque" : "Novo Local de Estoque"}
-                        </DialogTitle>
-                        <DialogDescription className="text-base mt-2">
-                            Configure as informações do local físico onde seus produtos serão armazenados.
-                        </DialogDescription>
-                    </DialogHeader>
+        <LateralSheet
+            open={open}
+            onOpenChange={onOpenChange}
+            title={editItem ? "Editar Local de Estoque" : "Novo Local de Estoque"}
+            subtitle="Configure as informações do local físico onde seus produtos serão armazenados"
+            badgeIcon={MapPin}
+            maxWidthClass="sm:max-w-3xl"
+            contentClassName="p-0"
+            footer={
+                <div className="flex justify-end gap-3">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => onOpenChange(false)}
+                        disabled={loading}
+                    >
+                        Cancelar
+                    </Button>
+                    <Button type="submit" form="new-stock-location-form" disabled={loading}>
+                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        {editItem ? "Salvar Alterações" : "Criar Local"}
+                    </Button>
                 </div>
-
-                <form onSubmit={handleSubmit}>
+            }
+        >
+                <form id="new-stock-location-form" onSubmit={handleSubmit}>
                     <ScrollArea className="max-h-[600px]">
                         <div className="p-6 grid md:grid-cols-2 gap-8">
                             {/* Coluna Esquerda: Dados Básicos */}
@@ -307,24 +309,7 @@ export function NewStockLocationModal({
                             </div>
                         </div>
                     </ScrollArea>
-
-                    <DialogFooter className="p-6 border-t bg-muted/40">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => onOpenChange(false)}
-                            disabled={loading}
-                            className="h-11 px-8"
-                        >
-                            Cancelar
-                        </Button>
-                        <Button type="submit" disabled={loading} className="h-11 px-8">
-                            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {editItem ? "Salvar Alterações" : "Criar Local"}
-                        </Button>
-                    </DialogFooter>
                 </form>
-            </DialogContent>
-        </Dialog>
+        </LateralSheet>
     );
 }

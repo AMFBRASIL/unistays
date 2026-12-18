@@ -1,11 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -1291,14 +1286,20 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`${view === "create" ? "max-w-5xl" : "max-w-5xl"} h-[90vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-        {view === "list" ? (
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Produtos"
+      subtitle="Catálogo de produtos"
+      badge="Cadastros"
+      badgeIcon={Package}
+      contentClassName="px-6 py-5"
+    >
+      {view === "list" ? (
           renderListView()
         ) : (
           renderCreateView()
         )}
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

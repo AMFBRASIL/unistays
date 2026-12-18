@@ -1,11 +1,6 @@
 import React, { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -787,22 +782,50 @@ export function StockConfigModal({ open, onOpenChange }: StockConfigModalProps) 
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-full">
+    <LateralSheet
+      open={open}
+      onOpenChange={(v) => !v && handleClose()}
+      title="Configuração de Estoque"
+      subtitle="Defina os parâmetros do sistema"
+      badgeIcon={Warehouse}
+      progress={progress}
+      headerMeta={`Etapa ${currentStep + 1} de ${wizardSteps.length}`}
+      maxWidthClass="sm:max-w-5xl"
+      contentClassName="p-0 overflow-hidden"
+      footer={
+        <div className="flex items-center justify-between gap-4">
+          <Button variant="outline" onClick={handleBack} disabled={currentStep === 0}>
+            Anterior
+          </Button>
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" onClick={handleClose}>
+              Cancelar
+            </Button>
+            {currentStep === wizardSteps.length - 1 ? (
+              <Button
+                onClick={handleSave}
+                disabled={saving || !propertyId}
+                className="bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 min-w-[160px]"
+              >
+                <Save className="h-4 w-4 mr-2" />
+                {saving ? "Salvando..." : "Salvar Configurações"}
+              </Button>
+            ) : (
+              <Button
+                onClick={handleNext}
+                className="bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700"
+              >
+                Próximo
+                <ChevronRight className="h-4 w-4 ml-2" />
+              </Button>
+            )}
+          </div>
+        </div>
+      }
+    >
+      <div className="flex min-h-[min(70vh,600px)]">
           {/* Sidebar */}
-          <div className="w-72 flex-shrink-0 bg-gradient-to-b from-violet-600 to-purple-700 p-6 flex flex-col">
-            {/* Header */}
-            <div className="mb-6">
-              <div className="p-3 rounded-2xl bg-white/10 w-fit mb-4">
-                <Warehouse className="h-8 w-8 text-white" />
-              </div>
-              <h2 className="text-xl font-bold text-white">Configuração de Estoque</h2>
-              <p className="text-violet-200 text-sm mt-1">
-                Defina os parâmetros do sistema
-              </p>
-            </div>
-
+          <div className="w-72 flex-shrink-0 bg-gradient-to-b from-violet-600 to-purple-700 p-6 flex flex-col hidden md:flex">
             {properties.length > 0 && (
               <div className="mb-6">
                 <Label className="text-violet-200 text-xs font-medium mb-2 block">Propriedade</Label>
@@ -921,44 +944,8 @@ export function StockConfigModal({ open, onOpenChange }: StockConfigModalProps) 
                 )}
               </div>
             </ScrollArea>
-
-            {/* Footer */}
-            <div className="flex items-center justify-between p-6 border-t bg-muted/30">
-              <Button
-                variant="outline"
-                onClick={handleBack}
-                disabled={currentStep === 0}
-              >
-                Anterior
-              </Button>
-
-              <div className="flex items-center gap-3">
-                <Button variant="ghost" onClick={handleClose}>
-                  Cancelar
-                </Button>
-                {currentStep === wizardSteps.length - 1 ? (
-                  <Button
-                    onClick={handleSave}
-                    disabled={saving || !propertyId}
-                    className="bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 min-w-[160px]"
-                  >
-                    <Save className="h-4 w-4 mr-2" />
-                    {saving ? "Salvando..." : "Salvar Configurações"}
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={handleNext}
-                    className="bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700"
-                  >
-                    Próximo
-                    <ChevronRight className="h-4 w-4 ml-2" />
-                  </Button>
-                )}
-              </div>
-            </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

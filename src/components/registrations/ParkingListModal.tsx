@@ -1,14 +1,10 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
+import { ParkingModal } from "@/components/registrations/ParkingModal";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -19,8 +15,8 @@ import {
 import {
   Plus,
   Search,
-  ArrowLeft,
   Car,
+  ChevronRight,
   ParkingCircle,
   ShieldCheck,
   Zap,
@@ -137,43 +133,67 @@ export function ParkingListModal({ open, onOpenChange }: ParkingListModalProps) 
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-          <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Button 
-                  variant="ghost" 
-                  size="icon"
-                  onClick={() => onOpenChange(false)}
-                  className="h-10 w-10"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-                <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-slate-500 to-gray-600 flex items-center justify-center">
-                  <Car className="h-7 w-7 text-white" />
-                </div>
-                <div>
-                  <DialogTitle className="text-2xl font-bold text-foreground">
-                    Estacionamento
-                  </DialogTitle>
-                  <p className="text-muted-foreground mt-1">
-                    Gerencie vagas e tipos de estacionamento
-                  </p>
-                </div>
-              </div>
-              <Button 
-                onClick={() => setNewParkingModalOpen(true)}
-                className="bg-gradient-to-r from-slate-500 to-gray-600 hover:from-slate-600 hover:to-gray-700 text-white"
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Estacionamento"
+        subtitle="Gerencie vagas e tipos de estacionamento"
+        badgeIcon={Car}
+        progress={stats.total ? Math.min(100, (stats.active / stats.total) * 100) : 10}
+        headerMeta={`${stats.total} tipos · ${stats.availableSpots} vagas livres`}
+        sidebar={
+          <>
+            <div className="flex-1 space-y-1 p-4">
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Tipo</p>
+              <button
+                type="button"
+                onClick={() => setFilterType("all")}
+                className={cn(
+                  "flex w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium transition",
+                  filterType === "all" ? "bg-sky-50 ring-1 ring-sky-200 text-sky-900" : "text-slate-700 hover:bg-slate-100"
+                )}
               >
-                <Plus className="h-4 w-4 mr-2" />
-                Novo Tipo
-              </Button>
+                Todos
+              </button>
+              {Object.entries(typeConfig).map(([key, config]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilterType(key)}
+                  className={cn(
+                    "flex w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium transition",
+                    filterType === key ? "bg-sky-50 ring-1 ring-sky-200 text-sky-900" : "text-slate-700 hover:bg-slate-100"
+                  )}
+                >
+                  {config.label}
+                </button>
+              ))}
             </div>
-          </DialogHeader>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-4 gap-3 py-4 flex-shrink-0">
+            <LateralSheetSummary
+              rows={[
+                { label: "Tipos", value: stats.total },
+                { label: "Ativos", value: stats.active, emphasis: true },
+                { label: "Vagas totais", value: stats.totalSpots },
+                { label: "Disponíveis", value: stats.availableSpots },
+              ]}
+            />
+          </>
+        }
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <Button variant="outline" className="border-slate-200" onClick={() => onOpenChange(false)}>
+              Fechar
+            </Button>
+            <Button className="bg-sky-600 text-white hover:bg-sky-700" onClick={() => setNewParkingModalOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Novo Tipo
+              <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
+          </div>
+        }
+        contentClassName="px-6 py-5"
+      >
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-4">
             <div className="p-3 rounded-xl border border-border bg-card">
               <p className="text-xl font-bold text-foreground">{stats.total}</p>
               <p className="text-xs text-muted-foreground">Tipos</p>
@@ -192,8 +212,7 @@ export function ParkingListModal({ open, onOpenChange }: ParkingListModalProps) 
             </div>
           </div>
 
-          {/* Search & Filters */}
-          <div className="flex flex-col sm:flex-row gap-3 pb-4 flex-shrink-0">
+          <div className="flex flex-col sm:flex-row gap-3 pb-4">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
@@ -229,8 +248,7 @@ export function ParkingListModal({ open, onOpenChange }: ParkingListModalProps) 
           </div>
 
           {/* Parking Grid */}
-          <div className="flex-1 min-h-0 overflow-hidden">
-            <ScrollArea className="h-full">
+          <div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pb-6 pr-4">
                 {filteredParking.map((parking) => {
                   const typeInfo = typeConfig[parking.type];
@@ -368,20 +386,10 @@ export function ParkingListModal({ open, onOpenChange }: ParkingListModalProps) 
                   </Button>
                 </div>
               )}
-            </ScrollArea>
           </div>
-        </DialogContent>
-      </Dialog>
+      </LateralSheet>
 
-      {/* TODO: Create ParkingModal component */}
-      <Dialog open={newParkingModalOpen} onOpenChange={setNewParkingModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Novo Tipo de Estacionamento</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">Modal de cadastro de estacionamento em desenvolvimento.</p>
-        </DialogContent>
-      </Dialog>
+      <ParkingModal open={newParkingModalOpen} onOpenChange={setNewParkingModalOpen} />
     </>
   );
 }

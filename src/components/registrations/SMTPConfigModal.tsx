@@ -1,17 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -140,6 +134,9 @@ interface NotificationSettings {
   retryOnFail: boolean;
   retryAttempts: string;
 }
+
+const HEADER_PATTERN =
+  "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.06'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")";
 
 const wizardSteps = [
   { id: "provider", title: "Provedor", description: "Tipo de serviço", icon: Mail },
@@ -1768,174 +1765,194 @@ export function SMTPConfigModal({ open, onOpenChange, initialPropertyId }: SMTPC
     }
   };
 
+  const stepMeta = wizardSteps[currentStep];
+  const progressRounded = Math.round(progressPercent);
+
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl h-[90vh] p-0 gap-0 overflow-hidden flex flex-col">
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) handleClose();
+      }}
+    >
+      <SheetContent
+        side="right"
+        className="w-full sm:max-w-5xl p-0 gap-0 flex flex-col overflow-hidden border-l border-slate-200 bg-white [&>button]:hidden"
+      >
+        <SheetTitle className="sr-only">Configuração de E-mail</SheetTitle>
+        <SheetDescription className="sr-only">
+          Configure o servidor de envio de e-mails em etapas
+        </SheetDescription>
+
         {loading && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/80 rounded-lg">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/80">
             <div className="flex flex-col items-center gap-3">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500" />
-              <span className="text-sm text-muted-foreground">Carregando configuração...</span>
+              <Loader2 className="h-8 w-8 animate-spin text-sky-600" />
+              <span className="text-sm text-slate-500">Carregando configuração...</span>
             </div>
           </div>
         )}
-        <div className="flex h-full">
-          {/* Left Sidebar */}
-          <div className="w-72 bg-gradient-to-b from-blue-600 via-cyan-600 to-teal-600 text-white p-6 flex flex-col flex-shrink-0 min-h-0">
-            {/* Header */}
-            <div className="mb-8">
-              <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center mb-4">
-                <Mail className="h-7 w-7 text-white" />
-              </div>
-              <h2 className="text-xl font-bold">Configuração de E-mail</h2>
-              <p className="text-white/70 text-sm mt-1">Servidor de envio</p>
+
+        <div
+          className="relative shrink-0 px-6 py-5 text-white"
+          style={{
+            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.97) 0%, rgba(30,41,59,.95) 50%, rgba(12,74,110,.92) 100%), ${HEADER_PATTERN}`,
+          }}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-sky-100 ring-1 ring-white/15">
+                <Mail className="h-3 w-3" />
+                Integrações
+              </span>
+              <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Configuração de E-mail</h2>
+              <p className="text-sm text-sky-200/90">
+                {stepMeta.title} — {stepMeta.description}
+              </p>
             </div>
-
-            {/* Progress */}
-            <div className="mb-6">
-              <div className="flex items-center justify-between text-sm mb-2">
-                <span className="text-white/70">Progresso</span>
-                <span className="font-semibold">{Math.round(progressPercent)}%</span>
+            <div className="flex shrink-0 items-start gap-3">
+              <div className="hidden text-right sm:block">
+                <p className="text-xs font-medium text-slate-300">
+                  Etapa {currentStep + 1} de {wizardSteps.length} — {progressRounded}%
+                </p>
               </div>
-              <div className="h-2 bg-white/20 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-white rounded-full transition-all duration-500"
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-white/80 hover:bg-white/10 hover:text-white"
+                onClick={handleClose}
+              >
+                <X className="h-4 w-4" />
+              </Button>
             </div>
+          </div>
+          <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+              style={{ width: `${progressRounded}%` }}
+            />
+          </div>
+        </div>
 
-            {/* Steps */}
-            <ScrollArea className="flex-1 min-h-0 -mx-2 px-2">
-              <div className="space-y-2">
-                {wizardSteps.map((step, index) => {
-                  const Icon = step.icon;
-                  const isCompleted = index < currentStep;
-                  const isCurrent = index === currentStep;
-                  const isClickable = index <= currentStep;
-
-                  return (
-                    <button
-                      key={step.id}
-                      onClick={() => isClickable && setCurrentStep(index)}
-                      disabled={!isClickable}
+        <div className="flex min-h-0 flex-1">
+          <aside className="hidden w-[260px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 md:flex">
+            <nav className="flex-1 space-y-1 overflow-y-auto p-4">
+              {wizardSteps.map((step, index) => {
+                const Icon = step.icon;
+                const isCompleted = index < currentStep;
+                const isCurrent = index === currentStep;
+                const isClickable = index <= currentStep;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => isClickable && setCurrentStep(index)}
+                    disabled={!isClickable}
+                    className={cn(
+                      "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition",
+                      isCurrent && "bg-sky-50 ring-1 ring-sky-200",
+                      !isCurrent && "hover:bg-slate-100 disabled:opacity-40"
+                    )}
+                  >
+                    <span
                       className={cn(
-                        "w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all",
-                        isCurrent && "bg-white/20 backdrop-blur",
-                        isCompleted && "text-white/90 hover:bg-white/10",
-                        !isCurrent && !isCompleted && "text-white/50",
-                        isClickable && "cursor-pointer"
+                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                        isCurrent && "bg-sky-600 text-white",
+                        isCompleted && !isCurrent && "bg-emerald-500 text-white",
+                        !isCurrent && !isCompleted && "bg-slate-200 text-slate-500"
                       )}
                     >
-                      <div
+                      {isCompleted && !isCurrent ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                    </span>
+                    <span className="min-w-0">
+                      <span
                         className={cn(
-                          "w-10 h-10 rounded-xl flex items-center justify-center transition-colors flex-shrink-0",
-                          isCurrent && "bg-white text-blue-600",
-                          isCompleted && "bg-emerald-400/30 text-white",
-                          !isCurrent && !isCompleted && "bg-white/10"
+                          "block text-sm font-medium",
+                          isCurrent ? "text-sky-900" : "text-slate-700"
                         )}
                       >
-                        {isCompleted ? (
-                          <Check className="h-5 w-5" />
-                        ) : (
-                          <Icon className="h-5 w-5" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p
-                          className={cn(
-                            "font-medium text-sm",
-                            isCurrent && "text-white",
-                            !isCurrent && "text-white/80"
-                          )}
-                        >
-                          {step.title}
-                        </p>
-                        <p
-                          className={cn(
-                            "text-xs truncate",
-                            isCurrent && "text-white/70",
-                            !isCurrent && "text-white/50"
-                          )}
-                        >
-                          {step.description}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+                        {index + 1}. {step.title}
+                      </span>
+                      <span className="block text-xs text-slate-500">{step.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="m-4 rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-sm">
+              <p className="mb-3 font-semibold uppercase tracking-wider text-slate-400">Resumo</p>
+              <div className="space-y-2.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Provedor</span>
+                  <span className="font-medium text-slate-800">
+                    {providerType === "smtp"
+                      ? "SMTP"
+                      : providerType === "api"
+                        ? apiConfig.provider || "API"
+                        : providerType === "default"
+                          ? "Padrão"
+                          : "—"}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Remetente</span>
+                  <span className="truncate pl-2 font-medium text-slate-800">
+                    {smtpConfig.fromEmail || apiConfig.fromEmail || "—"}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 border-t border-slate-100 pt-2.5">
+                  <span className="text-slate-500">Etapa</span>
+                  <span className="font-semibold text-sky-600">
+                    {currentStep + 1}/{wizardSteps.length}
+                  </span>
+                </div>
               </div>
-            </ScrollArea>
+            </div>
+          </aside>
 
-            {/* Close Button */}
-            <Button
-              variant="ghost"
-              onClick={handleClose}
-              className="mt-4 text-white/70 hover:text-white hover:bg-white/10"
-            >
-              <X className="h-4 w-4 mr-2" />
-              Fechar
-            </Button>
-          </div>
-
-          {/* Right Content */}
-          <div className="flex-1 flex flex-col min-w-0 min-h-0">
-            {/* Content Header */}
-            <div className="px-8 py-5 border-b flex-shrink-0">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <span>
-                  Etapa {currentStep + 1} de {wizardSteps.length}
-                </span>
-                <ChevronRight className="h-4 w-4" />
-                <span className="font-medium text-foreground">
-                  {wizardSteps[currentStep].title}
-                </span>
+          <div className="flex min-h-0 flex-1 flex-col bg-white">
+            <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">
+              <div className="mx-auto max-w-2xl">
+                <div className="mb-6">
+                  <h3 className="text-lg font-semibold text-slate-900">{stepMeta.title}</h3>
+                  <p className="mt-0.5 text-sm text-slate-500">{stepMeta.description}</p>
+                </div>
+                {renderStepContent()}
               </div>
             </div>
 
-            {/* Scrollable Content */}
-            <ScrollArea className="flex-1 min-h-0">
-              <div className="p-8">{renderStepContent()}</div>
-            </ScrollArea>
-
-            {/* Footer */}
-            <div className="flex items-center justify-between gap-4 px-8 py-5 border-t bg-muted/30 flex-shrink-0">
-              <Button variant="outline" onClick={handlePrevious} disabled={isFirstStep}>
-                <ChevronLeft className="h-4 w-4 mr-2" />
-                Anterior
+            <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-4">
+              <Button
+                variant="outline"
+                className="border-slate-200 text-slate-700"
+                onClick={isFirstStep ? handleClose : handlePrevious}
+              >
+                {isFirstStep ? (
+                  "Cancelar"
+                ) : (
+                  <>
+                    <ChevronLeft className="mr-1 h-4 w-4" />
+                    Voltar
+                  </>
+                )}
               </Button>
-
-              <div className="flex items-center gap-1.5">
-                {wizardSteps.map((_, index) => (
-                  <div
-                    key={index}
-                    className={cn(
-                      "h-2 rounded-full transition-all",
-                      index === currentStep
-                        ? "bg-blue-500 w-6"
-                        : index < currentStep
-                        ? "bg-emerald-500 w-2"
-                        : "bg-muted-foreground/30 w-2"
-                    )}
-                  />
-                ))}
-              </div>
 
               {isLastStep ? (
                 <Button
                   onClick={handleSave}
                   disabled={saving || (selectedPropertyId == null && properties.length > 0)}
-                  className="min-w-[180px] bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                  className="bg-sky-600 text-white hover:bg-sky-700"
                 >
                   {saving ? (
                     <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" />
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       Salvando...
                     </>
                   ) : (
                     <>
-                      <Save className="h-4 w-4 mr-2" />
-                      Salvar Configuração
+                      <Save className="mr-2 h-4 w-4" />
+                      Salvar configuração
                     </>
                   )}
                 </Button>
@@ -1943,16 +1960,16 @@ export function SMTPConfigModal({ open, onOpenChange, initialPropertyId }: SMTPC
                 <Button
                   onClick={handleNext}
                   disabled={!canProceed()}
-                  className="min-w-[140px] bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                  className="bg-sky-600 text-white hover:bg-sky-700"
                 >
-                  Próximo
-                  <ChevronRight className="h-4 w-4 ml-2" />
+                  Próxima etapa
+                  <ChevronRight className="ml-1 h-4 w-4" />
                 </Button>
               )}
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

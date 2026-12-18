@@ -1,11 +1,6 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -882,9 +877,16 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-7xl h-[90vh] max-h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
+    <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Fornecedor"
+      subtitle="Cadastro e edição de fornecedores"
+      badge="Cadastros"
+      badgeIcon={Truck}
+      contentClassName="px-6 py-5"
+    >
+      <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
           <aside className="hidden md:flex flex-col border-r border-border/80 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
             <div className="relative p-5 border-b border-white/10">
               <div className="absolute inset-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${PLACEHOLDER_IMAGE})` }} />
@@ -943,20 +945,6 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
           <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
             <Truck className="h-24 w-24 text-orange-500" />
           </div>
-
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-3 text-xl">
-              <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-orange-500 to-red-500">
-                <Truck className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <span className="block">{isEdit ? "Editar Fornecedor" : "Novo Fornecedor"}</span>
-                <span className="text-sm font-normal text-muted-foreground">
-                  Etapa {currentStep + 1} de {configSteps.length} — {configSteps[currentStep].title}
-                </span>
-              </div>
-            </DialogTitle>
-          </DialogHeader>
 
           {/* Progress Bar */}
           <div className="mt-4 space-y-2">
@@ -1060,7 +1048,6 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
         </div>
         </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

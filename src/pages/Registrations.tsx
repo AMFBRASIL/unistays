@@ -46,6 +46,7 @@ import {
   HardDrive,
   Cloud,
   FileSignature,
+  Zap,
 } from "lucide-react";
 import { SMTPConfigModal } from "@/components/registrations/SMTPConfigModal";
 import { OAuthGoogleModal } from "@/components/registrations/OAuthGoogleModal";
@@ -57,6 +58,7 @@ import { RoomTypesListModal } from "@/components/registrations/RoomTypesListModa
 import { RoomModal } from "@/components/registrations/RoomModal";
 import { CompaniesListModal } from "@/components/registrations/CompaniesListModal";
 import { PaymentMethodsListModal } from "@/components/registrations/PaymentMethodsListModal";
+import { PaymentIntegrationsListModal } from "@/components/registrations/PaymentIntegrationsListModal";
 import { RatePlansListModal } from "@/components/registrations/RatePlansListModal";
 import { PromotionsListModal } from "@/components/registrations/PromotionsListModal";
 import { SuppliersListModal } from "@/components/registrations/SuppliersListModal";
@@ -145,6 +147,15 @@ const registrationCategories: RegistrationCategory[] = [
     count: 6,
     color: "text-amber-400",
     bgColor: "bg-amber-500/10",
+  },
+  {
+    id: "payment-integrations",
+    icon: Zap,
+    title: "Integração de Pagamentos",
+    description: "Efí, Cielo e outros gateways",
+    count: 0,
+    color: "text-emerald-400",
+    bgColor: "bg-emerald-500/10",
   },
   {
     id: "suppliers",
@@ -418,8 +429,8 @@ const registrationCategories: RegistrationCategory[] = [
   {
     id: "smtp-config",
     icon: Mail,
-    title: "Configuração SMTP",
-    description: "Servidor de e-mail e templates",
+    title: "Configuração de E-mail",
+    description: "SMTP, API e templates de envio",
     count: 1,
     color: "text-blue-400",
     bgColor: "bg-blue-500/10",
@@ -490,6 +501,7 @@ export default function Registrations() {
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [companiesListModalOpen, setCompaniesListModalOpen] = useState(false);
   const [paymentMethodModalOpen, setPaymentMethodModalOpen] = useState(false);
+  const [paymentIntegrationsModalOpen, setPaymentIntegrationsModalOpen] = useState(false);
   const [ratePlansListModalOpen, setRatePlansListModalOpen] = useState(false);
   const [promotionsListModalOpen, setPromotionsListModalOpen] = useState(false);
   const [suppliersListModalOpen, setSuppliersListModalOpen] = useState(false);
@@ -530,13 +542,13 @@ export default function Registrations() {
 
     const filterMapping: Record<string, string[]> = {
       accommodation: ["room-types", "rooms", "amenities", "policies"],
-      financial: ["payment-methods", "rate-plans", "promotions", "seasons", "chart-of-accounts", "financial-categories", "bank-accounts"],
+      financial: ["payment-methods", "payment-integrations", "rate-plans", "promotions", "seasons", "chart-of-accounts", "financial-categories", "bank-accounts"],
       fiscal: ["invoice-params", "fiscal-params"],
       services: ["extras", "meals", "parking", "suppliers", "equipment-categories", "equipments"],
       web: ["webcheckin", "dayuse-params", "booking-engine-params"],
       stock: ["stock-config", "stock-locations"],
       products: ["products", "units", "product-categories", "product-config"],
-      integrations: ["smtp-config", "oauth-google", "webhooks", "api", "connected-apps", "booking-channels"],
+      integrations: ["smtp-config", "oauth-google", "webhooks", "api", "connected-apps", "booking-channels", "payment-integrations"],
       system: ["companies", "documents", "settings", "storage", "email-templates", "ai-config", "contracts"],
     };
 
@@ -558,6 +570,9 @@ export default function Registrations() {
         break;
       case "payment-methods":
         setPaymentMethodModalOpen(true);
+        break;
+      case "payment-integrations":
+        setPaymentIntegrationsModalOpen(true);
         break;
       case "rate-plans":
         setRatePlansListModalOpen(true);
@@ -835,6 +850,7 @@ export default function Registrations() {
       <RoomModal open={roomModalOpen} onOpenChange={setRoomModalOpen} />
       <CompaniesListModal open={companiesListModalOpen} onOpenChange={setCompaniesListModalOpen} />
       <PaymentMethodsListModal open={paymentMethodModalOpen} onOpenChange={setPaymentMethodModalOpen} />
+      <PaymentIntegrationsListModal open={paymentIntegrationsModalOpen} onOpenChange={setPaymentIntegrationsModalOpen} />
       <RatePlansListModal open={ratePlansListModalOpen} onOpenChange={setRatePlansListModalOpen} />
       <PromotionsListModal open={promotionsListModalOpen} onOpenChange={setPromotionsListModalOpen} />
       <SuppliersListModal open={suppliersListModalOpen} onOpenChange={setSuppliersListModalOpen} />

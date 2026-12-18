@@ -1,10 +1,5 @@
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Globe } from "lucide-react";
 import type { BookingChannelItem } from "./BookingChannelsListModal";
 import { cn } from "@/lib/utils";
@@ -26,10 +21,16 @@ export function BookingChannelViewModal({
   const colorClass = channel.color?.startsWith("bg-") ? channel.color : "bg-primary";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Detalhes do Canal"
+      subtitle="Visualização do canal de reserva"
+      badge="Cadastros"
+      badgeIcon={Globe}
+      contentClassName="px-6 py-5"
+    >
+      <div className="flex items-center gap-3">
             <div
               className={cn(
                 "w-12 h-12 rounded-2xl flex items-center justify-center",
@@ -39,13 +40,11 @@ export function BookingChannelViewModal({
               <Globe className="h-6 w-6 text-white" />
             </div>
             <div>
-              <DialogTitle className="text-xl">{channel.name}</DialogTitle>
               <Badge variant={channel.status === "active" ? "default" : "secondary"} className="mt-1">
                 {channel.status === "active" ? "Ativo" : "Inativo"}
               </Badge>
             </div>
           </div>
-        </DialogHeader>
         <div className="space-y-4 pt-2">
           <div>
             <label className="text-xs text-muted-foreground uppercase tracking-wider">Slug</label>
@@ -74,7 +73,6 @@ export function BookingChannelViewModal({
             </div>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

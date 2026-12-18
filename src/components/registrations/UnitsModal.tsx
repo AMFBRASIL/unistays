@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -304,9 +299,16 @@ export function UnitsModal({ open, onOpenChange }: UnitsModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-6xl h-[90vh]"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {/* Header */}
+      <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Unidades"
+      subtitle="Unidades de medida"
+      badge="Cadastros"
+      badgeIcon={Ruler}
+      contentClassName="px-6 py-5"
+    >
+        {/* Header */}
           <div className="relative px-6 py-5 border-b bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-rose-500/10 flex-shrink-0">
             <div className="absolute top-0 right-0 w-96 h-96 opacity-10 pointer-events-none">
               <svg viewBox="0 0 200 200" className="w-full h-full text-rose-500">
@@ -316,20 +318,12 @@ export function UnitsModal({ open, onOpenChange }: UnitsModalProps) {
             <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
               <Ruler className="h-32 w-32 text-rose-500" />
             </div>
-            <DialogHeader>
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-rose-500 to-pink-500">
                     <Ruler className="h-8 w-8 text-white" />
                   </div>
                   <div>
-                    <DialogTitle className="text-2xl font-bold text-rose-600">
-                      {mode === "list" 
-                        ? "Unidades de Medida" 
-                        : mode === "edit"
-                        ? "Editar Unidade de Medida"
-                        : "Nova Unidade de Medida"}
-                    </DialogTitle>
                     <p className="text-sm font-normal text-rose-500 mt-1">
                       {mode === "list" 
                         ? "Gerencie as unidades de medida cadastradas" 
@@ -340,8 +334,7 @@ export function UnitsModal({ open, onOpenChange }: UnitsModalProps) {
                   </div>
                 </div>
               </div>
-            </DialogHeader>
-          </div>
+            </div>
 
           <ScrollArea className="flex-1 overflow-auto">
             <div className="p-6">
@@ -694,8 +687,7 @@ export function UnitsModal({ open, onOpenChange }: UnitsModalProps) {
               </>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

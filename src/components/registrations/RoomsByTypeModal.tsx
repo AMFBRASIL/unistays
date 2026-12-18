@@ -1,11 +1,6 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
@@ -18,8 +13,8 @@ import {
   Plus,
   Search,
   Edit,
-  ArrowLeft,
   DoorOpen,
+  ChevronRight,
   Building2,
   Eye,
   Sparkles,
@@ -170,123 +165,84 @@ export function RoomsByTypeModal({ open, onOpenChange, roomType }: RoomsByTypeMo
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[90vh] max-h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-        <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={() => onOpenChange(false)}
-                className="h-10 w-10"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-              <div className="h-16 w-16 rounded-xl overflow-hidden border-2 border-primary/20">
-                <img 
-                  src={roomType.image ?? ""} 
-                  alt={roomType.name} 
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div>
-                <DialogTitle className="text-2xl font-bold text-foreground">
-                  Quartos - {roomType.name}
-                </DialogTitle>
-                <p className="text-muted-foreground mt-1">
-                  Código: {roomType.code} • Até {roomType.maxGuests} hóspedes • {roomType.size != null ? `${roomType.size}m²` : ""}
-                </p>
-              </div>
-            </div>
-            <Button 
-              onClick={() => setNewUnitModalOpen(true)}
-              className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Novo Quarto
-            </Button>
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Quartos — ${roomType.name}`}
+      subtitle={`Código ${roomType.code} · Até ${roomType.maxGuests} hóspedes${roomType.size != null ? ` · ${roomType.size}m²` : ""}`}
+      badge="Cadastros"
+      badgeIcon={BedDouble}
+      progress={stats.total ? Math.min(100, (stats.available / Math.max(1, stats.total)) * 100) : 10}
+      headerMeta={`${stats.available} disponíveis de ${stats.total}`}
+      maxWidthClass="sm:max-w-5xl"
+      contentClassName="p-0 flex flex-col min-h-0"
+      sidebar={
+        <>
+          <div className="flex-1 space-y-1 p-4">
+            <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Status
+            </p>
+            {(
+              [
+                { id: null, label: "Todos", count: stats.total },
+                { id: "available", label: "Disponíveis", count: stats.available },
+                { id: "occupied", label: "Ocupados", count: stats.occupied },
+                { id: "cleaning", label: "Limpeza", count: stats.cleaning },
+                { id: "maintenance", label: "Manutenção", count: stats.maintenance },
+              ] as const
+            ).map((item) => {
+              const cur = selectedStatus === item.id;
+              return (
+                <button
+                  key={String(item.id ?? "all")}
+                  type="button"
+                  onClick={() => setSelectedStatus(item.id)}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                    cur ? "bg-sky-50 ring-1 ring-sky-200 font-medium text-sky-900" : "hover:bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {item.label}
+                  <span className="text-xs tabular-nums text-slate-400">{item.count}</span>
+                </button>
+              );
+            })}
           </div>
-        </DialogHeader>
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-5 gap-3 py-4 flex-shrink-0">
-          <button
-            onClick={() => setSelectedStatus(null)}
-            className={`p-3 rounded-xl border transition-all ${
-              selectedStatus === null 
-                ? "border-primary bg-primary/5" 
-                : "border-border hover:border-primary/50"
-            }`}
-          >
-            <p className="text-xl font-bold text-foreground">{stats.total}</p>
-            <p className="text-xs text-muted-foreground">Total</p>
-          </button>
-          <button
-            onClick={() => setSelectedStatus("available")}
-            className={`p-3 rounded-xl border transition-all ${
-              selectedStatus === "available" 
-                ? "border-emerald-500 bg-emerald-500/10" 
-                : "border-border hover:border-emerald-500/50"
-            }`}
-          >
-            <p className="text-xl font-bold text-emerald-600">{stats.available}</p>
-            <p className="text-xs text-muted-foreground">Disponíveis</p>
-          </button>
-          <button
-            onClick={() => setSelectedStatus("occupied")}
-            className={`p-3 rounded-xl border transition-all ${
-              selectedStatus === "occupied" 
-                ? "border-blue-500 bg-blue-500/10" 
-                : "border-border hover:border-blue-500/50"
-            }`}
-          >
-            <p className="text-xl font-bold text-blue-600">{stats.occupied}</p>
-            <p className="text-xs text-muted-foreground">Ocupados</p>
-          </button>
-          <button
-            onClick={() => setSelectedStatus("cleaning")}
-            className={`p-3 rounded-xl border transition-all ${
-              selectedStatus === "cleaning" 
-                ? "border-amber-500 bg-amber-500/10" 
-                : "border-border hover:border-amber-500/50"
-            }`}
-          >
-            <p className="text-xl font-bold text-amber-600">{stats.cleaning}</p>
-            <p className="text-xs text-muted-foreground">Limpeza</p>
-          </button>
-          <button
-            onClick={() => setSelectedStatus("maintenance")}
-            className={`p-3 rounded-xl border transition-all ${
-              selectedStatus === "maintenance" 
-                ? "border-red-500 bg-red-500/10" 
-                : "border-border hover:border-red-500/50"
-            }`}
-          >
-            <p className="text-xl font-bold text-red-600">{stats.maintenance}</p>
-            <p className="text-xs text-muted-foreground">Manutenção</p>
-          </button>
+          <LateralSheetSummary
+            rows={[
+              { label: "Total", value: stats.total },
+              { label: "Disponíveis", value: stats.available, emphasis: true },
+              { label: "Ocupados", value: stats.occupied },
+            ]}
+          />
+        </>
+      }
+      footer={
+        <div className="flex w-full items-center justify-between gap-3">
+          <Button variant="outline" className="border-slate-200" onClick={() => onOpenChange(false)}>
+            Fechar
+          </Button>
+          <Button className="bg-sky-600 text-white hover:bg-sky-700" onClick={() => setNewUnitModalOpen(true)}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            Novo Quarto
+            <ChevronRight className="ml-1 h-4 w-4" />
+          </Button>
         </div>
-
-        {/* Search */}
-        <div className="flex items-center gap-4 pb-4 flex-shrink-0">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      }
+    >
+        <div className="shrink-0 border-b border-slate-200 px-6 py-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               placeholder="Buscar por número, vista ou posição..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 bg-background border-border"
+              className="h-10 border-slate-200 pl-10"
             />
           </div>
         </div>
 
-        {/* Rooms Grid - área rolável para ver todos os cards */}
-        <div
-          className="flex-1 min-h-0 border-t border-border overflow-y-auto overflow-x-hidden scrollbar-light"
-          style={{ minHeight: 200 }}
-        >
-          <div className="pr-3 pb-6">
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+          <div className="pb-2">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-16">
               <Loader2 className="h-10 w-10 animate-spin text-blue-500 mb-4" />
@@ -436,8 +392,7 @@ export function RoomsByTypeModal({ open, onOpenChange, roomType }: RoomsByTypeMo
           )}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+    </LateralSheet>
 
     {/* New Unit Modal */}
     <UnitModal 

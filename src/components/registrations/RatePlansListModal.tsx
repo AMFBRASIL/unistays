@@ -1,11 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -29,8 +25,8 @@ import {
 import {
   Plus,
   Search,
-  ArrowLeft,
   Tag,
+  ChevronRight,
   Percent,
   Calendar,
   Star,
@@ -185,55 +181,76 @@ export function RatePlansListModal({ open, onOpenChange }: RatePlansListModalPro
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-          <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" onClick={() => onOpenChange(false)} className="h-10 w-10">
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-                <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-pink-500 to-rose-600 flex items-center justify-center">
-                  <Tag className="h-7 w-7 text-white" />
-                </div>
-                <div>
-                  <DialogTitle className="text-2xl font-bold text-foreground">Planos Tarifários</DialogTitle>
-                  <p className="text-muted-foreground mt-1">Gerencie tarifas e políticas de preço</p>
-                </div>
-              </div>
-              <Button
-                onClick={() => {
-                  setPlanToEdit(null);
-                  setNewPlanModalOpen(true);
-                }}
-                className="bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-600 hover:to-rose-700 text-white"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Novo Plano
-              </Button>
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Planos Tarifários"
+        subtitle="Gerencie tarifas e políticas de preço"
+        badge="Cadastros"
+        badgeIcon={Tag}
+        progress={stats.total ? Math.min(100, (stats.active / Math.max(1, stats.total)) * 100) : 10}
+        headerMeta={`${stats.active} ativos de ${stats.total}`}
+        maxWidthClass="sm:max-w-5xl"
+        contentClassName="p-0 flex flex-col min-h-0"
+        sidebar={
+          <>
+            <div className="flex-1 space-y-1 p-4">
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Tipo</p>
+              {[
+                { id: "all", label: "Todos" },
+                { id: "rack", label: "Padrão" },
+                { id: "promotional", label: "Promocional" },
+                { id: "corporate", label: "Corporativo" },
+                { id: "package", label: "Pacote" },
+                { id: "long_stay", label: "Long Stay" },
+                { id: "group", label: "Grupo" },
+              ].map((t) => {
+                const cur = filterType === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setFilterType(t.id)}
+                    className={cn(
+                      "flex w-full rounded-lg px-3 py-2.5 text-left text-sm transition",
+                      cur ? "bg-sky-50 font-medium text-sky-900 ring-1 ring-sky-200" : "text-slate-700 hover:bg-slate-100",
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
             </div>
-          </DialogHeader>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 py-4 flex-shrink-0">
-            <div className="p-3 rounded-xl border border-border bg-card">
-              <p className="text-xl font-bold text-foreground">{stats.total}</p>
-              <p className="text-xs text-muted-foreground">Total</p>
-            </div>
-            <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5">
-              <p className="text-xl font-bold text-emerald-600">{stats.active}</p>
-              <p className="text-xs text-muted-foreground">Ativos</p>
-            </div>
-            <div className="p-3 rounded-xl border border-blue-500/30 bg-blue-500/5">
-              <p className="text-xl font-bold text-blue-600">—</p>
-              <p className="text-xs text-muted-foreground">Reservas</p>
-            </div>
-            <div className="p-3 rounded-xl border border-pink-500/30 bg-pink-500/5">
-              <p className="text-xl font-bold text-pink-600">—</p>
-              <p className="text-xs text-muted-foreground">Receita Total</p>
-            </div>
+            <LateralSheetSummary
+              rows={[
+                { label: "Total", value: stats.total },
+                { label: "Ativos", value: stats.active, emphasis: true },
+                { label: "Exibindo", value: filteredPlans.length },
+              ]}
+            />
+          </>
+        }
+        footer={
+          <div className="flex w-full items-center justify-between gap-3">
+            <Button variant="outline" className="border-slate-200" onClick={() => onOpenChange(false)}>
+              Fechar
+            </Button>
+            <Button
+              className="bg-sky-600 text-white hover:bg-sky-700"
+              onClick={() => {
+                setPlanToEdit(null);
+                setNewPlanModalOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Novo Plano
+              <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
           </div>
-
-          <div className="flex flex-col sm:flex-row gap-3 pb-4 flex-shrink-0">
+        }
+      >
+          <div className="shrink-0 space-y-3 border-b border-slate-200 px-6 py-4">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
@@ -243,20 +260,6 @@ export function RatePlansListModal({ open, onOpenChange }: RatePlansListModalPro
                 className="pl-10 bg-background border-border"
               />
             </div>
-            <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger className="w-full sm:w-[160px]">
-                <SelectValue placeholder="Tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos Tipos</SelectItem>
-                <SelectItem value="rack">Padrão</SelectItem>
-                <SelectItem value="promotional">Promocional</SelectItem>
-                <SelectItem value="corporate">Corporativo</SelectItem>
-                <SelectItem value="package">Pacote</SelectItem>
-                <SelectItem value="long_stay">Long Stay</SelectItem>
-                <SelectItem value="group">Grupo</SelectItem>
-              </SelectContent>
-            </Select>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
               <SelectTrigger className="w-full sm:w-[140px]">
                 <SelectValue placeholder="Status" />
@@ -268,8 +271,9 @@ export function RatePlansListModal({ open, onOpenChange }: RatePlansListModalPro
               </SelectContent>
             </Select>
           </div>
+          </div>
 
-          <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
             {loading ? (
               <div className="flex items-center justify-center h-48 gap-2 text-muted-foreground">
                 <Loader2 className="h-6 w-6 animate-spin" />
@@ -380,8 +384,7 @@ export function RatePlansListModal({ open, onOpenChange }: RatePlansListModalPro
               </ScrollArea>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       <RatePlanModal
         open={newPlanModalOpen}

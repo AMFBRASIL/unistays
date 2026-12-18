@@ -104,7 +104,7 @@ export class BookingController {
             let txid: string | undefined;
             let brCode = '';
 
-            if (PaymentService.isPixImmediateAvailable()) {
+            if (await PaymentService.isPixImmediateAvailable()) {
                 const charge = await PaymentService.createPixImmediateCharge({
                     amount,
                     description: description.slice(0, 140),

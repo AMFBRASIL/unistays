@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -534,9 +529,74 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-7xl"} h-[90vh] p-0 gap-0 overflow-hidden`}>
-          <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
+      <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title={
+          mode === "list"
+            ? "Promoções"
+            : mode === "edit"
+              ? "Editar Promoção"
+              : "Nova Promoção"
+        }
+        subtitle={
+          mode === "list"
+            ? "Gerencie as promoções cadastradas"
+            : mode === "edit"
+              ? "Edite as informações da promoção"
+              : "Configure uma nova oferta ou desconto especial"
+        }
+        badge="Cadastros"
+        badgeIcon={BadgePercent}
+        progress={progressValue}
+        headerMeta={mode !== "list" ? `Etapa ${step} de 3` : undefined}
+        maxWidthClass="sm:max-w-7xl"
+        contentClassName="p-0 flex flex-col min-h-0"
+        footer={
+          <div className="flex w-full items-center justify-between gap-3">
+            {mode === "list" ? (
+              <Button variant="outline" className="border-slate-200" onClick={handleClose}>
+                Fechar
+              </Button>
+            ) : (
+              <>
+                <Button variant="outline" className="border-slate-200" onClick={onSuccess ? handleClose : handleBackToList} disabled={isSubmitting}>
+                  <ArrowLeft className="h-4 w-4 mr-2" />
+                  {onSuccess ? "Fechar" : "Voltar"}
+                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => (step > 1 ? setStep(step - 1) : onSuccess ? handleClose : handleBackToList())}
+                    disabled={isSubmitting}
+                  >
+                    {step > 1 ? "Anterior" : "Cancelar"}
+                  </Button>
+                  <Button
+                    onClick={() => (step < 3 ? setStep(step + 1) : handleSubmit())}
+                    disabled={isSubmitting}
+                    className="bg-sky-600 text-white hover:bg-sky-700"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        {editingPromotion ? "Atualizando..." : "Cadastrando..."}
+                      </>
+                    ) : step < 3 ? (
+                      "Continuar"
+                    ) : editingPromotion ? (
+                      "Atualizar Promoção"
+                    ) : (
+                      "Criar Promoção"
+                    )}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        }
+      >
+        <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
             <aside className="hidden md:flex flex-col border-r border-border/80 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
               <div className="relative p-5 border-b border-white/10">
                 <div className="absolute inset-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${PLACEHOLDER_IMAGE})` }} />
@@ -570,64 +630,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                 ))}
               </div>
             </aside>
-            <div className="flex flex-col min-h-0 min-w-0">
-          {/* Header */}
-          <div className="relative px-6 py-5 border-b bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-rose-500/10 flex-shrink-0">
-            <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
-              <svg viewBox="0 0 200 200" className="w-full h-full text-rose-500">
-                <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-                <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-              </svg>
-            </div>
-
-            <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-              <BadgePercent className="h-24 w-24 text-rose-500" />
-            </div>
-
-            <DialogHeader>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-rose-500 to-pink-500">
-                    <BadgePercent className="h-6 w-6 text-white" />
-                  </div>
-                  <div>
-                    <DialogTitle className="text-xl">
-                      {mode === "list"
-                        ? "Promoções"
-                        : mode === "edit"
-                          ? "Editar Promoção"
-                          : "Nova Promoção"}
-                    </DialogTitle>
-                    <p className="text-sm font-normal text-rose-600">
-                      {mode === "list"
-                        ? "Gerencie as promoções cadastradas"
-                        : mode === "edit"
-                          ? "Edite as informações da promoção"
-                          : "Configure uma nova oferta ou desconto especial"}
-                    </p>
-                  </div>
-                </div>
-                {(mode === "create" || mode === "edit") && (
-                  <div className="flex gap-2">
-                    {[1, 2, 3].map((s) => (
-                      <div
-                        key={s}
-                        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all ${step === s
-                          ? "bg-rose-600 text-white"
-                          : step > s
-                            ? "bg-rose-500 text-white"
-                            : "bg-muted text-muted-foreground"
-                          }`}
-                      >
-                        {step > s ? <Check className="h-5 w-5" /> : s}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </DialogHeader>
-          </div>
-
+            <div className="flex flex-col min-h-0 min-w-0 flex-1">
           <ScrollArea className="flex-1 min-h-0 h-full">
             <div className="p-6 space-y-6">
               {mode === "list" ? (
@@ -1165,56 +1168,9 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
             </div>
           </ScrollArea>
 
-          {/* Footer */}
-          <div className="flex items-center justify-between p-6 border-t bg-muted/30 flex-shrink-0">
-            {mode === "list" ? (
-              <Button variant="outline" onClick={handleClose}>
-                Fechar
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="outline"
-                  onClick={onSuccess ? handleClose : handleBackToList}
-                  disabled={isSubmitting}
-                >
-                  <ArrowLeft className="h-4 w-4 mr-2" />
-                  {onSuccess ? "Fechar" : "Voltar"}
-                </Button>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => step > 1 ? setStep(step - 1) : (onSuccess ? handleClose : handleBackToList)()}
-                    disabled={isSubmitting}
-                  >
-                    {step > 1 ? "Anterior" : "Cancelar"}
-                  </Button>
-                  <Button
-                    onClick={() => step < 3 ? setStep(step + 1) : handleSubmit()}
-                    disabled={isSubmitting}
-                    className="bg-gradient-to-r from-rose-600 to-pink-500 hover:from-rose-700 hover:to-pink-600 text-white shadow-lg shadow-rose-500/25"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        {editingPromotion ? "Atualizando..." : "Cadastrando..."}
-                      </>
-                    ) : step < 3 ? (
-                      "Continuar"
-                    ) : editingPromotion ? (
-                      "Atualizar Promoção"
-                    ) : (
-                      "Criar Promoção"
-                    )}
-                  </Button>
-                </div>
-              </>
-            )}
           </div>
           </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

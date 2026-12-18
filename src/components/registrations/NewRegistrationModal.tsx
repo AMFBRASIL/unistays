@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -291,24 +286,25 @@ export function NewRegistrationModal({ open, onOpenChange }: NewRegistrationModa
   const popularTypes = registrationTypes.filter(t => t.popular);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border-white/10">
-        <DialogHeader className="pb-4 border-b border-white/10">
-          <div className="flex items-center gap-4">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Novo Cadastro"
+      subtitle="Atalho para criar registros"
+      badge="Cadastros"
+      badgeIcon={Plus}
+      contentClassName="px-6 py-5"
+    >
+      <div className="flex items-center gap-4">
             <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-500/30">
               <Plus className="h-8 w-8 text-emerald-400" />
             </div>
             <div>
-              <DialogTitle className="text-2xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
-                Novo Cadastro
-              </DialogTitle>
               <p className="text-muted-foreground mt-1">
                 Selecione o tipo de registro que deseja criar
               </p>
             </div>
           </div>
-        </DialogHeader>
-
         <div className="space-y-6 py-4">
           {/* Search */}
           <div className="relative">
@@ -440,7 +436,6 @@ export function NewRegistrationModal({ open, onOpenChange }: NewRegistrationModa
             Cancelar
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

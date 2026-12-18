@@ -1,11 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -364,24 +359,23 @@ export function SupplierCategoryModal({ open, onOpenChange }: SupplierCategoryMo
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-6xl" : "max-w-2xl"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {/* Header */}
+      <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Categoria de Fornecedor"
+      subtitle="Organize fornecedores por categoria"
+      badge="Cadastros"
+      badgeIcon={Package}
+      contentClassName="px-6 py-5"
+    >
+        {/* Header */}
           <div className="relative px-6 py-5 border-b bg-gradient-to-r from-orange-500/10 via-red-500/10 to-orange-500/10 flex-shrink-0">
-            <DialogHeader>
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-orange-500 to-red-500">
                     <Package className="h-6 w-6 text-white" />
                   </div>
                   <div>
-                    <DialogTitle className="text-xl">
-                      {mode === "list" 
-                        ? "Categorias de Fornecedores" 
-                        : mode === "edit"
-                        ? "Editar Categoria"
-                        : "Nova Categoria"}
-                    </DialogTitle>
                     <p className="text-sm font-normal text-orange-600">
                       {mode === "list" 
                         ? "Gerencie as categorias de fornecedores" 
@@ -392,8 +386,7 @@ export function SupplierCategoryModal({ open, onOpenChange }: SupplierCategoryMo
                   </div>
                 </div>
               </div>
-            </DialogHeader>
-          </div>
+            </div>
 
           <ScrollArea className="flex-1 overflow-auto">
             <div className="p-6 space-y-6">
@@ -695,8 +688,7 @@ export function SupplierCategoryModal({ open, onOpenChange }: SupplierCategoryMo
               </>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

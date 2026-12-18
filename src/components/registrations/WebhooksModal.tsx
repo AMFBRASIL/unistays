@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetStepNav } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Progress } from "@/components/ui/progress";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Webhook,
   Plus,
@@ -54,11 +47,11 @@ interface WebhookRow {
 }
 
 const steps = [
-  { id: 1, title: "Visão Geral", description: "Dashboard e webhooks existentes" },
-  { id: 2, title: "Endpoint", description: "URL e identificação" },
-  { id: 3, title: "Eventos", description: "Selecionar gatilhos" },
-  { id: 4, title: "Segurança", description: "Chave secreta e validação" },
-  { id: 5, title: "Teste", description: "Validar conexão" },
+  { id: 1, title: "Visão Geral", icon: Activity, description: "Dashboard e webhooks existentes" },
+  { id: 2, title: "Endpoint", icon: Globe, description: "URL e identificação" },
+  { id: 3, title: "Eventos", icon: Bell, description: "Selecionar gatilhos" },
+  { id: 4, title: "Segurança", icon: Shield, description: "Chave secreta e validação" },
+  { id: 5, title: "Teste", icon: PlayCircle, description: "Validar conexão" },
 ];
 
 const availableEvents = [
@@ -526,125 +519,91 @@ export function WebhooksModal({ open, onOpenChange }: WebhooksModalProps) {
     }
   };
 
+  const stepIndex = Math.max(0, currentStep - 1);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="flex min-h-[520px]">
-          <aside className="w-56 border-r bg-muted/30 p-4 space-y-4 shrink-0">
-            <div>
-              <h2 className="font-semibold flex items-center gap-2">
-                <Webhook className="h-4 w-4 text-orange-600" />
-                Webhooks
-              </h2>
-              <p className="text-xs text-muted-foreground mt-1">Notificações automáticas</p>
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isCreating ? "Novo Webhook" : "Webhooks do sistema"}
+      subtitle={isCreating ? steps[stepIndex]?.description : "Notificações automáticas em tempo real"}
+      badge="Integrações"
+      badgeIcon={Webhook}
+      progress={isCreating ? progress : null}
+      headerMeta={isCreating ? `Etapa ${currentStep} de ${steps.length} — ${Math.round(progress)}%` : undefined}
+      sidebar={
+        <>
+          {isCreating ? (
+            <LateralSheetStepNav
+              steps={steps}
+              currentIndex={stepIndex}
+              onStepClick={(index) => index > 0 && setCurrentStep(index + 1)}
+            />
+          ) : (
+            <div className="p-4 text-sm text-slate-600">
+              <p className="font-medium text-slate-800 flex items-center gap-2">
+                <Activity className="h-4 w-4" />
+                Visão geral
+              </p>
+              <p className="mt-2 text-xs text-slate-500">
+                Receba notificações em tempo real dos eventos do PMS.
+              </p>
             </div>
-            {isCreating && (
-              <>
-                <Progress value={progress} className="h-1.5" />
-                <p className="text-xs text-muted-foreground">Progresso {Math.round(progress)}%</p>
-                <nav className="space-y-1">
-                  {steps.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      disabled={s.id === 1}
-                      onClick={() => s.id > 1 && setCurrentStep(s.id)}
-                      className={`w-full text-left px-2 py-2 rounded-md text-sm ${
-                        currentStep === s.id ? "bg-background shadow-sm font-medium" : "text-muted-foreground"
-                      }`}
-                    >
-                      {s.title}
-                    </button>
-                  ))}
-                </nav>
-              </>
-            )}
-            {!isCreating && (
-              <button
-                type="button"
-                className="w-full text-left px-2 py-2 rounded-md text-sm bg-background shadow-sm font-medium flex items-center gap-2"
+          )}
+          <div className="mx-4 mb-4 rounded-xl border border-orange-200 bg-orange-50 p-3 text-xs text-orange-900">
+            <Bell className="h-4 w-4 mb-1" />
+            Endpoints HTTPS são recomendados para produção.
+          </div>
+        </>
+      }
+      footer={
+        isCreating ? (
+          <div className="flex justify-between gap-3">
+            <Button
+              variant="outline"
+              className="gap-1"
+              onClick={() => {
+                if (currentStep <= 2) {
+                  setIsCreating(false);
+                  setCurrentStep(1);
+                } else {
+                  setCurrentStep((s) => s - 1);
+                }
+              }}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Voltar
+            </Button>
+            {currentStep < 5 ? (
+              <Button
+                className="gap-1"
+                onClick={() => {
+                  if (currentStep === 2 && (!newWebhook.name || !newWebhook.url)) {
+                    toast.error("Informe nome e URL");
+                    return;
+                  }
+                  if (currentStep === 3 && newWebhook.events.length === 0) {
+                    toast.error("Selecione ao menos um evento");
+                    return;
+                  }
+                  setCurrentStep((s) => s + 1);
+                }}
               >
-                <Activity className="h-3.5 w-3.5" />
-                Visão Geral
-              </button>
-            )}
-            <div className="p-3 rounded-lg bg-orange-500/10 text-xs text-orange-900">
-              <Bell className="h-4 w-4 mb-1" />
-              Receba notificações em tempo real dos eventos do sistema
-            </div>
-          </aside>
-
-          <div className="flex-1 flex flex-col min-w-0">
-            <DialogHeader className="px-6 pt-5 pb-3 border-b">
-              <DialogTitle className="flex items-center gap-2">
-                {isCreating ? (
-                  <>
-                    <Globe className="h-5 w-5 text-orange-600" />
-                    Novo Webhook
-                  </>
-                ) : (
-                  <>
-                    <Activity className="h-5 w-5 text-orange-600" />
-                    Webhooks do sistema
-                  </>
-                )}
-              </DialogTitle>
-            </DialogHeader>
-
-            <ScrollArea className="flex-1 px-6 py-4 max-h-[60vh]">
-              {isCreating ? renderCreateSteps() : renderOverview()}
-            </ScrollArea>
-
-            {isCreating && (
-              <div className="px-6 py-3 border-t flex justify-between">
-                <Button
-                  variant="outline"
-                  className="gap-1"
-                  onClick={() => {
-                    if (currentStep <= 2) {
-                      setIsCreating(false);
-                      setCurrentStep(1);
-                    } else {
-                      setCurrentStep((s) => s - 1);
-                    }
-                  }}
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Voltar
-                </Button>
-                {currentStep < 5 ? (
-                  <Button
-                    className="gap-1"
-                    onClick={() => {
-                      if (currentStep === 2 && (!newWebhook.name || !newWebhook.url)) {
-                        toast.error("Informe nome e URL");
-                        return;
-                      }
-                      if (currentStep === 3 && newWebhook.events.length === 0) {
-                        toast.error("Selecione ao menos um evento");
-                        return;
-                      }
-                      setCurrentStep((s) => s + 1);
-                    }}
-                  >
-                    Próximo
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                ) : (
-                  <Button
-                    className="gap-1"
-                    disabled={saving}
-                    onClick={() => void handleAddWebhook()}
-                  >
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                    Salvar sem teste
-                  </Button>
-                )}
-              </div>
+                Próximo
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button className="gap-1" disabled={saving} onClick={() => void handleAddWebhook()}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                Salvar sem teste
+              </Button>
             )}
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        ) : undefined
+      }
+      contentClassName="px-6 py-4"
+    >
+      {isCreating ? renderCreateSteps() : renderOverview()}
+    </LateralSheet>
   );
 }

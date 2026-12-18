@@ -1,12 +1,13 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -933,72 +934,68 @@ export function EmailTemplateModal({ open, onOpenChange }: EmailTemplateModalPro
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-7xl w-[95vw] max-h-[95vh] flex flex-col bg-background border-border">
-        <DialogHeader className="flex-shrink-0 pb-4 border-b border-border">
-          <div className="flex items-center gap-4">
-            <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20">
-              <Mail className="h-6 w-6 text-emerald-400" />
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Templates de E-mail"
+        subtitle="Modelos de comunicação"
+        badge="Cadastros"
+        badgeIcon={Mail}
+        contentClassName="p-0 flex flex-col min-h-0"
+        headerActions={
+          !isEditing ? (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCategoryModalOpen(true)}
+                className="gap-2 border-white/20 bg-white/10 text-white hover:bg-white/15"
+              >
+                <FolderTree className="h-4 w-4" />
+                Categorias
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleNewTemplate}
+                className="bg-sky-600 text-white hover:bg-sky-700"
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                Novo Template
+              </Button>
             </div>
-            <div>
-              <DialogTitle className="text-xl font-bold text-foreground">
-                Templates de E-mail
-              </DialogTitle>
-              <DialogDescription className="text-sm text-muted-foreground">
-                Gerencie templates de e-mail para uso em todo o sistema
-              </DialogDescription>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              {!isEditing && (
-                <>
-                  <Button
-                    variant="outline"
-                    onClick={() => setCategoryModalOpen(true)}
-                    className="gap-2 border-violet-500/50 text-violet-600 hover:bg-violet-500/10 hover:border-violet-500"
-                  >
-                    <FolderTree className="h-4 w-4" />
-                    Gerenciar Categorias
-                  </Button>
-                  <Button onClick={handleNewTemplate} className="bg-gradient-to-r from-emerald-500 to-cyan-500 text-white">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Novo Template
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-        </DialogHeader>
-
+          ) : undefined
+        }
+      >
         <ScrollArea className="flex-1 min-h-0">
           <div className="p-6">
             {isEditing ? renderEditor() : renderTemplatesList()}
           </div>
         </ScrollArea>
-      </DialogContent>
-    </Dialog>
-    <EmailCategoryModal
-      open={categoryModalOpen}
-      onOpenChange={setCategoryModalOpen}
-      categories={categoriesForCategoryModal}
-      onCategoriesChange={handleCategoriesChange}
-    />
+      </LateralSheet>
 
-    {/* Modal "Produzindo com IA..." */}
-    <Dialog open={aiGenerating} onOpenChange={() => {}}>
-      <DialogContent className="max-w-sm gap-4" onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
-        <DialogTitle className="sr-only">Produzindo template com IA</DialogTitle>
-        <DialogDescription className="sr-only">Aguarde enquanto o conteúdo é gerado pela IA.</DialogDescription>
-        <div className="flex flex-col items-center justify-center py-4 gap-4">
-          <div className="p-4 rounded-full bg-violet-500/10">
+      <EmailCategoryModal
+        open={categoryModalOpen}
+        onOpenChange={setCategoryModalOpen}
+        categories={categoriesForCategoryModal}
+        onCategoriesChange={handleCategoriesChange}
+      />
+
+      <AlertDialog open={aiGenerating} onOpenChange={() => {}}>
+        <AlertDialogContent
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Produzindo template com IA</AlertDialogTitle>
+            <AlertDialogDescription>
+              Aguarde enquanto o conteúdo é gerado...
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="flex justify-center py-4">
             <Loader2 className="h-10 w-10 text-violet-500 animate-spin" />
           </div>
-          <div className="text-center space-y-1">
-            <p className="font-semibold text-foreground">Produzindo template com IA</p>
-            <p className="text-sm text-muted-foreground">Aguarde enquanto o conteúdo é gerado...</p>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

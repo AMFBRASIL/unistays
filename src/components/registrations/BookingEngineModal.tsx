@@ -1,17 +1,11 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -164,38 +158,46 @@ export function BookingEngineModal({ open, onOpenChange }: BookingEngineModalPro
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl max-h-[95vh] p-0 gap-0 overflow-hidden">
-        {/* Header */}
-        <div className="relative px-6 py-5 border-b bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-blue-500/10">
-          <div className="absolute top-0 right-0 w-96 h-96 opacity-10 pointer-events-none">
-            <svg viewBox="0 0 200 200" className="w-full h-full text-blue-500">
-              <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-              <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-            </svg>
+    <LateralSheet
+      open={open}
+      onOpenChange={(v) => !v && handleClose()}
+      title="Motor de Reserva"
+      subtitle="Configure o sistema de reservas online e booking engine"
+      badgeIcon={Hotel}
+      maxWidthClass="sm:max-w-6xl"
+      contentClassName="p-6"
+      footer={
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Info className="h-4 w-4 shrink-0" />
+            <span>O motor de reservas estará disponível na URL configurada</span>
           </div>
-          
-          <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-            <Hotel className="h-32 w-32 text-blue-500" />
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={handleClose}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleSubmit}
+              disabled={isSubmitting || isLoading}
+              className="bg-gradient-to-r from-blue-600 to-indigo-500 hover:from-blue-700 hover:to-indigo-600 text-white shadow-lg shadow-blue-500/25"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4 mr-2" />
+                  Salvar Configurações
+                </>
+              )}
+            </Button>
           </div>
-
-          <DialogHeader>
-            <div className="flex items-center gap-4">
-              <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-blue-500 to-indigo-500">
-                <Hotel className="h-8 w-8 text-white" />
-              </div>
-              <div>
-                <DialogTitle className="text-2xl font-bold text-blue-600">Motor de Reserva</DialogTitle>
-                <p className="text-sm font-normal text-blue-500 mt-1">
-                  Configure o sistema de reservas online e booking engine
-                </p>
-              </div>
-            </div>
-          </DialogHeader>
         </div>
-
-        <ScrollArea className="max-h-[calc(95vh-180px)]">
-          <div className="p-6">
+      }
+    >
+          <div>
             {isLoading ? (
               <div className="flex items-center justify-center py-12">
                 <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
@@ -584,38 +586,6 @@ export function BookingEngineModal({ open, onOpenChange }: BookingEngineModalPro
             </Tabs>
             )}
           </div>
-        </ScrollArea>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between p-6 border-t bg-muted/30">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Info className="h-4 w-4" />
-            <span>O motor de reservas estará disponível na URL configurada</span>
-          </div>
-          <div className="flex gap-3">
-            <Button variant="outline" onClick={handleClose}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={isSubmitting || isLoading}
-              className="bg-gradient-to-r from-blue-600 to-indigo-500 hover:from-blue-700 hover:to-indigo-600 text-white shadow-lg shadow-blue-500/25"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Salvando...
-                </>
-              ) : (
-                <>
-                  <Check className="h-4 w-4 mr-2" />
-                  Salvar Configurações
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </LateralSheet>
   );
 }

@@ -1,11 +1,6 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -730,9 +725,16 @@ export function ProductCategoriesModal({ open, onOpenChange }: ProductCategories
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh] p-0 gap-0 overflow-hidden flex flex-col">
-        {/* Header */}
+    <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Categorias de Produto"
+      subtitle="Organização do catálogo"
+      badge="Cadastros"
+      badgeIcon={FolderTree}
+      contentClassName="px-6 py-5"
+    >
+      {/* Header */}
         <div className="relative px-6 py-5 border-b bg-gradient-to-r from-fuchsia-500/10 via-pink-500/10 to-rose-500/10 flex-shrink-0">
           <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
             <svg viewBox="0 0 200 200" className="w-full h-full text-fuchsia-500">
@@ -744,24 +746,6 @@ export function ProductCategoriesModal({ open, onOpenChange }: ProductCategories
           <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
             <FolderTree className="h-24 w-24 text-fuchsia-500" />
           </div>
-
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-3 text-xl">
-              <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-fuchsia-500 to-pink-500">
-                <FolderTree className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <span className="block">Categorias de Produtos</span>
-                <span className="text-sm font-normal text-muted-foreground">
-                  {view === "list"
-                    ? "Gerencie as categorias do catálogo"
-                    : editingCategory
-                      ? `Editar categoria: ${editingCategory.name}`
-                      : `Etapa ${currentStep + 1} de ${configSteps.length} — ${configSteps[currentStep].title}`}
-                </span>
-              </div>
-            </DialogTitle>
-          </DialogHeader>
 
           {/* Progress Bar (only in create view) */}
           {view === "create" && (
@@ -866,7 +850,6 @@ export function ProductCategoriesModal({ open, onOpenChange }: ProductCategories
             </>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

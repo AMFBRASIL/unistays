@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -348,9 +343,16 @@ export function AmenitiesModal({ open, onOpenChange }: AmenitiesModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-6xl"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {/* Header */}
+      <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Amenidades"
+      subtitle="Comodidades da propriedade"
+      badge="Cadastros"
+      badgeIcon={Sparkles}
+      contentClassName="px-6 py-5"
+    >
+        {/* Header */}
           <div className="relative px-6 py-5 border-b bg-gradient-to-r from-sky-500/10 via-cyan-500/10 to-sky-500/10 flex-shrink-0">
             <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
               <svg viewBox="0 0 200 200" className="w-full h-full text-sky-500">
@@ -363,20 +365,12 @@ export function AmenitiesModal({ open, onOpenChange }: AmenitiesModalProps) {
               <Wifi className="h-24 w-24 text-sky-500" />
             </div>
 
-            <DialogHeader>
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-sky-500 to-cyan-500">
                     <Wifi className="h-6 w-6 text-white" />
                   </div>
                   <div>
-                    <DialogTitle className="text-xl">
-                      {mode === "list" 
-                        ? "Amenidades" 
-                        : mode === "edit"
-                        ? "Editar Amenidade"
-                        : "Nova Amenidade"}
-                    </DialogTitle>
                     <p className="text-sm font-normal text-sky-600">
                       {mode === "list" 
                         ? "Gerencie as amenidades cadastradas" 
@@ -405,8 +399,7 @@ export function AmenitiesModal({ open, onOpenChange }: AmenitiesModalProps) {
                   </div>
                 )}
               </div>
-            </DialogHeader>
-          </div>
+            </div>
 
           <ScrollArea className="flex-1 overflow-auto">
             <div className="p-6 space-y-6">
@@ -862,8 +855,7 @@ export function AmenitiesModal({ open, onOpenChange }: AmenitiesModalProps) {
               </>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

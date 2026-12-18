@@ -57,6 +57,7 @@ import campaignRoutes from '@/routes/campaign.routes';
 import emailAutomationRoutes from '@/routes/emailAutomation.routes';
 import emailSegmentRoutes from '@/routes/emailSegment.routes';
 import paymentMethodRoutes from '@/routes/paymentMethod.routes';
+import paymentIntegrationRoutes from '@/routes/paymentIntegration.routes';
 import unitRateRoutes from '@/routes/unitrate.routes';
 import housekeepingRoutes from '@/routes/housekeeping.routes';
 import transactionRoutes from '@/routes/transaction.routes';
@@ -110,6 +111,8 @@ const ensureDataSourceInitialized = async () => {
     await ensureGuestOrderSchema();
     const { ensurePoolBarPage } = await import('@/services/ensurePoolBarPage');
     await ensurePoolBarPage();
+    const { ensurePaymentIntegrationSchema } = await import('@/services/payments/ensurePaymentIntegrationSchema');
+    await ensurePaymentIntegrationSchema();
     workflowListenersRegistered = true;
   }
 };
@@ -263,6 +266,7 @@ import integrationRoutes from '@/routes/integration.routes';
 import outboundWebhookRoutes from '@/routes/outboundWebhook.routes';
 
 app.use(`/api/${env.API_VERSION}/payment-methods`, paymentMethodRoutes);
+app.use(`/api/${env.API_VERSION}/payment-integrations`, paymentIntegrationRoutes);
 app.use(`/api/${env.API_VERSION}/booking-channels`, bookingChannelRoutes);
 app.use(`/api/${env.API_VERSION}/integrations`, integrationRoutes);
 app.use(`/api/${env.API_VERSION}/outbound-webhooks`, outboundWebhookRoutes);

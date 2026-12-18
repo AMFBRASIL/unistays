@@ -1,19 +1,10 @@
-import { useState, useEffect } from "react";
-import type { FC } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { useState, useEffect, useRef } from "react";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Progress } from "@/components/ui/progress";
 import {
   CreditCard,
   Banknote,
@@ -22,7 +13,6 @@ import {
   Receipt,
   Wallet,
   Check,
-  Sparkles,
   Percent,
   Clock,
   Calendar,
@@ -30,17 +20,15 @@ import {
   Loader2,
   CheckCircle2,
   ListFilter,
-  LayoutGrid,
+  FileText,
+  X,
+  ChevronRight,
+  Sparkles,
 } from "lucide-react";
-
-// ... inside render ...
-
+import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 
-// ... existing imports
-
-/** Mapeia tipo do backend (credit, debit, transfer) para id do modal (credit_card, debit_card, bank_transfer) */
 function backendTypeToModal(backendType: string): string {
   const map: Record<string, string> = {
     credit: "credit_card",
@@ -50,7 +38,6 @@ function backendTypeToModal(backendType: string): string {
   return map[backendType] ?? backendType;
 }
 
-/** Mapeia id do modal para tipo do backend */
 function modalTypeToBackend(modalType: string): string {
   const map: Record<string, string> = {
     credit_card: "credit",
@@ -68,116 +55,119 @@ interface PaymentMethodModalProps {
 }
 
 const paymentTypes = [
-  { id: "credit_card", icon: CreditCard, label: "Cartão de Crédito", color: "from-blue-500 to-blue-600" },
-  { id: "debit_card", icon: CreditCard, label: "Cartão de Débito", color: "from-emerald-500 to-emerald-600" },
-  { id: "pix", icon: QrCode, label: "PIX", color: "from-cyan-500 to-cyan-600" },
-  { id: "cash", icon: Banknote, label: "Dinheiro", color: "from-green-500 to-green-600" },
-  { id: "bank_transfer", icon: Landmark, label: "Transferência", color: "from-violet-500 to-violet-600" },
-  { id: "check", icon: Receipt, label: "Cheque", color: "from-indigo-500 to-indigo-600" },
-  { id: "invoice", icon: Receipt, label: "Faturado", color: "from-amber-500 to-amber-600" },
-  { id: "voucher", icon: Wallet, label: "Voucher", color: "from-pink-500 to-pink-600" },
+  { id: "credit_card", icon: CreditCard, label: "Cartão de Crédito", hint: "Crédito no PDV e reservas" },
+  { id: "debit_card", icon: CreditCard, label: "Cartão de Débito", hint: "Débito à vista" },
+  { id: "pix", icon: QrCode, label: "PIX", hint: "Chave estática / fallback" },
+  { id: "cash", icon: Banknote, label: "Dinheiro", hint: "Pagamento em espécie" },
+  { id: "bank_transfer", icon: Landmark, label: "Transferência", hint: "TED / DOC / conta" },
+  { id: "check", icon: Receipt, label: "Cheque", hint: "Cheque pré / à vista" },
+  { id: "invoice", icon: Receipt, label: "Faturado", hint: "Cobrança a prazo" },
+  { id: "voucher", icon: Wallet, label: "Voucher", hint: "Vale / cortesia" },
 ];
-const PLACEHOLDER_IMAGE = "https://images.unsplash.com/photo-1556740738-b6a63e27c4df?w=400";
 
-export function PaymentMethodModal({ open, onOpenChange, initialData, onSuccess }: PaymentMethodModalProps): JSX.Element {
+const steps = [
+  { id: 1, title: "Identidade", desc: "Tipo e dados básicos", icon: FileText },
+  { id: 2, title: "Regras", desc: "Taxas e condições", icon: ListFilter },
+  { id: 3, title: "Publicação", desc: "Configurações finais", icon: Settings2 },
+];
+
+const HEADER_PATTERN =
+  "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.06'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")";
+
+const emptyForm = () => ({
+  type: "",
+  name: "",
+  code: "",
+  description: "",
+  fee: "",
+  feeType: "percent",
+  installments: "1",
+  daysToReceive: "1",
+  minValue: "",
+  maxValue: "",
+  requiresAuthorization: false,
+  generateReceipt: true,
+  isActive: true,
+  details: {} as Record<string, string>,
+});
+
+export function PaymentMethodModal({ open, onOpenChange, initialData, onSuccess }: PaymentMethodModalProps) {
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    type: initialData ? backendTypeToModal(initialData.type) : "",
-    name: initialData?.name || "",
-    code: initialData?.code || "",
-    description: initialData?.description || "",
-    fee: initialData?.fee?.toString() || "",
-    feeType: initialData?.feeType || "percent",
-    installments: initialData?.maxInstallments?.toString() || "1",
-    daysToReceive: initialData?.daysToReceive?.toString() || "1",
-    minValue: initialData?.minValue?.toString() || "",
-    maxValue: initialData?.maxValue?.toString() || "",
-    requiresAuthorization: !!initialData?.requiresAuthorization,
-    generateReceipt: initialData?.generateReceipt !== false,
-    isActive: initialData?.isActive !== false,
-    details: initialData?.details || {} as any,
-  });
+  const [step, setStep] = useState(1);
+  const [maxReach, setMaxReach] = useState(1);
+  const [formData, setFormData] = useState(emptyForm());
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const isEdit = !!initialData?.id;
-  const hasIdentity = !!formData.type && !!formData.name.trim();
-  const hasRules = !!formData.fee || !!formData.installments || !!formData.daysToReceive;
-  const hasSettings = formData.isActive || formData.generateReceipt || formData.requiresAuthorization;
-  const progressValue = hasIdentity ? (hasRules ? (hasSettings ? 100 : 66) : 33) : 15;
-  const steps = [
-    { key: "identity", title: "Identidade", subtitle: "Tipo e dados básicos", done: hasIdentity, icon: CreditCard },
-    { key: "rules", title: "Regras", subtitle: "Taxas e condições", done: hasRules, icon: ListFilter },
-    { key: "publish", title: "Publicação", subtitle: "Configurações finais", done: hasSettings, icon: LayoutGrid },
-  ];
 
-  // Sync state when initialData changes while open (though key prop handles most cases)
   useEffect(() => {
-    if (open) {
-      if (initialData) {
-        setFormData({
-          type: backendTypeToModal(initialData.type) || "",
-          name: initialData.name || "",
-          code: initialData.code || "",
-          description: initialData.description || "",
-          fee: initialData.fee?.toString() || "0",
-          feeType: initialData.feeType || "percent",
-          installments: initialData.maxInstallments?.toString() || "1",
-          daysToReceive: (initialData.daysToReceive ?? 1).toString(),
-          minValue: initialData.minValue?.toString() || "",
-          maxValue: initialData.maxValue?.toString() || "",
-          requiresAuthorization: !!initialData.requiresAuthorization,
-          generateReceipt: initialData.generateReceipt !== false,
-          isActive: initialData.isActive !== false,
-          details: initialData.details || {},
-        });
-      } else {
-        setFormData({
-          type: "",
-          name: "",
-          code: "",
-          description: "",
-          fee: "",
-          feeType: "percent",
-          installments: "1",
-          daysToReceive: "1",
-          minValue: "",
-          maxValue: "",
-          requiresAuthorization: false,
-          generateReceipt: true,
-          isActive: true,
-          details: {},
-        });
-      }
-    }
-  }, [open, initialData]);
-
-  const handleClose = () => {
-    onOpenChange(false);
-    setTimeout(() => {
+    if (!open) return;
+    setStep(1);
+    setMaxReach(isEdit ? 3 : 1);
+    if (initialData) {
       setFormData({
-        type: "",
-        name: "",
-        code: "",
-        description: "",
-        fee: "",
-        feeType: "percent",
-        installments: "1",
-        daysToReceive: "1",
-        minValue: "",
-        maxValue: "",
-        requiresAuthorization: false,
-        generateReceipt: true,
-        isActive: true,
-        details: {},
+        type: backendTypeToModal(initialData.type) || "",
+        name: initialData.name || "",
+        code: initialData.code || "",
+        description: initialData.description || "",
+        fee: initialData.fee?.toString() || "0",
+        feeType: initialData.feeType || "percent",
+        installments: initialData.maxInstallments?.toString() || "1",
+        daysToReceive: (initialData.daysToReceive ?? 1).toString(),
+        minValue: initialData.minValue?.toString() || "",
+        maxValue: initialData.maxValue?.toString() || "",
+        requiresAuthorization: !!initialData.requiresAuthorization,
+        generateReceipt: initialData.generateReceipt !== false,
+        isActive: initialData.isActive !== false,
+        details: initialData.details || {},
       });
-    }, 300);
+    } else {
+      setFormData(emptyForm());
+    }
+  }, [open, initialData, isEdit]);
+
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [step]);
+
+  const progress = Math.round((step / steps.length) * 100);
+  const currentStep = steps[step - 1];
+  const typeLabel = paymentTypes.find((t) => t.id === formData.type)?.label ?? "—";
+
+  const close = (v: boolean) => {
+    if (!v) {
+      onOpenChange(false);
+      setTimeout(() => {
+        setFormData(emptyForm());
+        setStep(1);
+        setMaxReach(1);
+      }, 300);
+    } else {
+      onOpenChange(true);
+    }
+  };
+
+  const canNext = () => {
+    if (step === 1) return !!formData.type && !!formData.name.trim();
+    return true;
+  };
+
+  const goNext = () => {
+    if (!canNext()) {
+      toast.error("Preencha tipo e nome para continuar");
+      return;
+    }
+    const next = Math.min(3, step + 1);
+    setStep(next);
+    setMaxReach((m) => Math.max(m, next));
   };
 
   const handleSubmit = async () => {
     if (!formData.name || !formData.type) {
-      toast.error("Por favor, preencha os campos obrigatórios");
+      toast.error("Preencha os campos obrigatórios");
+      setStep(1);
       return;
     }
-
     setLoading(true);
     try {
       const payload = {
@@ -189,23 +179,17 @@ export function PaymentMethodModal({ open, onOpenChange, initialData, onSuccess 
         minValue: formData.minValue ? parseFloat(formData.minValue) : null,
         maxValue: formData.maxValue ? parseFloat(formData.maxValue) : null,
       };
-
       const response = isEdit
         ? await api.updatePaymentMethod(initialData.id, payload)
         : await api.createPaymentMethod(payload);
-
       if (response.success) {
-        toast.success(isEdit ? "Forma de Pagamento Atualizada" : "Forma de Pagamento Criada", {
-          description: `${formData.name} foi ${isEdit ? 'atualizada' : 'cadastrada'} com sucesso!`,
-        });
+        toast.success(isEdit ? "Forma de pagamento atualizada" : "Forma de pagamento criada");
         onSuccess?.();
-        handleClose();
+        close(false);
       } else {
-        toast.error(isEdit ? "Erro ao atualizar" : "Erro ao criar", {
-          description: response.error?.message
-        });
+        toast.error(response.error?.message || "Erro ao salvar");
       }
-    } catch (error) {
+    } catch {
       toast.error("Erro ao processar solicitação");
     } finally {
       setLoading(false);
@@ -213,431 +197,452 @@ export function PaymentMethodModal({ open, onOpenChange, initialData, onSuccess 
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-7xl h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
-          <aside className="hidden md:flex flex-col border-r border-border/80 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
-            <div className="relative p-5 border-b border-white/10">
-              <div className="absolute inset-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${PLACEHOLDER_IMAGE})` }} />
-              <div className="absolute inset-0 bg-gradient-to-br from-amber-900/70 to-slate-950/80" />
-              <div className="relative">
-                <p className="text-xs uppercase tracking-wider text-amber-200/90">Payments Wizard</p>
-                <h3 className="mt-1 text-lg font-semibold">Fluxo robusto</h3>
-                <p className="text-xs text-slate-300 mt-1">Criação inteligente de forma de pagamento.</p>
-              </div>
-            </div>
-            <div className="p-5 border-b border-white/10">
-              <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-                <span>Progresso do fluxo</span>
-                <span>{progressValue}%</span>
-              </div>
-              <Progress value={progressValue} className="h-2 bg-white/10 [&>div]:bg-gradient-to-r [&>div]:from-amber-400 [&>div]:to-orange-500" />
-            </div>
-            <div className="p-4 space-y-2">
-              {steps.map((s, i) => (
-                <div key={s.key} className={`rounded-xl border px-3 py-3 ${s.done ? "border-amber-400/30 bg-amber-500/10" : "border-white/10 bg-white/5"}`}>
-                  <div className="flex items-center gap-3">
-                    <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${s.done ? "bg-amber-400/20 text-amber-300" : "bg-white/10 text-slate-300"}`}>
-                      {s.done ? <CheckCircle2 className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-white">{`${i + 1}. ${s.title}`}</p>
-                      <p className="text-xs text-slate-300">{s.subtitle}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </aside>
-          <div className="min-h-0 flex flex-col">
-        {/* Header */}
-        <div className="relative px-6 py-5 border-b bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10">
-          <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
-            <svg viewBox="0 0 200 200" className="w-full h-full text-amber-500">
-              <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-              <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-            </svg>
-          </div>
+    <Sheet open={open} onOpenChange={close}>
+      <SheetContent
+        side="right"
+        className="w-full sm:max-w-5xl p-0 gap-0 flex flex-col overflow-hidden border-l border-slate-200 bg-white [&>button]:hidden"
+      >
+        <SheetTitle className="sr-only">
+          {isEdit ? "Editar Forma de Pagamento" : "Nova Forma de Pagamento"}
+        </SheetTitle>
+        <SheetDescription className="sr-only">Configure a forma de pagamento em etapas</SheetDescription>
 
-          <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-            <CreditCard className="h-24 w-24 text-amber-500" />
-          </div>
-
-          <DialogHeader>
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-amber-500 to-orange-500">
-                <CreditCard className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <DialogTitle className="text-xl">
-                  {isEdit ? "Editar Forma de Pagamento" : "Nova Forma de Pagamento"}
-                </DialogTitle>
-                <p className="text-sm font-normal text-amber-600">
-                  {isEdit ? `Editando configurações de ${initialData.name}` : "Configure um novo método de pagamento"}
+        <div
+          className="relative shrink-0 px-6 py-5 text-white"
+          style={{
+            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.97) 0%, rgba(30,41,59,.95) 50%, rgba(12,74,110,.92) 100%), ${HEADER_PATTERN}`,
+          }}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-sky-100 ring-1 ring-white/15">
+                <CreditCard className="h-3 w-3" />
+                Forma de Pagamento
+              </span>
+              <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                {isEdit ? "Editar forma de pagamento" : "Nova forma de pagamento"}
+              </h2>
+              <p className="text-sm text-sky-200/90">
+                {currentStep.title} — {currentStep.desc}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-start gap-3">
+              <div className="hidden text-right sm:block">
+                <p className="text-xs font-medium text-slate-300">
+                  Etapa {step} de {steps.length} — {progress}%
                 </p>
               </div>
-            </div>
-          </DialogHeader>
-        </div>
-
-        <ScrollArea className="flex-1 min-h-0 h-full">
-          <div className="p-6 space-y-6">
-            {/* Payment Type Selection */}
-            <div className="space-y-4">
-              <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                <Wallet className="h-5 w-5 text-amber-400" />
-                Tipo de Pagamento
-              </Label>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {paymentTypes.map((t) => {
-                  const isSelected = formData.type?.toLowerCase() === t.id.toLowerCase();
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => {
-                        setFormData(prev => ({ ...prev, type: t.id, name: t.label }));
-                      }}
-                      className={`p-4 rounded-xl border-2 transition-all relative ${isSelected
-                        ? "border-amber-500 bg-amber-500/10 shadow-sm"
-                        : "border-border hover:border-amber-300 bg-card"
-                        }`}
-                    >
-                      <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${t.color} flex items-center justify-center mx-auto mb-3`}>
-                        <t.icon className="h-6 w-6 text-white" />
-                      </div>
-                      <p className="font-medium text-foreground text-center text-sm">{t.label}</p>
-                      {isSelected && (
-                        <div className="absolute top-2 right-2">
-                          <div className="bg-amber-500 rounded-full p-0.5">
-                            <Check className="h-3 w-3 text-white" />
-                          </div>
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Basic Info */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">Nome da Forma de Pagamento</Label>
-                <Input
-                  id="name"
-                  placeholder="Ex: Cartão Visa"
-                  value={formData.name}
-                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  className="bg-background"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="code">Código</Label>
-                <Input
-                  id="code"
-                  placeholder="Ex: CC-VISA"
-                  value={formData.code}
-                  onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value }))}
-                  className="bg-background"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="description">Descrição</Label>
-              <Textarea
-                id="description"
-                placeholder="Observações sobre esta forma de pagamento..."
-                value={formData.description}
-                onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                className="bg-background min-h-[80px]"
-              />
-            </div>
-
-            {/* Type Specific Details */}
-            {formData.type === "pix" && (
-              <div className="p-5 rounded-2xl border bg-cyan-500/5 border-cyan-500/20 space-y-4">
-                <Label className="text-lg font-semibold text-cyan-700 flex items-center gap-2">
-                  <QrCode className="h-5 w-5" />
-                  Detalhes do PIX
-                </Label>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Tipo de Chave</Label>
-                    <select
-                      className="w-full h-10 px-3 rounded-md border border-input bg-background"
-                      value={formData.details.pixKeyType || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, pixKeyType: e.target.value } }))}
-                    >
-                      <option value="">Selecione...</option>
-                      <option value="cpf_cnpj">CPF/CNPJ</option>
-                      <option value="email">E-mail</option>
-                      <option value="phone">Telefone</option>
-                      <option value="random">Chave Aleatória</option>
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Chave PIX</Label>
-                    <Input
-                      placeholder="Sua chave aqui"
-                      value={formData.details.pixKey || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, pixKey: e.target.value } }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {formData.type === "bank_transfer" && (
-              <div className="p-5 rounded-2xl border bg-violet-500/5 border-violet-500/20 space-y-4">
-                <Label className="text-lg font-semibold text-violet-700 flex items-center gap-2">
-                  <Landmark className="h-5 w-5" />
-                  Dados Bancários para Transferência
-                </Label>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div className="space-y-2">
-                    <Label>Banco</Label>
-                    <Input
-                      placeholder="Nome do Banco"
-                      value={formData.details.bankName || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, bankName: e.target.value } }))}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Agência</Label>
-                    <Input
-                      placeholder="0001"
-                      value={formData.details.bankAgency || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, bankAgency: e.target.value } }))}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Conta</Label>
-                    <Input
-                      placeholder="12345-6"
-                      value={formData.details.bankAccount || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, bankAccount: e.target.value } }))}
-                    />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label>Titular da Conta</Label>
-                    <Input
-                      placeholder="Nome completo ou Razão Social"
-                      value={formData.details.bankHolder || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, bankHolder: e.target.value } }))}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>CPF/CNPJ do Titular</Label>
-                    <Input
-                      placeholder="000.000.000-00"
-                      value={formData.details.bankDoc || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, bankDoc: e.target.value } }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {(formData.type === "credit_card" || formData.type === "debit_card") && (
-              <div className="p-5 rounded-2xl border bg-blue-500/5 border-blue-500/20 space-y-4">
-                <Label className="text-lg font-semibold text-blue-700 flex items-center gap-2">
-                  <CreditCard className="h-5 w-5" />
-                  Configuração de Maquineta/Gateway
-                </Label>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Nome da Maquininha/Gateway</Label>
-                    <Input
-                      placeholder="Ex: Stone, PagSeguro, Cielo..."
-                      value={formData.details.providerName || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, providerName: e.target.value } }))}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>ID do Terminal (Opcional)</Label>
-                    <Input
-                      placeholder="Identificador da máquina"
-                      value={formData.details.terminalId || ""}
-                      onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, terminalId: e.target.value } }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {!["pix", "bank_transfer", "credit_card", "debit_card"].includes(formData.type) && formData.type && (
-              <div className="p-5 rounded-2xl border bg-slate-500/5 border-slate-500/20 space-y-4">
-                <Label className="text-lg font-semibold text-slate-700 flex items-center gap-2">
-                  <Sparkles className="h-5 w-5" />
-                  Informações Adicionais
-                </Label>
-                <div className="space-y-2">
-                  <Label>Instruções/Detalhes Internos</Label>
-                  <Textarea
-                    placeholder="Informações específicas para este método..."
-                    value={formData.details.additionalInfo || ""}
-                    onChange={(e) => setFormData(prev => ({ ...prev, details: { ...prev.details, additionalInfo: e.target.value } }))}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Fees and Terms */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-blue-500/5 to-cyan-500/5">
-              <Label className="text-lg font-semibold text-foreground flex items-center gap-2 mb-4">
-                <Percent className="h-5 w-5 text-blue-400" />
-                Taxas e Condições
-              </Label>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="fee">Taxa (%)</Label>
-                  <Input
-                    id="fee"
-                    placeholder="Ex: 2.5"
-                    value={formData.fee}
-                    onChange={(e) => setFormData(prev => ({ ...prev, fee: e.target.value }))}
-                    className="bg-background"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="installments" className="flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-blue-400" />
-                    Máx. Parcelas
-                  </Label>
-                  <Input
-                    id="installments"
-                    type="number"
-                    min="1"
-                    max="24"
-                    value={formData.installments}
-                    onChange={(e) => setFormData(prev => ({ ...prev, installments: e.target.value }))}
-                    className="bg-background"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="daysToReceive" className="flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-blue-400" />
-                    Dias p/ Receber
-                  </Label>
-                  <Input
-                    id="daysToReceive"
-                    type="number"
-                    min="0"
-                    value={formData.daysToReceive}
-                    onChange={(e) => setFormData(prev => ({ ...prev, daysToReceive: e.target.value }))}
-                    className="bg-background"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="minValue">Valor Mínimo (R$)</Label>
-                  <Input
-                    id="minValue"
-                    placeholder="0,00"
-                    value={formData.minValue}
-                    onChange={(e) => setFormData(prev => ({ ...prev, minValue: e.target.value }))}
-                    className="bg-background"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Settings */}
-            <div className="space-y-4">
-              <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                <Settings2 className="h-5 w-5 text-violet-400" />
-                Configurações
-              </Label>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-5 rounded-2xl border bg-gradient-to-r from-violet-500/5 to-purple-500/5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-foreground">Requer Autorização</p>
-                      <p className="text-xs text-muted-foreground">Necessita aprovação do gerente</p>
-                    </div>
-                    <Switch
-                      checked={formData.requiresAuthorization}
-                      onCheckedChange={(checked) => setFormData(prev => ({ ...prev, requiresAuthorization: checked }))}
-                    />
-                  </div>
-                </div>
-                <div className="p-5 rounded-2xl border bg-gradient-to-r from-cyan-500/5 to-blue-500/5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-foreground">Gerar Recibo</p>
-                      <p className="text-xs text-muted-foreground">Emitir comprovante</p>
-                    </div>
-                    <Switch
-                      checked={formData.generateReceipt}
-                      onCheckedChange={(checked) => setFormData(prev => ({ ...prev, generateReceipt: checked }))}
-                    />
-                  </div>
-                </div>
-                <div className="p-5 rounded-2xl border bg-gradient-to-r from-emerald-500/5 to-green-500/5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-foreground">Ativo</p>
-                      <p className="text-xs text-muted-foreground">Disponível para uso</p>
-                    </div>
-                    <Switch
-                      checked={formData.isActive}
-                      onCheckedChange={(checked) => setFormData(prev => ({ ...prev, isActive: checked }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Summary */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-amber-500/5 to-orange-500/5">
-              <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-amber-400" />
-                Resumo
-              </h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="text-center p-3 rounded-lg bg-card border">
-                  <p className="text-lg font-bold text-foreground truncate">{formData.name || "-"}</p>
-                  <p className="text-xs text-muted-foreground">Nome</p>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-card border">
-                  <p className="text-lg font-bold text-foreground">{formData.fee || "0"}%</p>
-                  <p className="text-xs text-muted-foreground">Taxa</p>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-card border">
-                  <p className="text-lg font-bold text-foreground">{formData.installments}x</p>
-                  <p className="text-xs text-muted-foreground">Parcelas</p>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-card border">
-                  <Badge className={formData.isActive ? "bg-emerald-500" : "bg-red-500"}>
-                    {formData.isActive ? "Ativo" : "Inativo"}
-                  </Badge>
-                  <p className="text-xs text-muted-foreground mt-1">Status</p>
-                </div>
-              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-white/80 hover:bg-white/10 hover:text-white"
+                onClick={() => close(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
             </div>
           </div>
-        </ScrollArea>
+          <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/15">
+            <div className="h-full rounded-full bg-emerald-400 transition-all duration-300" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 p-6 border-t bg-muted/30">
-          <Button
-            variant="outline"
-            onClick={handleClose}
-          >
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={loading}
-            className="bg-gradient-to-r from-amber-600 to-orange-500 hover:from-amber-700 hover:to-orange-600 text-white shadow-lg shadow-amber-500/25"
-          >
-            {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />}
-            {loading ? (isEdit ? "Salvando..." : "Criando...") : (isEdit ? "Salvar Alterações" : "Criar Forma de Pagamento")}
-          </Button>
+        <div className="flex min-h-0 flex-1">
+          <aside className="hidden w-[260px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 md:flex">
+            <nav className="flex-1 space-y-1 p-4">
+              {steps.map((s) => {
+                const done = s.id < step;
+                const cur = s.id === step;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={s.id > maxReach}
+                    onClick={() => setStep(s.id)}
+                    className={cn(
+                      "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition",
+                      cur && "bg-sky-50 ring-1 ring-sky-200",
+                      !cur && "hover:bg-slate-100 disabled:opacity-40"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                        cur && "bg-sky-600 text-white",
+                        done && !cur && "bg-emerald-500 text-white",
+                        !cur && !done && "bg-slate-200 text-slate-500"
+                      )}
+                    >
+                      {done && !cur ? <Check className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className={cn("block text-sm font-medium", cur ? "text-sky-900" : "text-slate-700")}>
+                        {s.id}. {s.title}
+                      </span>
+                      <span className="block text-xs text-slate-500">{s.desc}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="m-4 rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-sm">
+              <p className="mb-3 font-semibold uppercase tracking-wider text-slate-400">Resumo</p>
+              <div className="space-y-2.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Nome</span>
+                  <span className="truncate pl-2 font-medium text-slate-800">{formData.name || "—"}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Tipo</span>
+                  <span className="truncate pl-2 font-medium text-slate-800">{typeLabel}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Taxa</span>
+                  <span className="font-medium text-slate-800">{formData.fee || "0"}%</span>
+                </div>
+                <div className="flex justify-between gap-2 border-t border-slate-100 pt-2.5">
+                  <span className="text-slate-500">Status</span>
+                  <span className={cn("font-semibold", formData.isActive ? "text-sky-600" : "text-slate-500")}>
+                    {formData.isActive ? "Ativo" : "Inativo"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <div className="flex min-h-0 flex-1 flex-col bg-white">
+            <div ref={contentRef} className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">
+              <div className="mx-auto max-w-2xl space-y-6">
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">{currentStep.title}</h3>
+                  <p className="mt-0.5 text-sm text-slate-500">{currentStep.desc}</p>
+                </div>
+
+                {step === 1 && (
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      <Label className="text-slate-700">Tipo de pagamento</Label>
+                      <div className="grid grid-cols-2 gap-3">
+                        {paymentTypes.map((t) => {
+                          const selected = formData.type === t.id;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() =>
+                                setFormData((p) => ({
+                                  ...p,
+                                  type: t.id,
+                                  name: p.name || t.label,
+                                }))
+                              }
+                              className={cn(
+                                "relative rounded-xl border bg-white p-3.5 text-left transition",
+                                selected
+                                  ? "border-sky-500 ring-1 ring-sky-500 shadow-sm"
+                                  : "border-slate-200 hover:border-slate-300"
+                              )}
+                            >
+                              {selected && (
+                                <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-sky-600 text-white">
+                                  <Check className="h-3 w-3" />
+                                </span>
+                              )}
+                              <t.icon className={cn("mb-2 h-5 w-5", selected ? "text-sky-600" : "text-slate-400")} />
+                              <p className={cn("text-sm font-semibold", selected ? "text-sky-900" : "text-slate-800")}>
+                                {t.label}
+                              </p>
+                              <p className="mt-0.5 text-xs text-slate-500">{t.hint}</p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label className="text-slate-700">Nome</Label>
+                        <Input
+                          placeholder="Ex: Cartão Visa"
+                          value={formData.name}
+                          onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
+                          className="h-11 border-slate-200"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-slate-700">Código</Label>
+                        <Input
+                          placeholder="Ex: CC-VISA"
+                          value={formData.code}
+                          onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value }))}
+                          className="h-11 border-slate-200"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-slate-700">Descrição</Label>
+                      <Textarea
+                        placeholder="Observações internas..."
+                        value={formData.description}
+                        onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+                        className="min-h-[80px] border-slate-200"
+                      />
+                    </div>
+
+                    {formData.type === "pix" && (
+                      <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <Label className="flex items-center gap-2 text-slate-800">
+                          <QrCode className="h-4 w-4 text-sky-600" /> Detalhes do PIX
+                        </Label>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label className="text-slate-700">Tipo de chave</Label>
+                            <select
+                              className="h-11 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                              value={formData.details.pixKeyType || ""}
+                              onChange={(e) =>
+                                setFormData((p) => ({ ...p, details: { ...p.details, pixKeyType: e.target.value } }))
+                              }
+                            >
+                              <option value="">Selecione...</option>
+                              <option value="cpf_cnpj">CPF/CNPJ</option>
+                              <option value="email">E-mail</option>
+                              <option value="phone">Telefone</option>
+                              <option value="random">Chave Aleatória</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label className="text-slate-700">Chave PIX</Label>
+                            <Input
+                              placeholder="Sua chave aqui"
+                              value={formData.details.pixKey || ""}
+                              onChange={(e) =>
+                                setFormData((p) => ({ ...p, details: { ...p.details, pixKey: e.target.value } }))
+                              }
+                              className="h-11 border-slate-200 bg-white"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {formData.type === "bank_transfer" && (
+                      <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <Label className="flex items-center gap-2 text-slate-800">
+                          <Landmark className="h-4 w-4 text-sky-600" /> Dados bancários
+                        </Label>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          {[
+                            ["bankName", "Banco", "Nome do banco"],
+                            ["bankAgency", "Agência", "0001"],
+                            ["bankAccount", "Conta", "12345-6"],
+                            ["bankHolder", "Titular", "Nome completo"],
+                            ["bankDoc", "CPF/CNPJ", "000.000.000-00"],
+                          ].map(([key, label, ph]) => (
+                            <div key={key} className="space-y-2">
+                              <Label className="text-slate-700">{label}</Label>
+                              <Input
+                                placeholder={ph}
+                                value={formData.details[key] || ""}
+                                onChange={(e) =>
+                                  setFormData((p) => ({ ...p, details: { ...p.details, [key]: e.target.value } }))
+                                }
+                                className="h-11 border-slate-200 bg-white"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {(formData.type === "credit_card" || formData.type === "debit_card") && (
+                      <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <Label className="flex items-center gap-2 text-slate-800">
+                          <CreditCard className="h-4 w-4 text-sky-600" /> Maquininha / gateway
+                        </Label>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label className="text-slate-700">Nome</Label>
+                            <Input
+                              placeholder="Stone, PagSeguro, Cielo..."
+                              value={formData.details.providerName || ""}
+                              onChange={(e) =>
+                                setFormData((p) => ({ ...p, details: { ...p.details, providerName: e.target.value } }))
+                              }
+                              className="h-11 border-slate-200 bg-white"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label className="text-slate-700">ID do terminal</Label>
+                            <Input
+                              placeholder="Opcional"
+                              value={formData.details.terminalId || ""}
+                              onChange={(e) =>
+                                setFormData((p) => ({ ...p, details: { ...p.details, terminalId: e.target.value } }))
+                              }
+                              className="h-11 border-slate-200 bg-white"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {formData.type &&
+                      !["pix", "bank_transfer", "credit_card", "debit_card"].includes(formData.type) && (
+                        <div className="space-y-2 rounded-xl border border-slate-200 p-4">
+                          <Label className="flex items-center gap-2 text-slate-800">
+                            <Sparkles className="h-4 w-4 text-sky-600" /> Informações adicionais
+                          </Label>
+                          <Textarea
+                            placeholder="Instruções internas..."
+                            value={formData.details.additionalInfo || ""}
+                            onChange={(e) =>
+                              setFormData((p) => ({
+                                ...p,
+                                details: { ...p.details, additionalInfo: e.target.value },
+                              }))
+                            }
+                            className="border-slate-200"
+                          />
+                        </div>
+                      )}
+                  </div>
+                )}
+
+                {step === 2 && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2 text-slate-700">
+                        <Percent className="h-3.5 w-3.5" /> Taxa (%)
+                      </Label>
+                      <Input
+                        value={formData.fee}
+                        onChange={(e) => setFormData((p) => ({ ...p, fee: e.target.value }))}
+                        placeholder="2.5"
+                        className="h-11 border-slate-200"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2 text-slate-700">
+                        <Calendar className="h-3.5 w-3.5" /> Máx. parcelas
+                      </Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={24}
+                        value={formData.installments}
+                        onChange={(e) => setFormData((p) => ({ ...p, installments: e.target.value }))}
+                        className="h-11 border-slate-200"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2 text-slate-700">
+                        <Clock className="h-3.5 w-3.5" /> Dias p/ receber
+                      </Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={formData.daysToReceive}
+                        onChange={(e) => setFormData((p) => ({ ...p, daysToReceive: e.target.value }))}
+                        className="h-11 border-slate-200"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-slate-700">Valor mínimo (R$)</Label>
+                      <Input
+                        value={formData.minValue}
+                        onChange={(e) => setFormData((p) => ({ ...p, minValue: e.target.value }))}
+                        placeholder="0,00"
+                        className="h-11 border-slate-200"
+                      />
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label className="text-slate-700">Valor máximo (R$)</Label>
+                      <Input
+                        value={formData.maxValue}
+                        onChange={(e) => setFormData((p) => ({ ...p, maxValue: e.target.value }))}
+                        placeholder="Opcional"
+                        className="h-11 border-slate-200"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {step === 3 && (
+                  <div className="space-y-4">
+                    {[
+                      {
+                        key: "requiresAuthorization" as const,
+                        title: "Requer autorização",
+                        hint: "Aprovação do gerente",
+                      },
+                      {
+                        key: "generateReceipt" as const,
+                        title: "Gerar recibo",
+                        hint: "Emitir comprovante",
+                      },
+                      {
+                        key: "isActive" as const,
+                        title: "Ativo",
+                        hint: "Disponível para uso",
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3.5"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-slate-800">{item.title}</p>
+                          <p className="text-xs text-slate-500">{item.hint}</p>
+                        </div>
+                        <Switch
+                          checked={formData[item.key]}
+                          onCheckedChange={(v) => setFormData((p) => ({ ...p, [item.key]: v }))}
+                        />
+                      </div>
+                    ))}
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                      <p className="font-medium text-slate-800">Pronto para salvar</p>
+                      <p className="mt-1 text-slate-500">
+                        {formData.name || "—"} · {typeLabel} · Taxa {formData.fee || "0"}% ·{" "}
+                        {formData.isActive ? "Ativo" : "Inativo"}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-4">
+              <Button
+                variant="outline"
+                className="border-slate-200 text-slate-700"
+                onClick={() => (step > 1 ? setStep(step - 1) : close(false))}
+              >
+                {step > 1 ? "Voltar" : "Cancelar"}
+              </Button>
+              {step < 3 ? (
+                <Button className="bg-sky-600 text-white hover:bg-sky-700" onClick={goNext}>
+                  Próxima etapa
+                  <ChevronRight className="ml-1 h-4 w-4" />
+                </Button>
+              ) : (
+                <Button
+                  className="bg-sky-600 text-white hover:bg-sky-700"
+                  onClick={handleSubmit}
+                  disabled={loading}
+                >
+                  {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+                  {loading ? "Salvando..." : isEdit ? "Salvar alterações" : "Criar forma"}
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
-        </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { User, Phone, Mail, MapPin, Briefcase, FileText } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
@@ -66,16 +65,37 @@ export function QuickGuestModal({ open, onOpenChange, onSuccess }: QuickGuestMod
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border-white/10">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2 text-xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
-                        <User className="w-5 h-5 text-emerald-400" />
-                        Novo Hóspede Rápido
-                    </DialogTitle>
-                </DialogHeader>
-
-                <div className="grid gap-6 py-4">
+        <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Novo Hóspede Rápido"
+      subtitle="Cadastro simplificado para reservas e check-in"
+      badge="Cadastros"
+      badgeIcon={User}
+      maxWidthClass="sm:max-w-2xl"
+      sidebar={
+        <LateralSheetSummary
+          rows={[
+            { label: "Nome", value: formData.name || "—" },
+            { label: "E-mail", value: formData.email || "—", emphasis: !!formData.email },
+            { label: "Telefone", value: formData.phone || "—" },
+            { label: "Cidade", value: formData.city || "—" },
+          ]}
+        />
+      }
+      footer={
+        <div className="flex items-center justify-end gap-3">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button onClick={handleSubmit} className="bg-gradient-to-r from-emerald-500 to-cyan-500 text-white border-0">
+            Salvar Hóspede
+          </Button>
+        </div>
+      }
+      contentClassName="p-6"
+    >
+            <div className="grid gap-6">
                     <div className="space-y-4">
                         <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
                             <User className="w-4 h-4" /> Dados Pessoais
@@ -136,7 +156,7 @@ export function QuickGuestModal({ open, onOpenChange, onSuccess }: QuickGuestMod
                         </div>
                     </div>
 
-                    <Separator className="bg-white/10" />
+                    <Separator />
 
                     <div className="space-y-4">
                         <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
@@ -191,7 +211,7 @@ export function QuickGuestModal({ open, onOpenChange, onSuccess }: QuickGuestMod
                         </div>
                     </div>
 
-                    <Separator className="bg-white/10" />
+                    <Separator />
 
                     <div className="space-y-4">
                         <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
@@ -217,16 +237,6 @@ export function QuickGuestModal({ open, onOpenChange, onSuccess }: QuickGuestMod
                         </div>
                     </div>
                 </div>
-
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Cancelar
-                    </Button>
-                    <Button onClick={handleSubmit} className="bg-gradient-to-r from-emerald-500 to-cyan-500 text-white border-0">
-                        Salvar Hóspede
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+            </LateralSheet>
     );
 }

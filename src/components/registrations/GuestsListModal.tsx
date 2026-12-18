@@ -1,10 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +19,6 @@ import {
   Plus,
   Search,
   Edit,
-  ArrowLeft,
   User,
   Phone,
   MapPin,
@@ -206,96 +201,88 @@ export function GuestsListModal({ open, onOpenChange }: GuestsListModalProps) {
     platinum: apiGuests.filter((g) => g.tier === "platinum").length,
   };
 
+  const tierFilters = [
+    { id: null as string | null, label: "Todos", count: stats.total },
+    { id: "platinum", label: "Platina", count: stats.platinum },
+    { id: "gold", label: "Ouro", count: apiGuests.filter((g) => g.tier === "gold").length },
+    { id: "silver", label: "Prata", count: apiGuests.filter((g) => g.tier === "silver").length },
+    { id: "bronze", label: "Bronze", count: apiGuests.filter((g) => g.tier === "bronze").length },
+  ];
+
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-          <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Button 
-                  variant="ghost" 
-                  size="icon"
-                  onClick={() => onOpenChange(false)}
-                  className="h-10 w-10"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-                <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
-                  <Users className="h-7 w-7 text-white" />
-                </div>
-                <div>
-                  <DialogTitle className="text-2xl font-bold text-foreground">
-                    Hóspedes Cadastrados
-                  </DialogTitle>
-                  <p className="text-muted-foreground mt-1">
-                    Gerencie o cadastro de hóspedes e clientes
-                  </p>
-                </div>
-              </div>
-              <Button 
-                onClick={() => { setGuestToEdit(null); setNewGuestModalOpen(true); }}
-                className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Novo Hóspede
-              </Button>
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Hóspedes Cadastrados"
+        subtitle="Gerencie o cadastro de hóspedes e clientes"
+        badge="Cadastros"
+        badgeIcon={Users}
+        headerMeta={`${stats.total} cadastrados`}
+        headerActions={
+          <Button
+            size="sm"
+            onClick={() => {
+              setGuestToEdit(null);
+              setNewGuestModalOpen(true);
+            }}
+            className="bg-emerald-500 text-white hover:bg-emerald-600"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Novo Hóspede
+          </Button>
+        }
+        sidebar={
+          <>
+            <div className="flex-1 space-y-1 p-4">
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Fidelidade
+              </p>
+              {tierFilters.map((t) => {
+                const cur = selectedTier === t.id;
+                return (
+                  <button
+                    key={t.id ?? "all"}
+                    type="button"
+                    onClick={() => setSelectedTier(t.id)}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition",
+                      cur ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-100"
+                    )}
+                  >
+                    <span className={cn("font-medium", cur ? "text-sky-900" : "text-slate-700")}>
+                      {t.label}
+                    </span>
+                    <span className={cn("text-xs tabular-nums", cur ? "text-sky-700" : "text-slate-400")}>
+                      {t.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </DialogHeader>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-4 gap-3 py-4 flex-shrink-0">
-            <button
-              onClick={() => setSelectedTier(null)}
-              className={`p-3 rounded-xl border transition-all ${
-                selectedTier === null 
-                  ? "border-primary bg-primary/5" 
-                  : "border-border hover:border-primary/50"
-              }`}
-            >
-              <p className="text-xl font-bold text-foreground">{stats.total}</p>
-              <p className="text-xs text-muted-foreground">Total</p>
-            </button>
-            <button
-              onClick={() => setSelectedTier("platinum")}
-              className={`p-3 rounded-xl border transition-all ${
-                selectedTier === "platinum" 
-                  ? "border-purple-500 bg-purple-500/10" 
-                  : "border-border hover:border-purple-500/50"
-              }`}
-            >
-              <p className="text-xl font-bold text-purple-600">{stats.platinum}</p>
-              <p className="text-xs text-muted-foreground">Platina 💎</p>
-            </button>
-            <button
-              className="p-3 rounded-xl border border-border"
-            >
-              <p className="text-xl font-bold text-amber-600">{stats.vip}</p>
-              <p className="text-xs text-muted-foreground">VIPs</p>
-            </button>
-            <button
-              className="p-3 rounded-xl border border-border"
-            >
-              <p className="text-xl font-bold text-blue-600">{stats.corporativo}</p>
-              <p className="text-xs text-muted-foreground">Corporativos</p>
-            </button>
+            <LateralSheetSummary
+              rows={[
+                { label: "Total", value: stats.total },
+                { label: "VIPs", value: stats.vip, emphasis: true },
+                { label: "Corporativos", value: stats.corporativo },
+              ]}
+            />
+          </>
+        }
+        contentClassName="px-6 py-5"
+        maxWidthClass="sm:max-w-5xl"
+      >
+          <div className="relative mb-4">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              placeholder="Buscar por nome, e-mail ou cidade..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-10 border-slate-200 pl-10"
+            />
           </div>
 
-          {/* Search */}
-          <div className="flex items-center gap-4 pb-4 flex-shrink-0">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por nome, e-mail ou cidade..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-background border-border"
-              />
-            </div>
-          </div>
-
-          {/* Guests Grid */}
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scrollbar-light">
+          <div className="scrollbar-light">
             {loading ? (
               <div className="flex flex-col items-center justify-center py-12">
                 <Loader2 className="h-10 w-10 animate-spin text-muted-foreground mb-4" />
@@ -452,8 +439,7 @@ export function GuestsListModal({ open, onOpenChange }: GuestsListModalProps) {
               </div>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+      </LateralSheet>
 
       {/* New Guest Modal (create or edit) */}
       <NewGuestModal 

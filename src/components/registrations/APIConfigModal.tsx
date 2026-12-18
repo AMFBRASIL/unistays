@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -257,19 +252,22 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
-        {/* Header with Progress */}
-        <DialogHeader className="px-6 py-4 border-b bg-gradient-to-r from-violet-50 to-purple-50 flex-shrink-0">
-          <div className="flex items-center justify-between">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Configuração de API"
+      subtitle="Chaves e acesso externo"
+      badge="Cadastros"
+      badgeIcon={Code2}
+      contentClassName="px-6 py-5"
+    >
+      {/* Header with Progress */}
+        <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 shadow-lg">
                 <Code2 className="h-7 w-7 text-white" />
               </div>
               <div>
-                <DialogTitle className="text-2xl font-bold text-foreground">
-                  API REST
-                </DialogTitle>
                 <p className="text-muted-foreground text-sm mt-0.5">
                   Gerencie integrações e credenciais de acesso
                 </p>
@@ -293,8 +291,6 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
               </div>
             </div>
           </div>
-        </DialogHeader>
-
         {/* Main Content Area */}
         <div className="flex flex-1 min-h-0 overflow-hidden">
           {/* Left Sidebar - Steps Navigation */}
@@ -939,7 +935,6 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -415,70 +410,100 @@ export function GuestModal({ open, onOpenChange }: GuestModalProps) {
     return loyaltyTiers.find(t => t.id === tier) || loyaltyTiers[0];
   };
 
+  const sheetTitle =
+    mode === "list" ? "Hóspedes" : mode === "edit" ? "Editar Hóspede" : "Novo Hóspede";
+  const sheetSubtitle =
+    mode === "list"
+      ? "Gerencie os hóspedes cadastrados"
+      : mode === "edit"
+        ? "Edite as informações do hóspede"
+        : "Cadastre um novo hóspede no sistema";
+
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-6xl"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {/* Header */}
-          <div className="relative px-6 py-5 border-b bg-gradient-to-r from-emerald-500/10 via-green-500/10 to-emerald-500/10 flex-shrink-0">
-            <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
-              <svg viewBox="0 0 200 200" className="w-full h-full text-emerald-500">
-                <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-                <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-              </svg>
-            </div>
-            
-            <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-              <Users className="h-24 w-24 text-emerald-500" />
-            </div>
-
-            <DialogHeader>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-emerald-500 to-green-500">
-                    <Users className="h-6 w-6 text-white" />
-                  </div>
-                  <div>
-                    <DialogTitle className="text-xl">
-                      {mode === "list" 
-                        ? "Hóspedes" 
-                        : mode === "edit"
-                        ? "Editar Hóspede"
-                        : "Novo Hóspede"}
-                    </DialogTitle>
-                    <p className="text-sm font-normal text-emerald-600">
-                      {mode === "list" 
-                        ? "Gerencie os hóspedes cadastrados" 
-                        : mode === "edit"
-                        ? "Edite as informações do hóspede"
-                        : "Cadastre um novo hóspede no sistema"}
-                    </p>
-                  </div>
+      <LateralSheet
+        open={open}
+        onOpenChange={(next) => {
+          if (next) onOpenChange(true);
+          else handleClose();
+        }}
+        title={sheetTitle}
+        subtitle={sheetSubtitle}
+        badge="Cadastros"
+        badgeIcon={Users}
+        progress={mode !== "list" ? (step / 4) * 100 : null}
+        headerMeta={
+          mode !== "list"
+            ? `Etapa ${step} de 4 — ${Math.round((step / 4) * 100)}%`
+            : `${filteredGuests.length} de ${guests.length} exibidos`
+        }
+        headerActions={
+          mode === "create" || mode === "edit" ? (
+            <div className="hidden gap-1.5 sm:flex">
+              {[1, 2, 3, 4].map((s) => (
+                <div
+                  key={s}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all ${
+                    step === s
+                      ? "bg-emerald-400 text-slate-900"
+                      : step > s
+                        ? "bg-emerald-500/90 text-white"
+                        : "bg-white/15 text-white/70"
+                  }`}
+                >
+                  {step > s ? <Check className="h-4 w-4" /> : s}
                 </div>
-                {(mode === "create" || mode === "edit") && (
-                  <div className="flex gap-2">
-                    {[1, 2, 3, 4].map((s) => (
-                      <div
-                        key={s}
-                        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
-                          step === s
-                            ? "bg-emerald-600 text-white"
-                            : step > s
-                            ? "bg-emerald-500 text-white"
-                            : "bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        {step > s ? <Check className="h-5 w-5" /> : s}
-                      </div>
-                    ))}
-                  </div>
-                )}
+              ))}
+            </div>
+          ) : undefined
+        }
+        footer={
+          mode === "list" ? (
+            <div className="flex items-center justify-between">
+              <Button variant="outline" onClick={handleClose}>
+                Fechar
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between">
+              <Button variant="outline" onClick={handleBackToList} disabled={isSubmitting}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Voltar
+              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => (step > 1 ? setStep(step - 1) : handleBackToList())}
+                  disabled={isSubmitting}
+                >
+                  {step > 1 ? "Anterior" : "Cancelar"}
+                </Button>
+                <Button
+                  onClick={() => (step < 4 ? setStep(step + 1) : handleSubmit())}
+                  disabled={isSubmitting}
+                  className="bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-700 hover:to-green-600 text-white shadow-lg shadow-emerald-500/25"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      {editingGuest ? "Atualizando..." : "Cadastrando..."}
+                    </>
+                  ) : step < 4 ? (
+                    "Próximo"
+                  ) : editingGuest ? (
+                    "Atualizar Hóspede"
+                  ) : (
+                    "Cadastrar Hóspede"
+                  )}
+                </Button>
               </div>
-            </DialogHeader>
-          </div>
-
-          <ScrollArea className="flex-1 overflow-auto">
-            <div className="p-6 space-y-6">
+            </div>
+          )
+        }
+        contentClassName="p-6"
+        maxWidthClass="sm:max-w-5xl"
+      >
+            <div className="space-y-6">
               {mode === "list" ? (
                 /* LIST MODE */
                 <div className="space-y-6">
@@ -1018,56 +1043,7 @@ export function GuestModal({ open, onOpenChange }: GuestModalProps) {
                 </>
               )}
             </div>
-          </ScrollArea>
-
-          {/* Footer */}
-          <div className="flex items-center justify-between p-6 border-t bg-muted/30 flex-shrink-0">
-            {mode === "list" ? (
-              <Button variant="outline" onClick={handleClose}>
-                Fechar
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="outline"
-                  onClick={handleBackToList}
-                  disabled={isSubmitting}
-                >
-                  <ArrowLeft className="h-4 w-4 mr-2" />
-                  Voltar
-                </Button>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => step > 1 ? setStep(step - 1) : handleBackToList()}
-                    disabled={isSubmitting}
-                  >
-                    {step > 1 ? "Anterior" : "Cancelar"}
-                  </Button>
-                  <Button
-                    onClick={() => step < 4 ? setStep(step + 1) : handleSubmit()}
-                    disabled={isSubmitting}
-                    className="bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-700 hover:to-green-600 text-white shadow-lg shadow-emerald-500/25"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        {editingGuest ? "Atualizando..." : "Cadastrando..."}
-                      </>
-                    ) : step < 4 ? (
-                      "Próximo"
-                    ) : editingGuest ? (
-                      "Atualizar Hóspede"
-                    ) : (
-                      "Cadastrar Hóspede"
-                    )}
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

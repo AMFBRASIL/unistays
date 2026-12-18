@@ -3129,6 +3129,52 @@ class ApiClient {
     });
   }
 
+  async getPaymentIntegrations(all?: boolean, provider?: string): Promise<ApiResponse<{ paymentIntegrations: unknown[] }>> {
+    const params = new URLSearchParams();
+    if (all) params.append('all', 'true');
+    if (provider) params.append('provider', provider);
+    const q = params.toString() ? `?${params.toString()}` : '';
+    return this.request(`/payment-integrations${q}`);
+  }
+
+  async getPaymentIntegration(id: number): Promise<ApiResponse<unknown>> {
+    return this.request(`/payment-integrations/${id}`);
+  }
+
+  async createPaymentIntegration(data: unknown): Promise<ApiResponse<unknown>> {
+    return this.request('/payment-integrations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updatePaymentIntegration(id: number, data: unknown): Promise<ApiResponse<unknown>> {
+    return this.request(`/payment-integrations/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deletePaymentIntegration(id: number): Promise<ApiResponse<void>> {
+    return this.request(`/payment-integrations/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async togglePaymentIntegrationStatus(id: number): Promise<ApiResponse<unknown>> {
+    return this.request(`/payment-integrations/${id}/toggle-status`, {
+      method: 'PATCH',
+    });
+  }
+
+  async testPaymentIntegration(id: number): Promise<
+    ApiResponse<{ ok: boolean; message: string; txid?: string; status?: string; sandbox?: boolean }>
+  > {
+    return this.request(`/payment-integrations/${id}/test`, {
+      method: 'POST',
+    });
+  }
+
   async getNavigation(): Promise<ApiResponse<unknown>> {
     return this.request('/pages/navigation');
   }

@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import {
-  Dialog,
-  DialogContent,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -1118,9 +1115,16 @@ export function SalesChannelsModal({ open, onOpenChange }: SalesChannelsModalPro
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-full">
+    <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Canais de Reserva"
+      subtitle="OTAs e canais de distribuição"
+      badge="Cadastros"
+      badgeIcon={Globe}
+      contentClassName="px-6 py-5"
+    >
+      <div className="flex h-full">
           {/* Sidebar */}
           <div className="w-72 bg-gradient-to-b from-emerald-600 via-cyan-600 to-teal-700 p-6 flex flex-col text-white shrink-0">
             {/* Header */}
@@ -1291,7 +1295,6 @@ export function SalesChannelsModal({ open, onOpenChange }: SalesChannelsModalPro
             )}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

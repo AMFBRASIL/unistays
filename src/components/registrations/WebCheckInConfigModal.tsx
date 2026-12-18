@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +16,6 @@ import {
 } from "@/components/ui/select";
 import {
   MonitorSmartphone,
-  ArrowLeft,
   Check,
   Settings,
   FileText,
@@ -701,53 +695,50 @@ export function WebCheckInConfigModal({ open, onOpenChange }: WebCheckInConfigMo
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[90vh] flex flex-col overflow-hidden bg-background border-border p-0">
-        {/* Header */}
-        <DialogHeader className="p-6 pb-4 border-b border-border flex-shrink-0">
-          <div className="flex items-center gap-4">
-            <Button 
-              variant="ghost" 
-              size="icon"
-              onClick={() => onOpenChange(false)}
-              className="h-10 w-10"
-            >
-              <ArrowLeft className="h-5 w-5" />
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Configuração Web Check-in"
+      subtitle="Configure a experiência de check-in online dos hóspedes"
+      badgeIcon={MonitorSmartphone}
+      progress={progress}
+      headerMeta={`Etapa ${currentStep} de ${steps.length} — ${steps[currentStep - 1].title}`}
+      maxWidthClass="sm:max-w-5xl"
+      contentClassName="p-0 overflow-hidden"
+      footer={
+        <div className="flex items-center justify-between gap-4">
+          <Button
+            variant="outline"
+            onClick={() => setCurrentStep((prev) => Math.max(1, prev - 1))}
+            disabled={currentStep === 1}
+          >
+            Voltar
+          </Button>
+          <div className="flex items-center gap-3">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancelar
             </Button>
-            <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center">
-              <MonitorSmartphone className="h-7 w-7 text-white" />
-            </div>
-            <div>
-              <DialogTitle className="text-2xl font-bold text-foreground">
-                Configuração Web Check-in
-              </DialogTitle>
-              <p className="text-muted-foreground mt-1">
-                Configure a experiência de check-in online dos hóspedes
-              </p>
-            </div>
-          </div>
-        </DialogHeader>
-
-        {/* Progress Bar */}
-        <div className="px-6 py-3 border-b border-border flex-shrink-0">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-medium text-foreground">
-              Etapa {currentStep} de {steps.length}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {steps[currentStep - 1].title}
-            </span>
-          </div>
-          <div className="h-2 bg-muted rounded-full overflow-hidden">
-            <div 
-              className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 transition-all duration-300"
-              style={{ width: `${progress}%` }}
-            />
+            {currentStep < steps.length ? (
+              <Button
+                onClick={() => setCurrentStep((prev) => Math.min(steps.length, prev + 1))}
+                className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700"
+              >
+                Próximo
+              </Button>
+            ) : (
+              <Button
+                onClick={() => onOpenChange(false)}
+                className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700"
+              >
+                <Check className="h-4 w-4 mr-2" />
+                Salvar Configurações
+              </Button>
+            )}
           </div>
         </div>
-
-        {/* Main Content */}
-        <div className="flex-1 flex min-h-0">
+      }
+    >
+        <div className="flex min-h-[min(70vh,560px)]">
           {/* Sidebar Steps */}
           <div className="w-64 border-r border-border bg-muted/30 p-4 flex-shrink-0">
             <div className="space-y-2">
@@ -822,40 +813,6 @@ export function WebCheckInConfigModal({ open, onOpenChange }: WebCheckInConfigMo
             </ScrollArea>
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="p-6 border-t border-border flex items-center justify-between flex-shrink-0">
-          <Button
-            variant="outline"
-            onClick={() => setCurrentStep(prev => Math.max(1, prev - 1))}
-            disabled={currentStep === 1}
-          >
-            Voltar
-          </Button>
-          
-          <div className="flex items-center gap-3">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
-            </Button>
-            {currentStep < steps.length ? (
-              <Button
-                onClick={() => setCurrentStep(prev => Math.min(steps.length, prev + 1))}
-                className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700"
-              >
-                Próximo
-              </Button>
-            ) : (
-              <Button
-                onClick={() => onOpenChange(false)}
-                className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700"
-              >
-                <Check className="h-4 w-4 mr-2" />
-                Salvar Configurações
-              </Button>
-            )}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

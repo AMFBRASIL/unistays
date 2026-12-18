@@ -1,12 +1,6 @@
 import { useState, useEffect } from "react";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -87,19 +81,16 @@ export function StockLocationsModal({ open, onOpenChange }: StockLocationsModalP
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                        <MapPin className="w-5 h-5" />
-                        Locais de Armazenamento
-                    </DialogTitle>
-                    <DialogDescription>
-                        Gerencie os locais físicos onde seus produtos são armazenados.
-                    </DialogDescription>
-                </DialogHeader>
-
-                <div className="flex items-center justify-between gap-4 py-4">
+        <LateralSheet
+            open={open}
+            onOpenChange={onOpenChange}
+            title="Locais de Armazenamento"
+            subtitle="Gerencie os locais físicos onde seus produtos são armazenados"
+            badgeIcon={MapPin}
+            maxWidthClass="sm:max-w-4xl"
+            contentClassName="p-6"
+        >
+            <div className="flex items-center justify-between gap-4 py-4">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                         <Input
@@ -191,7 +182,6 @@ export function StockLocationsModal({ open, onOpenChange }: StockLocationsModalP
                     onSuccess={fetchLocations}
                     editItem={editingItem}
                 />
-            </DialogContent>
-        </Dialog>
+            </LateralSheet>
     );
 }

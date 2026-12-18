@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -889,23 +884,26 @@ export function ConnectedAppsModal({ open, onOpenChange }: ConnectedAppsModalPro
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[85vh] p-0 bg-background border-border overflow-hidden flex flex-col">
-        <div className="flex h-full">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Apps Conectados"
+      subtitle="Integrações ativas"
+      badge="Cadastros"
+      badgeIcon={Puzzle}
+      contentClassName="px-6 py-5"
+    >
+      <div className="flex h-full">
           {/* Left Sidebar */}
           <div className="w-72 bg-gradient-to-b from-cyan-500 via-blue-500 to-cyan-600 p-6 flex flex-col">
-            <DialogHeader className="mb-6">
-              <div className="flex items-center gap-3 text-white">
+            <div className="flex items-center gap-3 text-white">
                 <div className="p-2 rounded-xl bg-white/20">
                   <Puzzle className="h-6 w-6" />
                 </div>
                 <div>
-                  <DialogTitle className="text-xl font-bold text-white">Apps Conectados</DialogTitle>
                   <p className="text-white/80 text-sm">Integrações externas</p>
                 </div>
               </div>
-            </DialogHeader>
-
             {/* Progress */}
             <div className="mb-6">
               <div className="flex items-center justify-between text-white/80 text-sm mb-2">
@@ -1033,7 +1031,6 @@ export function ConnectedAppsModal({ open, onOpenChange }: ConnectedAppsModalPro
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

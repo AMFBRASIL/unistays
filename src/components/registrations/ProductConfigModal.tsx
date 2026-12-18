@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -931,9 +931,16 @@ export function ProductConfigModal({ open, onOpenChange }: ProductConfigModalPro
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh] p-0 gap-0 overflow-hidden flex flex-col">
-        {/* Header */}
+    <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Configuração de Produtos"
+      subtitle="Parâmetros do módulo de produtos"
+      badge="Cadastros"
+      badgeIcon={Settings2}
+      contentClassName="px-6 py-5"
+    >
+      {/* Header */}
         <div className="relative px-6 py-5 border-b bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-rose-500/10 flex-shrink-0">
           <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
             <svg viewBox="0 0 200 200" className="w-full h-full text-purple-500">
@@ -945,20 +952,6 @@ export function ProductConfigModal({ open, onOpenChange }: ProductConfigModalPro
           <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
             <Cog className="h-24 w-24 text-purple-500" />
           </div>
-
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-3 text-xl">
-              <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-purple-500 to-pink-500">
-                <Cog className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <span className="block">Configuração de Produtos</span>
-                <span className="text-sm font-normal text-muted-foreground">
-                  Etapa {currentStep + 1} de {configSteps.length} — {currentStepData.title}
-                </span>
-              </div>
-            </DialogTitle>
-          </DialogHeader>
 
           {/* Progress Bar */}
           <div className="mt-4 space-y-2">
@@ -1051,7 +1044,6 @@ export function ProductConfigModal({ open, onOpenChange }: ProductConfigModalPro
             )}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

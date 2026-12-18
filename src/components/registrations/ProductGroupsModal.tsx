@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -275,9 +270,16 @@ export function ProductGroupsModal({ open, onOpenChange }: ProductGroupsModalPro
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-4xl"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {/* Header */}
+      <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Grupos de Produto"
+      subtitle="Agrupamentos do catálogo"
+      badge="Cadastros"
+      badgeIcon={FolderTree}
+      contentClassName="px-6 py-5"
+    >
+        {/* Header */}
           <div className="relative px-6 py-5 border-b bg-gradient-to-r from-fuchsia-500/10 via-purple-500/10 to-fuchsia-500/10 flex-shrink-0">
             <div className="absolute top-0 right-0 w-96 h-96 opacity-10 pointer-events-none">
               <svg viewBox="0 0 200 200" className="w-full h-full text-fuchsia-500">
@@ -287,20 +289,12 @@ export function ProductGroupsModal({ open, onOpenChange }: ProductGroupsModalPro
             <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
               <FolderTree className="h-32 w-32 text-fuchsia-500" />
             </div>
-            <DialogHeader>
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-fuchsia-500 to-purple-500">
                     <FolderTree className="h-8 w-8 text-white" />
                   </div>
                   <div>
-                    <DialogTitle className="text-2xl font-bold text-fuchsia-600">
-                      {mode === "list" 
-                        ? "Grupos de Produtos" 
-                        : mode === "edit"
-                        ? "Editar Grupo de Produtos"
-                        : "Novo Grupo de Produtos"}
-                    </DialogTitle>
                     <p className="text-sm font-normal text-fuchsia-500 mt-1">
                       {mode === "list" 
                         ? "Gerencie os grupos de produtos cadastrados" 
@@ -311,8 +305,7 @@ export function ProductGroupsModal({ open, onOpenChange }: ProductGroupsModalPro
                   </div>
                 </div>
               </div>
-            </DialogHeader>
-          </div>
+            </div>
 
           <ScrollArea className="flex-1 overflow-auto">
             <div className="p-6">
@@ -603,8 +596,7 @@ export function ProductGroupsModal({ open, onOpenChange }: ProductGroupsModalPro
               </>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

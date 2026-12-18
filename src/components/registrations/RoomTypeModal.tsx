@@ -1,11 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -357,9 +352,34 @@ export function RoomTypeModal({ open, onOpenChange, editId = null }: RoomTypeMod
   ];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-7xl h-[90vh] overflow-hidden bg-background border-border p-0">
-        <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isEditMode ? "Editar Tipo de Quarto" : "Novo Tipo de Quarto"}
+      subtitle={isEditMode ? "Atualize a categoria de acomodação" : "Configure uma nova categoria de acomodação"}
+      badge="Cadastros"
+      badgeIcon={BedDouble}
+      progress={progressValue}
+      headerMeta={`Etapa ${step} de 3 — ${steps[step - 1].title}`}
+      maxWidthClass="sm:max-w-7xl"
+      contentClassName="p-0 flex flex-col min-h-0"
+      footer={
+        <div className="flex w-full justify-between gap-3">
+          <Button variant="outline" className="border-slate-200" onClick={() => (step > 1 ? setStep(step - 1) : onOpenChange(false))}>
+            {step > 1 ? "Voltar" : "Cancelar"}
+          </Button>
+          <Button
+            onClick={() => (step < 3 ? setStep(step + 1) : void handleSubmit())}
+            disabled={isSubmitting || isLoadingEdit || amenitiesLoading}
+            className="bg-sky-600 text-white hover:bg-sky-700"
+          >
+            {isSubmitting && step === 3 ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+            {step < 3 ? "Continuar" : isEditMode ? "Salvar Alterações" : "Criar Tipo de Quarto"}
+          </Button>
+        </div>
+      }
+    >
+      <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
           <aside className="hidden md:flex flex-col border-r border-border/80 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
             <div className="relative p-5 border-b border-white/10">
               <div
@@ -418,31 +438,13 @@ export function RoomTypeModal({ open, onOpenChange, editId = null }: RoomTypeMod
           </aside>
 
           <div className="flex flex-col min-w-0 min-h-0">
-            <DialogHeader className="px-6 pt-6 pb-4 border-b border-border flex-shrink-0">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-2xl bg-gradient-to-br from-blue-500/10 to-cyan-500/10 border border-blue-500/20">
-                  <BedDouble className="h-8 w-8 text-blue-600" />
-                </div>
-                <div className="flex-1">
-                  <DialogTitle className="text-2xl font-bold text-foreground">
-                    {isEditMode ? "Editar Tipo de Quarto" : "Novo Tipo de Quarto"}
-                  </DialogTitle>
-                  <p className="text-muted-foreground mt-1">
-                    {isEditMode
-                      ? "Atualize a categoria de acomodação"
-                      : "Configure uma nova categoria de acomodação"}
-                  </p>
-                </div>
+            <div className="md:hidden shrink-0 border-b border-slate-200 px-4 py-3">
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
+                <span>Progresso do fluxo</span>
+                <span>{progressValue}%</span>
               </div>
-              <div className="md:hidden pt-3">
-                <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
-                  <span>Progresso do fluxo</span>
-                  <span>{progressValue}%</span>
-                </div>
-                <Progress value={progressValue} className="h-2" />
-              </div>
-            </DialogHeader>
-
+              <Progress value={progressValue} className="h-2" />
+            </div>
             <ScrollArea className="flex-1 min-h-0 h-full">
               <div className="py-6 px-6 space-y-6">
                 {(amenitiesLoading || isLoadingEdit) ? (
@@ -850,25 +852,8 @@ export function RoomTypeModal({ open, onOpenChange, editId = null }: RoomTypeMod
               </div>
             </ScrollArea>
 
-            <div className="flex justify-between gap-3 px-6 py-4 border-t border-border flex-shrink-0">
-              <Button
-                variant="outline"
-                onClick={() => step > 1 ? setStep(step - 1) : onOpenChange(false)}
-              >
-                {step > 1 ? "Voltar" : "Cancelar"}
-              </Button>
-              <Button
-                onClick={() => step < 3 ? setStep(step + 1) : void handleSubmit()}
-                disabled={isSubmitting || isLoadingEdit || amenitiesLoading}
-                className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white"
-              >
-                {isSubmitting && step === 3 ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                {step < 3 ? "Continuar" : isEditMode ? "Salvar Alterações" : "Criar Tipo de Quarto"}
-              </Button>
-            </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

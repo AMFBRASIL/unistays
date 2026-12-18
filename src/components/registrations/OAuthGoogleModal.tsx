@@ -1,15 +1,10 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet, LateralSheetStepNav } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Progress } from "@/components/ui/progress";
 import {
   Chrome,
   Shield,
@@ -595,156 +590,79 @@ export function OAuthGoogleModal({ open, onOpenChange }: OAuthGoogleModalProps) 
     }
   };
 
+  const stepIndex = currentStep - 1;
+  const activeStep = steps[stepIndex];
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[85vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-full">
-          {/* Sidebar */}
-          <div className="w-72 bg-gradient-to-b from-red-500 via-yellow-500 to-green-500 p-6 flex flex-col">
-            <div className="flex items-center gap-3 mb-8">
-              <div className="p-3 rounded-xl bg-white/20 backdrop-blur-sm">
-                <Chrome className="h-8 w-8 text-white" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-white">OAuth Google</h2>
-                <p className="text-sm text-white/80">Configuração</p>
-              </div>
-            </div>
-
-            {/* Progress */}
-            <div className="mb-6">
-              <div className="flex justify-between text-xs text-white/80 mb-2">
-                <span>Progresso</span>
-                <span>{Math.round(progress)}%</span>
-              </div>
-              <Progress value={progress} className="h-2 bg-white/20" />
-            </div>
-
-            {/* Steps */}
-            <nav className="flex-1 space-y-2">
-              {steps.map((step) => {
-                const isActive = currentStep === step.id;
-                const isCompleted = currentStep > step.id;
-                return (
-                  <button
-                    key={step.id}
-                    onClick={() => setCurrentStep(step.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all text-left ${
-                      isActive
-                        ? "bg-white text-gray-900 shadow-lg"
-                        : isCompleted
-                        ? "bg-white/20 text-white hover:bg-white/30"
-                        : "text-white/70 hover:bg-white/10"
-                    }`}
-                  >
-                    <div className={`p-2 rounded-lg ${
-                      isActive
-                        ? "bg-gradient-to-br from-red-100 to-yellow-100"
-                        : isCompleted
-                        ? "bg-white/20"
-                        : "bg-white/10"
-                    }`}>
-                      {isCompleted ? (
-                        <CheckCircle2 className={`h-5 w-5 ${isActive ? 'text-green-600' : 'text-white'}`} />
-                      ) : (
-                        <step.icon className={`h-5 w-5 ${isActive ? 'text-red-600' : 'text-white/80'}`} />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`font-medium truncate ${isActive ? 'text-gray-900' : ''}`}>
-                        {step.title}
-                      </p>
-                      <p className={`text-xs truncate ${isActive ? 'text-gray-500' : 'text-white/60'}`}>
-                        {step.description}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Status Badge */}
-            <div className="mt-4 p-3 rounded-xl bg-white/10 backdrop-blur-sm">
-              <div className="flex items-center gap-2 text-white">
-                {isConnected ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span className="text-sm font-medium">Conectado</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertCircle className="h-4 w-4" />
-                    <span className="text-sm font-medium">Não Configurado</span>
-                  </>
-                )}
-              </div>
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={activeStep.title}
+      subtitle={activeStep.description}
+      badge="Integrações"
+      badgeIcon={Chrome}
+      progress={progress}
+      headerMeta={`Etapa ${currentStep} de ${steps.length} — ${Math.round(progress)}%`}
+      sidebar={
+        <>
+          <LateralSheetStepNav
+            steps={steps}
+            currentIndex={stepIndex}
+            onStepClick={(index) => setCurrentStep(index + 1)}
+          />
+          <div className="mx-4 mb-4 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+            <div className="flex items-center gap-2 text-slate-700">
+              {isConnected ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <span className="font-medium">Conectado</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="h-4 w-4 text-amber-600" />
+                  <span className="font-medium">Não configurado</span>
+                </>
+              )}
             </div>
           </div>
-
-          {/* Content */}
-          <div className="flex-1 flex flex-col bg-background">
-            {/* Header */}
-            <div className="px-8 py-5 border-b bg-muted/30">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-xl font-bold text-foreground">
-                    {steps[currentStep - 1].title}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Etapa {currentStep} de {steps.length} • {steps[currentStep - 1].description}
-                  </p>
-                </div>
-                <Badge variant="outline" className="text-sm">
-                  {Math.round(progress)}% concluído
-                </Badge>
-              </div>
-            </div>
-
-            {/* Scrollable Content */}
-            <ScrollArea className="flex-1 px-8 py-6">
-              {renderStepContent()}
-            </ScrollArea>
-
-            {/* Footer */}
-            <div className="px-8 py-4 border-t bg-muted/30 flex items-center justify-between">
+        </>
+      }
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <Button
+            variant="outline"
+            onClick={() => setCurrentStep(Math.max(1, currentStep - 1))}
+            disabled={currentStep === 1}
+            className="gap-2"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Anterior
+          </Button>
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            {currentStep < steps.length ? (
               <Button
-                variant="outline"
-                onClick={() => setCurrentStep(Math.max(1, currentStep - 1))}
-                disabled={currentStep === 1}
+                onClick={() => setCurrentStep(currentStep + 1)}
+                disabled={!canProceed()}
                 className="gap-2"
               >
-                <ArrowLeft className="h-4 w-4" />
-                Anterior
+                Próximo
+                <ArrowRight className="h-4 w-4" />
               </Button>
-
-              <div className="flex gap-3">
-                <Button variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancelar
-                </Button>
-                {currentStep < steps.length ? (
-                  <Button
-                    onClick={() => setCurrentStep(currentStep + 1)}
-                    disabled={!canProceed()}
-                    className="gap-2 bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 hover:from-red-600 hover:via-yellow-600 hover:to-green-600 text-white"
-                  >
-                    Próximo
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={handleSave}
-                    disabled={!testSuccess}
-                    className="gap-2 bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 hover:from-red-600 hover:via-yellow-600 hover:to-green-600 text-white"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Salvar Configurações
-                  </Button>
-                )}
-              </div>
-            </div>
+            ) : (
+              <Button onClick={handleSave} disabled={!testSuccess} className="gap-2">
+                <CheckCircle2 className="h-4 w-4" />
+                Salvar Configurações
+              </Button>
+            )}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      }
+      contentClassName="px-8 py-6"
+    >
+      {renderStepContent()}
+    </LateralSheet>
   );
 }

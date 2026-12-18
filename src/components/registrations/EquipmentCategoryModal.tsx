@@ -1,15 +1,9 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Package,
   Tv,
@@ -179,26 +173,32 @@ export function EquipmentCategoryModal({
   const canSubmit = formData.name && formData.icon && formData.color;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col overflow-hidden bg-background border-border">
-        <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center">
-              <Package className="h-6 w-6 text-white" />
-            </div>
-            <div>
-              <DialogTitle className="text-xl font-bold text-foreground">
-                Nova Categoria de Equipamento
-              </DialogTitle>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                Crie uma categoria personalizada para seus ativos
-              </p>
-            </div>
-          </div>
-        </DialogHeader>
-
-        <ScrollArea className="flex-1 pr-4">
-          <div className="space-y-6 py-4">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Nova Categoria de Equipamento"
+      subtitle="Crie uma categoria personalizada para seus ativos"
+      badge="Equipamentos"
+      badgeIcon={Package}
+      maxWidthClass="sm:max-w-2xl"
+      contentClassName="px-6 py-5"
+      footer={
+        <div className="flex justify-end gap-3">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={!canSubmit || saving}
+            className="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white"
+          >
+            <Check className="h-4 w-4 mr-2" />
+            {saving ? "Criando..." : "Criar Categoria"}
+          </Button>
+        </div>
+      }
+    >
+          <div className="space-y-6">
             {/* Preview Card */}
             {(formData.name || formData.icon) && (
               <div className="p-4 rounded-xl bg-muted/30 border border-border">
@@ -302,23 +302,6 @@ export function EquipmentCategoryModal({
               </div>
             </div>
           </div>
-        </ScrollArea>
-
-        {/* Footer */}
-        <div className="pt-4 border-t border-border flex justify-end gap-3 flex-shrink-0">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={!canSubmit}
-            className="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white"
-          >
-            <Check className="h-4 w-4 mr-2" />
-            {saving ? "Criando..." : "Criar Categoria"}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }

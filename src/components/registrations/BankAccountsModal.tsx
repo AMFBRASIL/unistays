@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -210,9 +210,16 @@ export function BankAccountsModal({ open, onOpenChange }: BankAccountsModalProps
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl max-h-[92vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-full">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Contas Bancárias"
+      subtitle="Contas para recebimentos e pagamentos"
+      badge="Cadastros"
+      badgeIcon={Landmark}
+      contentClassName="px-6 py-5"
+    >
+      <div className="flex h-full">
           <div className="w-80 flex-shrink-0 bg-gradient-to-b from-emerald-600 to-cyan-700 p-6 text-white">
             <div className="p-3 rounded-2xl bg-white/10 w-fit mb-4">
               <Landmark className="h-8 w-8" />
@@ -473,8 +480,7 @@ export function BankAccountsModal({ open, onOpenChange }: BankAccountsModalProps
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
   );
 }
 

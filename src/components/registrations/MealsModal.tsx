@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -377,9 +372,16 @@ export function MealsModal({ open, onOpenChange }: MealsModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-6xl"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {/* Header */}
+      <LateralSheet
+      open={open}
+      onOpenChange={handleClose}
+      title="Refeições"
+      subtitle="Café, almoço, jantar e pacotes"
+      badge="Cadastros"
+      badgeIcon={UtensilsCrossed}
+      contentClassName="px-6 py-5"
+    >
+        {/* Header */}
           <div className="relative px-6 py-5 border-b bg-gradient-to-r from-yellow-500/10 via-amber-500/10 to-yellow-500/10 flex-shrink-0">
             <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
               <svg viewBox="0 0 200 200" className="w-full h-full text-yellow-500">
@@ -392,20 +394,12 @@ export function MealsModal({ open, onOpenChange }: MealsModalProps) {
               <UtensilsCrossed className="h-24 w-24 text-yellow-500" />
             </div>
 
-            <DialogHeader>
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-yellow-500 to-amber-500">
                     <UtensilsCrossed className="h-6 w-6 text-white" />
                   </div>
                   <div>
-                    <DialogTitle className="text-xl">
-                      {mode === "list" 
-                        ? "Refeições" 
-                        : mode === "edit"
-                        ? "Editar Refeição"
-                        : "Nova Refeição"}
-                    </DialogTitle>
                     <p className="text-sm font-normal text-yellow-600">
                       {mode === "list" 
                         ? "Gerencie as refeições cadastradas" 
@@ -434,8 +428,7 @@ export function MealsModal({ open, onOpenChange }: MealsModalProps) {
                   </div>
                 )}
               </div>
-            </DialogHeader>
-          </div>
+            </div>
 
           <ScrollArea className="flex-1 overflow-auto">
             <div className="p-6 space-y-6">
@@ -973,8 +966,7 @@ export function MealsModal({ open, onOpenChange }: MealsModalProps) {
               </>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

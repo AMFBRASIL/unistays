@@ -1,15 +1,11 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -288,106 +284,104 @@ export function CompanyModal({ open, onOpenChange, initialMode, companyToEdit, o
   const progressPercentage = (step / 4) * 100;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[85vh] p-0 gap-0 overflow-hidden bg-background border-border">
-        {/* Progress Bar */}
-        <div className="h-1 bg-muted">
-          <div 
-            className="h-full bg-gradient-to-r from-violet-500 to-purple-500 transition-all duration-500"
-            style={{ width: `${progressPercentage}%` }}
-          />
-        </div>
-
-        <div className="flex h-[calc(85vh-4px)]">
-          {/* Left Sidebar */}
-          <div className="w-72 bg-gradient-to-b from-violet-50 to-purple-50 dark:from-violet-950/30 dark:to-purple-950/30 border-r border-border p-6 flex flex-col">
-            {/* Header */}
-            <div className="mb-8">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="p-2.5 rounded-xl bg-gradient-to-br from-violet-500 to-purple-500 shadow-lg shadow-violet-500/25">
-                  <Building2 className="h-6 w-6 text-white" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-bold text-foreground">
-                    {isEdit ? "Editar Empresa" : "Nova Empresa"}
-                  </h2>
-                  <p className="text-xs text-muted-foreground">Etapa {step} de 4</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Steps Navigation */}
-            <nav className="flex-1 space-y-2">
-              {steps.map((s) => {
-                const StepIcon = s.icon;
-                const isActive = step === s.id;
-                const isCompleted = step > s.id;
-
-                return (
-                  <button
-                    key={s.id}
-                    onClick={() => setStep(s.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all text-left ${
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isEdit ? "Editar Empresa" : "Nova Empresa"}
+      subtitle={steps[step - 1].description}
+      badge="Cadastros"
+      badgeIcon={Building2}
+      progress={progressPercentage}
+      headerMeta={`Etapa ${step} de 4 — ${Math.round(progressPercentage)}%`}
+      maxWidthClass="sm:max-w-5xl"
+      contentClassName="px-6 py-5"
+      sidebar={
+        <>
+          <nav className="flex-1 space-y-1 p-4">
+            <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Etapas
+            </p>
+            {steps.map((s) => {
+              const StepIcon = s.icon;
+              const isActive = step === s.id;
+              const isCompleted = step > s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStep(s.id)}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${
+                    isActive ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-100"
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
                       isActive
-                        ? "bg-white dark:bg-background shadow-md border border-violet-200 dark:border-violet-800"
+                        ? "bg-sky-600 text-white"
                         : isCompleted
-                        ? "bg-white/50 dark:bg-background/50 hover:bg-white dark:hover:bg-background"
-                        : "hover:bg-white/50 dark:hover:bg-background/50"
+                          ? "bg-emerald-100 text-emerald-600"
+                          : "bg-slate-200 text-slate-500"
                     }`}
                   >
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all ${
-                      isActive
-                        ? "bg-gradient-to-br from-violet-500 to-purple-500 text-white shadow-lg shadow-violet-500/25"
-                        : isCompleted
-                        ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
-                        : "bg-muted text-muted-foreground"
-                    }`}>
-                      {isCompleted ? (
-                        <Check className="h-5 w-5" />
-                      ) : (
-                        <StepIcon className="h-5 w-5" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`font-medium truncate ${
-                        isActive ? "text-foreground" : "text-muted-foreground"
-                      }`}>
-                        {s.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">{s.description}</p>
-                    </div>
-                    {isActive && (
-                      <ArrowRight className="h-4 w-4 text-violet-500" />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Help Text */}
-            <div className="mt-auto pt-6 border-t border-border/50">
-              <div className="flex items-start gap-2 text-xs text-muted-foreground">
-                <Sparkles className="h-4 w-4 text-violet-500 flex-shrink-0 mt-0.5" />
-                <p>Cadastre agências, operadoras e parceiros corporativos para gerenciar comissões e reservas.</p>
-              </div>
+                    {isCompleted ? <Check className="h-4 w-4" /> : <StepIcon className="h-4 w-4" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-sm font-medium ${isActive ? "text-sky-900" : "text-slate-700"}`}>
+                      {s.title}
+                    </span>
+                    <span className="block text-xs text-slate-400">{s.description}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="m-4 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 shadow-sm">
+            <div className="flex items-start gap-2">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
+              <p>Cadastre agências, operadoras e parceiros corporativos para gerenciar comissões e reservas.</p>
             </div>
           </div>
-
-          {/* Right Content */}
-          <div className="flex-1 flex flex-col min-w-0">
-            {/* Content Header */}
-            <div className="px-8 py-6 border-b border-border flex-shrink-0">
-              <h3 className="text-xl font-semibold text-foreground">
-                {steps[step - 1].title}
-              </h3>
-              <p className="text-sm text-muted-foreground mt-1">
-                {steps[step - 1].description}
-              </p>
-            </div>
-
-            {/* Scrollable Content */}
-            <ScrollArea className="flex-1">
-              <div className="p-8 space-y-6">
+        </>
+      }
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <Button
+            variant="outline"
+            onClick={() => (step > 1 ? setStep(step - 1) : onOpenChange(false))}
+            className="gap-2"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {step > 1 ? "Voltar" : "Cancelar"}
+          </Button>
+          <Button
+            onClick={() => (step < 4 ? setStep(step + 1) : handleSubmit())}
+            disabled={isSubmitting}
+            className="gap-2 bg-sky-600 text-white hover:bg-sky-700"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {isEdit ? "Salvando..." : "Cadastrando..."}
+              </>
+            ) : step < 4 ? (
+              <>
+                Continuar
+                <ArrowRight className="h-4 w-4" />
+              </>
+            ) : isEdit ? (
+              "Salvar alterações"
+            ) : (
+              "Cadastrar Empresa"
+            )}
+          </Button>
+        </div>
+      }
+    >
+              <div className="mb-6">
+                <h3 className="text-lg font-semibold text-slate-900">{steps[step - 1].title}</h3>
+                <p className="text-sm text-slate-500">{steps[step - 1].description}</p>
+              </div>
+              <div className="space-y-6">
                 {step === 1 && (
                   <div className="space-y-6">
                     {/* Company Type Selection */}
@@ -748,45 +742,6 @@ export function CompanyModal({ open, onOpenChange, initialMode, companyToEdit, o
                   </div>
                 )}
               </div>
-            </ScrollArea>
-
-            {/* Footer */}
-            <div className="px-8 py-4 border-t border-border flex-shrink-0 bg-muted/30">
-              <div className="flex justify-between items-center">
-                <Button
-                  variant="outline"
-                  onClick={() => step > 1 ? setStep(step - 1) : onOpenChange(false)}
-                  className="gap-2"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  {step > 1 ? "Voltar" : "Cancelar"}
-                </Button>
-                <Button
-                  onClick={() => step < 4 ? setStep(step + 1) : handleSubmit()}
-                  disabled={isSubmitting}
-                  className="gap-2 bg-gradient-to-r from-violet-500 to-purple-500 hover:from-violet-600 hover:to-purple-600 text-white"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      {isEdit ? "Salvando..." : "Cadastrando..."}
-                    </>
-                  ) : step < 4 ? (
-                    <>
-                      Continuar
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  ) : isEdit ? (
-                    "Salvar alterações"
-                  ) : (
-                    "Cadastrar Empresa"
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </LateralSheet>
   );
 }

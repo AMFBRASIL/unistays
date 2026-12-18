@@ -116,16 +116,23 @@ export class SetupProgressService {
 
     items['pay-1'] = (await scalar(`SELECT COUNT(*) AS c FROM payment_methods WHERE is_active = 1`)) > 0;
 
-    const gnOk =
+    const gnEnvOk =
       Boolean(env.EFI_GN_ENABLED) &&
       Boolean(env.EFI_GN_CLIENT_ID?.trim()) &&
       Boolean(env.EFI_GN_CLIENT_SECRET?.trim());
+    const gnDbOk = await safeExists(
+      `SELECT 1 AS c FROM payment_integrations
+       WHERE provider = 'efi' AND is_active = 1
+         AND client_id IS NOT NULL AND TRIM(client_id) <> ''
+         AND certificate_path IS NOT NULL AND TRIM(certificate_path) <> ''
+       LIMIT 1`
+    );
     const pmGateway =
       (await scalar(
         `SELECT COUNT(*) AS c FROM payment_methods WHERE is_active = 1
          AND details IS NOT NULL AND JSON_LENGTH(details) > 0`
       )) > 0;
-    items['pay-2'] = gnOk || pmGateway;
+    items['pay-2'] = gnEnvOk || gnDbOk || pmGateway;
 
     const pay3Invoice = await exists(
       `SELECT 1 AS c FROM invoice_params ip

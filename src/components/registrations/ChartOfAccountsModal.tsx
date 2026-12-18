@@ -1,11 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -16,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -305,48 +300,83 @@ export function ChartOfAccountsModal({ open, onOpenChange }: ChartOfAccountsModa
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`${mode === "list" ? "max-w-7xl" : "max-w-6xl"} max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col`}>
-          {mode === "list" && (
-            <>
-              <div className="relative px-6 py-5 border-b bg-gradient-to-r from-emerald-500/10 via-green-500/10 to-emerald-500/10 flex-shrink-0">
-                <div className="absolute top-0 right-0 w-96 h-96 opacity-10 pointer-events-none">
-                  <svg viewBox="0 0 200 200" className="w-full h-full text-emerald-500">
-                    <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-                  </svg>
-                </div>
-                <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10 pointer-events-none z-0">
-                  <Receipt className="h-32 w-32 text-emerald-500" />
-                </div>
-                <DialogHeader className="relative z-10">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-emerald-500 to-green-500">
-                        <Receipt className="h-8 w-8 text-white" />
-                      </div>
-                      <div>
-                        <DialogTitle className="text-2xl font-bold text-emerald-600">
-                          Plano de Contas
-                        </DialogTitle>
-                        <p className="text-sm font-normal text-emerald-500 mt-1">
-                          Gerencie a estrutura de contas contábeis
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      onClick={handleCreate}
-                      className="bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-700 hover:to-green-600 text-white shadow-lg shadow-emerald-500/25 relative z-10 cursor-pointer"
-                      type="button"
-                    >
-                      <Plus className="h-4 w-4 mr-2" />
-                      Novo Plano de Contas
-                    </Button>
-                  </div>
-                </DialogHeader>
+      <LateralSheet
+        open={open}
+        onOpenChange={(v) => !v && handleClose()}
+        title={
+          mode === "list"
+            ? "Plano de Contas"
+            : editingAccount
+              ? "Editar Conta Contábil"
+              : "Nova Conta Contábil"
+        }
+        subtitle={
+          mode === "list"
+            ? "Gerencie a estrutura de contas contábeis"
+            : editingAccount
+              ? "Atualize as informações da conta"
+              : "Preencha os dados para criar uma nova conta"
+        }
+        badgeIcon={Receipt}
+        maxWidthClass={mode === "list" ? "sm:max-w-7xl" : "sm:max-w-6xl"}
+        contentClassName="p-6"
+        headerActions={
+          mode === "list" ? (
+            <Button
+              onClick={handleCreate}
+              className="bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-700 hover:to-green-600 text-white shadow-lg shadow-emerald-500/25"
+              type="button"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Novo Plano de Contas
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleBack}
+              className="text-white/80 hover:bg-white/10 hover:text-white"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          )
+        }
+        footer={
+          mode !== "list" ? (
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Info className="h-4 w-4 shrink-0" />
+                <span>A estrutura do plano de contas segue padrões contábeis brasileiros</span>
               </div>
-
-              <ScrollArea className="h-[calc(95vh-180px)]">
-                <div className="p-6 space-y-4">
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={handleBack} disabled={isSubmitting}>
+                  Cancelar
+                </Button>
+                <Button
+                  onClick={handleSubmit}
+                  disabled={isSubmitting || isLoading}
+                  className="bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-700 hover:to-green-600 text-white shadow-lg shadow-emerald-500/25"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4 mr-2" />
+                      {editingAccount ? "Salvar Alterações" : "Criar Conta"}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          ) : undefined
+        }
+      >
+        {mode === "list" && (
+            <>
+                <div className="space-y-4">
                   <div className="flex items-center gap-4">
                     <div className="relative flex-1">
                       <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -463,47 +493,11 @@ export function ChartOfAccountsModal({ open, onOpenChange }: ChartOfAccountsModa
                     </div>
                   )}
                 </div>
-              </ScrollArea>
             </>
           )}
 
           {(mode === "create" || mode === "edit") && (
             <>
-              <div className="relative px-6 py-5 border-b bg-gradient-to-r from-emerald-500/10 via-green-500/10 to-emerald-500/10 flex-shrink-0">
-                <div className="absolute top-0 right-0 w-96 h-96 opacity-10 pointer-events-none">
-                  <svg viewBox="0 0 200 200" className="w-full h-full text-emerald-500">
-                    <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-                  </svg>
-                </div>
-                <DialogHeader>
-                  <div className="flex items-center gap-4">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={handleBack}
-                      className="rounded-full"
-                    >
-                      <ArrowLeft className="h-4 w-4" />
-                    </Button>
-                    <div className="p-4 rounded-2xl shadow-lg bg-gradient-to-br from-emerald-500 to-green-500">
-                      <Receipt className="h-8 w-8 text-white" />
-                    </div>
-                    <div>
-                      <DialogTitle className="text-2xl font-bold text-emerald-600">
-                        {editingAccount ? "Editar Conta Contábil" : "Nova Conta Contábil"}
-                      </DialogTitle>
-                      <p className="text-sm font-normal text-emerald-500 mt-1">
-                        {editingAccount
-                          ? "Atualize as informações da conta"
-                          : "Preencha os dados para criar uma nova conta"}
-                      </p>
-                    </div>
-                  </div>
-                </DialogHeader>
-              </div>
-
-              <ScrollArea className="flex-1">
-                <div className="p-6">
                   <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
                     <TabsList className="grid w-full grid-cols-2 bg-muted/50 p-1">
                       <TabsTrigger value="general">Geral</TabsTrigger>
@@ -718,41 +712,9 @@ export function ChartOfAccountsModal({ open, onOpenChange }: ChartOfAccountsModa
                       </Card>
                     </TabsContent>
                   </Tabs>
-                </div>
-              </ScrollArea>
-
-              <div className="flex items-center justify-between p-6 border-t bg-muted/30 flex-shrink-0">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Info className="h-4 w-4" />
-                  <span>A estrutura do plano de contas segue padrões contábeis brasileiros</span>
-                </div>
-                <div className="flex gap-3">
-                  <Button variant="outline" onClick={handleBack} disabled={isSubmitting}>
-                    Cancelar
-                  </Button>
-                  <Button
-                    onClick={handleSubmit}
-                    disabled={isSubmitting || isLoading}
-                    className="bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-700 hover:to-green-600 text-white shadow-lg shadow-emerald-500/25"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Salvando...
-                      </>
-                    ) : (
-                      <>
-                        <Check className="h-4 w-4 mr-2" />
-                        {editingAccount ? "Salvar Alterações" : "Criar Conta"}
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
             </>
           )}
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>

@@ -1,10 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { LateralSheet, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -44,7 +39,9 @@ import {
   Edit,
   Trash2,
   Loader2,
+  ChevronRight,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { CompanyModal, type ApiCompany } from "./CompanyModal";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -136,75 +133,90 @@ export function CompaniesListModal({ open, onOpenChange }: CompaniesListModalPro
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
-          <DialogHeader className="flex-shrink-0 pb-4 border-b">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-violet-100 dark:bg-violet-900/30">
-                  <Building2 className="h-6 w-6 text-violet-600 dark:text-violet-400" />
-                </div>
-                <div>
-                  <DialogTitle className="text-xl font-bold">
-                    Gestão de Empresas
-                  </DialogTitle>
-                  <p className="text-sm text-muted-foreground">
-                    Agências, corporativos, operadoras e OTAs
-                  </p>
-                </div>
-              </div>
-              <Button
-                onClick={() => { setCompanyToEdit(null); setNewCompanyModalOpen(true); }}
-                className="bg-violet-600 hover:bg-violet-700"
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Gestão de Empresas"
+        subtitle="Agências, corporativos, operadoras e OTAs"
+        badge="Cadastros"
+        badgeIcon={Building2}
+        progress={stats.total ? Math.min(100, (stats.active / Math.max(1, stats.total)) * 100) : 10}
+        headerMeta={`${stats.total} total · ${stats.active} ativas`}
+        maxWidthClass="sm:max-w-5xl"
+        contentClassName="p-0 flex flex-col min-h-0"
+        sidebar={
+          <>
+            <div className="flex-1 space-y-1 p-4">
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Tipo
+              </p>
+              <button
+                type="button"
+                onClick={() => setTypeFilter("all")}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition",
+                  typeFilter === "all" ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-100",
+                )}
               >
-                <Plus className="h-4 w-4 mr-2" />
-                Nova Empresa
-              </Button>
+                <span className="text-sm font-medium text-slate-700">Todos</span>
+              </button>
+              {companyTypes.map((type) => {
+                const Icon = type.icon;
+                const cur = typeFilter === type.id;
+                return (
+                  <button
+                    key={type.id}
+                    type="button"
+                    onClick={() => setTypeFilter(type.id)}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition",
+                      cur ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-100",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                        cur ? "bg-sky-600 text-white" : "bg-slate-200 text-slate-500",
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className={cn("text-sm font-medium", cur ? "text-sky-900" : "text-slate-700")}>
+                      {type.label}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </DialogHeader>
-
-          <div className="flex-1 min-h-0 flex flex-col gap-4 pt-4 overflow-hidden">
-            {/* Stats Dashboard */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 flex-shrink-0">
-              <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800">
-                <div className="flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-violet-600" />
-                  <span className="text-xs text-muted-foreground">Total</span>
-                </div>
-                <p className="text-2xl font-bold text-violet-700 dark:text-violet-300 mt-1">
-                  {stats.total}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
-                <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-emerald-600" />
-                  <span className="text-xs text-muted-foreground">Ativas</span>
-                </div>
-                <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
-                  {stats.active}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-blue-600" />
-                  <span className="text-xs text-muted-foreground">Filtros</span>
-                </div>
-                <p className="text-sm font-bold text-blue-700 dark:text-blue-300 mt-1">
-                  {typeFilter !== "all" || statusFilter !== "all" ? "Ativos" : "Todos"}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-amber-600" />
-                  <span className="text-xs text-muted-foreground">Busca</span>
-                </div>
-                <p className="text-sm font-bold text-amber-700 dark:text-amber-300 mt-1 truncate">
-                  {searchTerm ? `"${searchTerm}"` : "—"}
-                </p>
-              </div>
-            </div>
-
-            {/* Filters */}
+            <LateralSheetSummary
+              rows={[
+                { label: "Total", value: stats.total },
+                { label: "Ativas", value: stats.active, emphasis: true },
+                { label: "Inativas", value: stats.total - stats.active },
+              ]}
+            />
+          </>
+        }
+        footer={
+          <div className="flex w-full items-center justify-between gap-3">
+            <Button variant="outline" className="border-slate-200" onClick={() => onOpenChange(false)}>
+              Fechar
+            </Button>
+            <Button
+              className="bg-sky-600 text-white hover:bg-sky-700"
+              onClick={() => {
+                setCompanyToEdit(null);
+                setNewCompanyModalOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Nova Empresa
+              <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
+          </div>
+        }
+      >
+            <div className="shrink-0 space-y-3 border-b border-slate-200 px-6 py-4">
             <div className="flex flex-col sm:flex-row gap-3 flex-shrink-0">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -215,19 +227,6 @@ export function CompaniesListModal({ open, onOpenChange }: CompaniesListModalPro
                   className="pl-9"
                 />
               </div>
-              <Select value={typeFilter} onValueChange={setTypeFilter}>
-                <SelectTrigger className="w-full sm:w-[180px]">
-                  <SelectValue placeholder="Tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os Tipos</SelectItem>
-                  {companyTypes.map((type) => (
-                    <SelectItem key={type.id} value={type.id}>
-                      {type.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger className="w-full sm:w-[140px]">
                   <SelectValue placeholder="Status" />
@@ -239,9 +238,9 @@ export function CompaniesListModal({ open, onOpenChange }: CompaniesListModalPro
                 </SelectContent>
               </Select>
             </div>
+            </div>
 
-            {/* Companies Grid */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-2 scrollbar-light">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
               {loading ? (
                 <div className="flex flex-col items-center justify-center py-12">
                   <Loader2 className="h-10 w-10 animate-spin text-muted-foreground mb-4" />
@@ -375,9 +374,7 @@ export function CompaniesListModal({ open, onOpenChange }: CompaniesListModalPro
                 </div>
               )}
             </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      </LateralSheet>
 
       <CompanyModal
         open={newCompanyModalOpen}

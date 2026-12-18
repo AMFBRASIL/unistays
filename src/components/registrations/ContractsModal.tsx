@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -283,19 +283,16 @@ export function ContractsModal({ open, onOpenChange }: ContractsModalProps) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-6xl h-[85vh]">
-          <DialogHeader>
-            <DialogTitle className="text-2xl flex items-center gap-2">
-              <FileSignature className="h-6 w-6 text-violet-400" />
-              Contratos
-            </DialogTitle>
-            <DialogDescription>
-              Selecione um contrato existente para editar ou crie um novo modelo.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex items-center justify-between">
+      <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Contratos"
+      subtitle="Modelos e gestão de contratos"
+      badge="Cadastros"
+      badgeIcon={FileSignature}
+      contentClassName="px-6 py-5"
+    >
+        <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">{contracts.length} contrato(s) cadastrado(s)</p>
             <Button className="gap-2" onClick={openNewWizard}>
               <Plus className="h-4 w-4" />
@@ -338,8 +335,7 @@ export function ContractsModal({ open, onOpenChange }: ContractsModalProps) {
               ))}
             </div>
           </ScrollArea>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       <ContractWizardModal
         open={wizardOpen}
@@ -545,20 +541,17 @@ function ContractWizardModal({ open, onOpenChange, initialContract, onSave }: Co
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl h-[90vh] p-0 overflow-hidden">
-        <div className="grid grid-cols-12 h-full">
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Contratos"
+      subtitle="Modelos e gestão de contratos"
+      badge="Cadastros"
+      badgeIcon={FileSignature}
+      contentClassName="px-6 py-5"
+    >
+      <div className="grid grid-cols-12 h-full">
           <div className="col-span-4 border-r bg-gradient-to-b from-violet-500/20 via-blue-500/10 to-background p-6">
-            <DialogHeader className="mb-6">
-              <DialogTitle className="text-2xl flex items-center gap-2">
-                <FileSignature className="h-6 w-6 text-violet-400" />
-                {initialContract ? "Editar Contrato" : "Novo Contrato"}
-              </DialogTitle>
-              <DialogDescription>
-                Wizard completo para criar ou editar templates com variaveis dinamicas.
-              </DialogDescription>
-            </DialogHeader>
-
             <div className="space-y-5">
               <Progress value={progress} className="h-2" />
               <p className="text-xs text-muted-foreground">{Math.round(progress)}% concluido</p>
@@ -824,21 +817,22 @@ function ContractWizardModal({ open, onOpenChange, initialContract, onSave }: Co
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
-    <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-      <DialogContent className="max-w-5xl h-[85vh]">
-        <DialogHeader>
-          <DialogTitle>Preview do Contrato</DialogTitle>
-          <DialogDescription>Visualizacao renderizada do contrato em modal dedicado.</DialogDescription>
-        </DialogHeader>
-        <iframe
+      </LateralSheet>
+    <LateralSheet
+      open={previewOpen}
+      onOpenChange={setPreviewOpen}
+      title="Contratos"
+      subtitle="Modelos e gestão de contratos"
+      badge="Cadastros"
+      badgeIcon={FileSignature}
+      contentClassName="px-6 py-5"
+    >
+      <iframe
           title="preview-contrato"
           className="h-[70vh] w-full rounded-md border bg-white"
           srcDoc={getComposedHtml()}
         />
-      </DialogContent>
-    </Dialog>
+      </LateralSheet>
     </>
   );
 }

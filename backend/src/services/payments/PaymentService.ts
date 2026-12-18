@@ -6,11 +6,11 @@ import type { CreatePixImmediateInput, PixChargeStatusResult, PixImmediateCharge
  * Fachada de pagamentos da plataforma. Qualquer módulo (web check-in, reservas, PDV, etc.)
  * deve usar esta classe para não acoplar diretamente a um PSP.
  *
- * Hoje: **Efí (Gerencianet)** para PIX imediato. Novos adapters podem ser encadeados aqui.
+ * Hoje: **Efí (Gerencianet)** para PIX imediato (banco `payment_integrations` ou `.env`).
  */
 export class PaymentService {
   /** Há pelo menos um gateway PIX configurado e habilitado. */
-  static isPixImmediateAvailable(): boolean {
+  static async isPixImmediateAvailable(): Promise<boolean> {
     return EfiPaymentService.isConfigured();
   }
 
@@ -21,17 +21,17 @@ export class PaymentService {
   static async createPixImmediateCharge(
     input: CreatePixImmediateInput
   ): Promise<PixImmediateChargeResult> {
-    if (EfiPaymentService.isConfigured()) {
+    if (await EfiPaymentService.isConfigured()) {
       return EfiPaymentService.createPixImmediateCharge(input);
     }
     throw new AppError(
-      'Nenhum provedor de pagamento PIX está configurado. Defina EFI_GN_* no .env.',
+      'Nenhum provedor de pagamento PIX está configurado. Cadastre Efí em Integração de Pagamentos ou defina EFI_GN_* no .env.',
       503
     );
   }
 
   static async getPixChargeStatus(txid: string): Promise<PixChargeStatusResult> {
-    if (EfiPaymentService.isConfigured()) {
+    if (await EfiPaymentService.isConfigured()) {
       return EfiPaymentService.getPixChargeStatus(txid);
     }
     throw new AppError('Consulta de PIX indisponível: Efí não configurada.', 503);

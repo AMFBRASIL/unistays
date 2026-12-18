@@ -1,11 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -239,10 +234,16 @@ export function EquipmentsListModal({ open, onOpenChange }: EquipmentsListModalP
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-6xl h-[90vh] flex flex-col overflow-hidden bg-background border-border">
-          <DialogHeader className="pb-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center justify-between">
+      <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Equipamentos"
+      subtitle="Inventário de equipamentos"
+      badge="Cadastros"
+      badgeIcon={Wrench}
+      contentClassName="px-6 py-5"
+    >
+        <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <Button 
                   variant="ghost" 
@@ -256,9 +257,6 @@ export function EquipmentsListModal({ open, onOpenChange }: EquipmentsListModalP
                   <Wrench className="h-7 w-7 text-white" />
                 </div>
                 <div>
-                  <DialogTitle className="text-2xl font-bold text-foreground">
-                    Gerenciar Equipamentos
-                  </DialogTitle>
                   <p className="text-muted-foreground mt-1">
                     Cadastro e controle de equipamentos e ativos
                   </p>
@@ -272,8 +270,6 @@ export function EquipmentsListModal({ open, onOpenChange }: EquipmentsListModalP
                 Novo Equipamento
               </Button>
             </div>
-          </DialogHeader>
-
           {/* Stats Cards */}
           <div className="grid grid-cols-4 gap-3 py-4 flex-shrink-0">
             <button
@@ -536,8 +532,7 @@ export function EquipmentsListModal({ open, onOpenChange }: EquipmentsListModalP
             </ScrollArea>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+        </LateralSheet>
 
       {/* New Equipment Modal */}
       <EquipmentModal 
