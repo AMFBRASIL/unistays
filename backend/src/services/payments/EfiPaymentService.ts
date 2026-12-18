@@ -72,6 +72,10 @@ export function humanizeEfiError(err: unknown, sandbox?: boolean): string {
       : '';
 
   let out = nome || msg || (typeof err === 'string' ? err : '') || 'Falha ao comunicar com a Efí.';
+  if (/json_invalido/i.test(out) || /json_invalido/i.test(joined)) {
+    out =
+      'Efí rejeitou o payload PIX (json_invalido). Confira a chave PIX e não envie devedor sem CPF/CNPJ.';
+  }
   if (/<[a-z][\s\S]*>/i.test(out)) {
     out = 'Erro na comunicação com a Efí (resposta inválida do servidor). Verifique credenciais e certificado.';
   }
@@ -335,21 +339,16 @@ export class EfiPaymentService {
       }));
     }
 
+    // Efí: árvore `devedor` é opcional; se existir, exige CPF+nome ou CNPJ+nome.
+    // Enviar só `nome` (caso /pedir convidado) gera erro `json_invalido`.
     const pag = input.pagador;
-    if (pag?.cnpj && String(pag.cnpj).replace(/\D/g, '').length === 14) {
-      body.devedor = {
-        cnpj: String(pag.cnpj).replace(/\D/g, ''),
-        nome: (pag.nome || 'Pagador').toString().slice(0, 100),
-      };
-    } else if (pag?.cpf && String(pag.cpf).replace(/\D/g, '').length === 11) {
-      body.devedor = {
-        cpf: String(pag.cpf).replace(/\D/g, ''),
-        nome: (pag.nome || 'Pagador').toString().slice(0, 100),
-      };
-    } else if (pag?.nome?.trim()) {
-      body.devedor = {
-        nome: pag.nome.trim().slice(0, 100),
-      };
+    const cnpj = pag?.cnpj ? String(pag.cnpj).replace(/\D/g, '') : '';
+    const cpf = pag?.cpf ? String(pag.cpf).replace(/\D/g, '') : '';
+    const nomeDevedor = (pag?.nome || 'Pagador').toString().trim().slice(0, 100) || 'Pagador';
+    if (cnpj.length === 14) {
+      body.devedor = { cnpj, nome: nomeDevedor };
+    } else if (cpf.length === 11) {
+      body.devedor = { cpf, nome: nomeDevedor };
     }
 
     let efipay: InstanceType<typeof EfiPay>;

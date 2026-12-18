@@ -6,6 +6,7 @@ import { createStaticPix, hasError } from 'pix-utils';
 import { AppDataSource } from '@/config/database';
 import { AppError } from '@/middlewares/error.middleware';
 import { PaymentService } from '@/services/payments/PaymentService';
+import { ActivePaymentGatewayService } from '@/services/payments/ActivePaymentGatewayService';
 import { PaymentMethod } from '@/entities/PaymentMethod.entity';
 import { Transaction, TransactionStatus, TransactionType } from '@/entities/Transaction.entity';
 import { Reservation, ReservationStatus } from '@/entities/Reservation.entity';
@@ -347,8 +348,9 @@ export class GuestOrderController {
         const charge = await PaymentService.createPixImmediateCharge({
           amount: total,
           description,
-          pagador: { nome: guestName },
+          // Sem CPF/CNPJ: não enviar `devedor` (Efí retorna json_invalido com só nome)
           infoAdicionais: [
+            { nome: 'Convidado', valor: guestName.slice(0, 120) },
             resolvedUnitNumber ? { nome: 'Unidade', valor: resolvedUnitNumber.slice(0, 120) } : null,
             { nome: 'Pedido', valor: orderNumber.slice(0, 120) },
             { nome: 'Propriedade', valor: propertyName.slice(0, 120) },
@@ -358,8 +360,9 @@ export class GuestOrderController {
         txid = charge.txid;
         provider = 'efi';
       } else {
-        // PIX estático da integração ativa (ex.: Personalizada com chave cadastrada)
+        // PIX estático: chave no método sincronizado OU na integração ativa (campo pix_key)
         provider = 'static';
+        const activeIntegration = await ActivePaymentGatewayService.getActiveIntegration();
         const pmRepo = AppDataSource.getRepository(PaymentMethod);
         const methods = await pmRepo.find({
           where: checkout.integrationId
@@ -373,11 +376,19 @@ export class GuestOrderController {
           return t === 'pix' || c === 'pix' || c === 'custom_pix';
         });
         const details = pixMethod?.details as Record<string, unknown> | null | undefined;
-        const rawKey = details?.pixKey ?? details?.pix_key ?? details?.key;
+        const rawKey =
+          details?.pixKey ??
+          details?.pix_key ??
+          details?.key ??
+          activeIntegration?.pixKey ??
+          null;
         const pixKey = rawKey != null ? String(rawKey).trim() : '';
         if (!pixKey) {
+          const isEfi = (checkout.provider || '').toLowerCase() === 'efi';
           throw new AppError(
-            'PIX indisponível: cadastre a chave PIX na Integração de Pagamentos ativa (ou configure a Efí).',
+            isEfi
+              ? 'Efí ativa, mas o PIX dinâmico não subiu (credenciais/certificado .p12 no servidor) e não há chave PIX para fallback. Confira Client ID/Secret, chave PIX e se o .p12 existe no backend — Sandbox/Produção não bloqueia sozinho.'
+              : 'PIX indisponível: cadastre a chave PIX na Integração de Pagamentos ativa (ou configure a Efí).',
             503,
           );
         }
