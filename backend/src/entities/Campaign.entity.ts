@@ -57,7 +57,7 @@ export class Campaign {
     type: CampaignType;
 
     @Column({ type: 'datetime', nullable: true, name: 'scheduled_at' })
-    scheduledAt: Date;
+    scheduledAt: Date | null;
 
     @Column({ type: 'longtext', nullable: true })
     content: string;
