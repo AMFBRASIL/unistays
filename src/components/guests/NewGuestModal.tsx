@@ -1,16 +1,15 @@
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
 import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
+    LateralSheet,
+    LateralSheetStepNav,
+    LateralSheetSummary,
+} from "@/components/registrations/LateralSheet";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
     Select,
     SelectContent,
@@ -578,1049 +577,1010 @@ export function NewGuestModal({ open, onOpenChange, onSuccess, guestToEdit }: Ne
         resetForm();
     };
 
+    const stepItems = steps.map((s) => ({
+        id: s.number,
+        title: s.title,
+        description: `Etapa ${s.number}`,
+        icon: s.icon,
+    }));
+    const progressPct = Math.round((step / steps.length) * 100);
+    const tierLabel = loyaltyTiers.find((t) => t.value === formData.tier)?.label || "-";
+    const stepTips: Record<number, string> = {
+        1: "Selecione o tipo de pessoa e preencha os dados de identificação.",
+        2: "Adicione todos os contatos disponíveis para melhor comunicação.",
+        3: "Digite o CEP para preenchimento automático do endereço.",
+        4: "Configure o nível de fidelidade e tags do hóspede.",
+        5: "Personalize a experiência selecionando as preferências.",
+        6: "Revise todas as informações antes de confirmar.",
+    };
+
     return (
-        <Dialog open={open} onOpenChange={handleClose}>
-            <DialogContent className="max-w-5xl max-h-[95vh] p-0 gap-0 overflow-hidden">
-                <div className="flex h-full max-h-[95vh]">
-                    {/* Left Sidebar - Steps */}
-                    <div className="w-72 flex-shrink-0 bg-gradient-to-b from-primary via-primary/95 to-primary/85 p-6 text-primary-foreground hidden lg:flex flex-col relative overflow-hidden">
-                        <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.3) 1px, transparent 1px)", backgroundSize: "20px 20px" }} />
-
-                        <div className="relative z-10">
-                            <div className="flex items-center gap-3 mb-8">
-                                <div className="p-3 rounded-xl bg-white/20 backdrop-blur-sm">
-                                    <UserCheck className="w-7 h-7" />
-                                </div>
-                                <div>
-                                    <h2 className="font-bold text-lg">{guestToEdit ? "Editar Hóspede" : "Novo Hóspede"}</h2>
-                                    <p className="text-sm opacity-80">{guestToEdit ? "Edite as informações abaixo" : "Cadastro completo"}</p>
-                                </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                {steps.map((s, idx) => {
-                                    const Icon = s.icon;
-                                    const isActive = step === s.number;
-                                    const isCompleted = step > s.number;
-
+        <LateralSheet
+            open={open}
+            onOpenChange={(o) => {
+                if (!o) handleClose();
+            }}
+            title={guestToEdit ? "Editar Hóspede" : "Novo Hóspede"}
+            subtitle={`Etapa ${step} de ${steps.length}: ${steps[step - 1].title}`}
+            badge="Hóspedes"
+            badgeIcon={UserCheck}
+            progress={progressPct}
+            headerMeta={`Etapa ${step} de ${steps.length} — ${progressPct}%`}
+            headerImage="https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1600&q=80"
+            maxWidthClass="sm:max-w-5xl"
+            contentClassName="px-4 py-5 sm:px-8 sm:py-6"
+            sidebar={
+                <div className="flex-1 overflow-y-auto">
+                    <LateralSheetStepNav
+                        steps={stepItems}
+                        currentIndex={step - 1}
+                        onStepClick={(idx) => {
+                            if (idx + 1 <= step) setStep(idx + 1);
+                        }}
+                    />
+                    <LateralSheetSummary
+                        rows={[
+                            { label: "Tipo", value: personType === "physical" ? "Pessoa Física" : "Pessoa Jurídica" },
+                            { label: "Nome", value: formData.name || formData.companyName || "-" },
+                            { label: "Nível", value: tierLabel },
+                            { label: "Progresso", value: `${progressPct}%`, emphasis: true },
+                        ]}
+                    />
+                    <div className="mx-4 mb-4 rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-sm">
+                        <div className="mb-2 flex items-center gap-2 font-semibold uppercase tracking-wider text-slate-400">
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Dica
+                        </div>
+                        <p className="text-slate-600">{stepTips[step]}</p>
+                    </div>
+                </div>
+            }
+            mobileNav={
+                <div className="flex gap-2 overflow-x-auto px-4 py-3">
+                    {steps.map((s) => {
+                        const isActive = step === s.number;
+                        const isCompleted = step > s.number;
+                        return (
+                            <button
+                                key={s.number}
+                                type="button"
+                                onClick={() => {
+                                    if (s.number <= step) setStep(s.number);
+                                }}
+                                className={cn(
+                                    "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                                    isActive
+                                        ? "border-slate-900 bg-slate-900 text-white"
+                                        : isCompleted
+                                            ? "border-slate-300 bg-slate-100 text-slate-700"
+                                            : "border-slate-200 bg-white text-slate-500"
+                                )}
+                            >
+                                {isCompleted ? <Check className="h-3 w-3" /> : <span>{s.number}</span>}
+                                {s.title}
+                            </button>
+                        );
+                    })}
+                </div>
+            }
+            footer={
+                <div className="flex items-center justify-between">
+                    <Button
+                        variant="outline"
+                        onClick={() => {
+                            if (step === 1) handleClose();
+                            else setStep(step - 1);
+                        }}
+                        className="gap-2"
+                    >
+                        <ChevronLeft className="h-4 w-4" />
+                        {step === 1 ? "Cancelar" : "Voltar"}
+                    </Button>
+                    <Button
+                        onClick={() => {
+                            if (step === steps.length) handleSubmit();
+                            else setStep(step + 1);
+                        }}
+                        className="gap-2 bg-slate-900 text-white hover:bg-slate-800"
+                    >
+                        {step === steps.length ? (
+                            <>
+                                <Check className="h-4 w-4" />
+                                {guestToEdit ? "Salvar Hóspede" : "Cadastrar Hóspede"}
+                            </>
+                        ) : (
+                            <>
+                                Continuar
+                                <ChevronRight className="h-4 w-4" />
+                            </>
+                        )}
+                    </Button>
+                </div>
+            }
+        >
+            <div className="space-y-6">
+                {/* Step 1: Type & Identification */}
+                {step === 1 && (
+                    <div className="space-y-6">
+                        {/* Person Type Selection */}
+                        <div>
+                            <Label className="text-base font-semibold mb-4 block">Tipo de Pessoa</Label>
+                            <div className="grid grid-cols-2 gap-4">
+                                {personTypes.map((type) => {
+                                    const Icon = type.icon;
                                     return (
-                                        <div
-                                            key={s.number}
-                                            className={`flex items-center gap-3 p-3 rounded-xl transition-all ${isActive
-                                                ? "bg-white/25 backdrop-blur-sm shadow-lg"
-                                                : isCompleted
-                                                    ? "bg-white/10 opacity-90"
-                                                    : "opacity-50"
+                                        <button
+                                            key={type.value}
+                                            type="button"
+                                            onClick={() => setPersonType(type.value)}
+                                            className={`p-5 rounded-xl border-2 transition-all text-left ${personType === type.value
+                                                ? "border-slate-900 bg-slate-50"
+                                                : "border-slate-200 hover:border-slate-400"
                                                 }`}
                                         >
-                                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isActive
-                                                ? "bg-white text-primary"
-                                                : isCompleted
-                                                    ? "bg-white/30"
-                                                    : "bg-white/10"
+                                            <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-3 ${personType === type.value
+                                                ? "bg-slate-900 text-white"
+                                                : "bg-slate-100 text-slate-600"
                                                 }`}>
-                                                {isCompleted ? (
-                                                    <Check className="w-5 h-5" />
-                                                ) : (
-                                                    <Icon className="w-5 h-5" />
-                                                )}
+                                                <Icon className="w-6 h-6" />
                                             </div>
-                                            <div className="flex-1 min-w-0">
-                                                <p className="text-xs opacity-70">Etapa {s.number}</p>
-                                                <p className="font-medium text-sm truncate">{s.title}</p>
-                                            </div>
-                                            {isActive && (
-                                                <ChevronRight className="w-5 h-5" />
-                                            )}
-                                        </div>
+                                            <p className="font-semibold text-foreground">{type.label}</p>
+                                            <p className="text-sm text-muted-foreground">{type.description}</p>
+                                        </button>
                                     );
                                 })}
                             </div>
+                        </div>
 
-                            {/* Progress */}
-                            <div className="mt-8 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                                <div className="flex justify-between text-sm mb-2">
-                                    <span>Progresso</span>
-                                    <span className="font-bold">{Math.round((step / steps.length) * 100)}%</span>
+                        {/* Photo Upload */}
+                        <div className="flex items-center gap-6">
+                            <div className="relative">
+                                <div className={`w-28 h-28 rounded-2xl overflow-hidden border-2 border-dashed ${photoPreview ? "border-slate-900" : "border-border"
+                                    } flex items-center justify-center bg-secondary/50`}>
+                                    {photoPreview ? (
+                                        <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
+                                    ) : (
+                                        <Camera className="w-8 h-8 text-muted-foreground" />
+                                    )}
                                 </div>
-                                <div className="h-2 bg-white/20 rounded-full overflow-hidden">
-                                    <div
-                                        className="h-full bg-white rounded-full transition-all duration-500"
-                                        style={{ width: `${(step / steps.length) * 100}%` }}
+                                <label className="absolute -bottom-2 -right-2 p-2 rounded-full bg-slate-900 text-white cursor-pointer hover:bg-slate-800 transition-colors shadow-lg">
+                                    <Upload className="w-4 h-4" />
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handlePhotoUpload}
+                                        className="hidden"
                                     />
-                                </div>
+                                </label>
                             </div>
-
-                            {/* Tips */}
-                            <div className="mt-6 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                                <div className="flex items-center gap-2 mb-2">
-                                    <Sparkles className="w-4 h-4" />
-                                    <span className="font-medium text-sm">Dica</span>
-                                </div>
-                                <p className="text-xs opacity-80">
-                                    {step === 1 && "Selecione o tipo de pessoa e preencha os dados de identificação."}
-                                    {step === 2 && "Adicione todos os contatos disponíveis para melhor comunicação."}
-                                    {step === 3 && "Digite o CEP para preenchimento automático do endereço."}
-                                    {step === 4 && "Configure o nível de fidelidade e tags do hóspede."}
-                                    {step === 5 && "Personalize a experiência selecionando as preferências."}
-                                    {step === 6 && "Revise todas as informações antes de confirmar."}
+                            <div>
+                                <p className="font-medium text-foreground">Foto do Hóspede</p>
+                                <p className="text-sm text-muted-foreground">
+                                    Opcional - JPG, PNG ou WEBP
                                 </p>
                             </div>
                         </div>
-                    </div>
 
-                    {/* Right Content */}
-                    <div className="flex-1 flex flex-col min-w-0">
-                        <DialogHeader className="p-6 pb-0 lg:hidden">
-                            <DialogTitle className="flex items-center gap-3">
-                                <div className="p-2 rounded-lg bg-primary/10">
-                                    <UserCheck className="w-5 h-5 text-primary" />
+                        {/* Personal/Company Info */}
+                        {personType === "physical" ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="md:col-span-2">
+                                    <Label>Nome Completo *</Label>
+                                    <div className="relative mt-1.5">
+                                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            value={formData.name}
+                                            onChange={(e) => setFormData({ ...formData, name: e.target.value.toUpperCase() })}
+                                            placeholder="Digite o nome completo"
+                                            className="pl-10"
+                                        />
+                                    </div>
                                 </div>
                                 <div>
-                                    <span className="block">{guestToEdit ? "Editar Hóspede" : "Novo Hóspede"}</span>
-                                    <span className="text-sm font-normal text-muted-foreground">
-                                        Etapa {step} de {steps.length}: {steps[step - 1].title}
-                                    </span>
+                                    <Label>CPF *</Label>
+                                    <div className="relative mt-1.5">
+                                        <FileText className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            value={formData.document}
+                                            onChange={(e) => setFormData({ ...formData, document: formatCPF(e.target.value) })}
+                                            placeholder="000.000.000-00"
+                                            maxLength={14}
+                                            className="pl-10"
+                                        />
+                                    </div>
                                 </div>
-                            </DialogTitle>
-                        </DialogHeader>
-
-                        {/* Mobile Progress */}
-                        <div className="px-6 py-3 lg:hidden">
-                            <div className="flex gap-1">
-                                {steps.map((s) => (
-                                    <div
-                                        key={s.number}
-                                        className={`flex-1 h-1.5 rounded-full transition-all ${s.number <= step ? "bg-primary" : "bg-muted"
-                                            }`}
+                                <div>
+                                    <Label>Data de Nascimento</Label>
+                                    <div className="relative mt-1.5">
+                                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            type="date"
+                                            value={formData.birthDate}
+                                            onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })}
+                                            className="pl-10"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label>Gênero</Label>
+                                    <Select value={formData.gender} onValueChange={(v) => setFormData({ ...formData, gender: v })}>
+                                        <SelectTrigger className="mt-1.5">
+                                            <SelectValue placeholder="Selecione" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="male">Masculino</SelectItem>
+                                            <SelectItem value="female">Feminino</SelectItem>
+                                            <SelectItem value="other">Outro</SelectItem>
+                                            <SelectItem value="prefer-not">Prefiro não informar</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div>
+                                    <Label>Nacionalidade</Label>
+                                    <Select value={formData.nationality} onValueChange={(v) => setFormData({ ...formData, nationality: v })}>
+                                        <SelectTrigger className="mt-1.5">
+                                            <SelectValue placeholder="Selecione" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {countries.map((c) => (
+                                                <SelectItem key={c} value={c}>{c}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div>
+                                    <Label>Profissão</Label>
+                                    <div className="relative mt-1.5">
+                                        <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            value={formData.occupation}
+                                            onChange={(e) => setFormData({ ...formData, occupation: e.target.value })}
+                                            placeholder="Ex: Engenheiro"
+                                            className="pl-10"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label>Empresa</Label>
+                                    <div className="relative mt-1.5">
+                                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            value={formData.companyName}
+                                            onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                                            placeholder="Ex: Google"
+                                            className="pl-10"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="md:col-span-2">
+                                    <Label>Razão Social *</Label>
+                                    <div className="relative mt-1.5">
+                                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            value={formData.companyName}
+                                            onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                                            placeholder="Nome da empresa"
+                                            className="pl-10"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label>Nome Fantasia</Label>
+                                    <Input
+                                        value={formData.tradeName}
+                                        onChange={(e) => setFormData({ ...formData, tradeName: e.target.value })}
+                                        placeholder="Nome fantasia"
+                                        className="mt-1.5"
                                     />
+                                </div>
+                                <div>
+                                    <Label>CNPJ *</Label>
+                                    <div className="relative mt-1.5">
+                                        <FileText className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            value={formData.cnpj}
+                                            onChange={(e) => setFormData({ ...formData, cnpj: formatCNPJ(e.target.value) })}
+                                            placeholder="00.000.000/0000-00"
+                                            maxLength={18}
+                                            className="pl-10"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label>Inscrição Estadual</Label>
+                                    <Input
+                                        value={formData.stateRegistration}
+                                        onChange={(e) => setFormData({ ...formData, stateRegistration: e.target.value })}
+                                        placeholder="Inscrição estadual"
+                                        className="mt-1.5"
+                                    />
+                                </div>
+                                <div>
+                                    <Label>Nome do Contato</Label>
+                                    <div className="relative mt-1.5">
+                                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                        <Input
+                                            value={formData.contactName}
+                                            onChange={(e) => setFormData({ ...formData, contactName: e.target.value })}
+                                            placeholder="Pessoa de contato"
+                                            className="pl-10"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Step 2: Contact */}
+                {step === 2 && (
+                    <div className="space-y-6">
+                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                            <div className="flex items-center gap-3">
+                                <MessageSquare className="w-5 h-5 text-slate-600" />
+                                <div>
+                                    <p className="font-medium text-foreground">Informações de Contato</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Preencha os dados para comunicação com o hóspede
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="md:col-span-2">
+                                <Label>E-mail Principal *</Label>
+                                <div className="relative mt-1.5">
+                                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                    <Input
+                                        type="email"
+                                        value={formData.email}
+                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        placeholder="email@exemplo.com"
+                                        className="pl-10"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <Label>Telefone Principal *</Label>
+                                <div className="relative mt-1.5">
+                                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                    <Input
+                                        value={formData.phone}
+                                        onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })}
+                                        placeholder="(00) 00000-0000"
+                                        maxLength={15}
+                                        className="pl-10"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <Label>WhatsApp</Label>
+                                <div className="relative mt-1.5">
+                                    <MessageSquare className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                    <Input
+                                        value={formData.whatsapp}
+                                        onChange={(e) => setFormData({ ...formData, whatsapp: formatPhone(e.target.value) })}
+                                        placeholder="(00) 00000-0000"
+                                        maxLength={15}
+                                        className="pl-10"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Password Section */}
+                        <div className="space-y-4">
+                            <Label className="text-base font-semibold">Senha de Acesso ao Portal</Label>
+                            <div className="p-4 rounded-xl bg-secondary/50 border border-border">
+                                <p className="text-sm text-muted-foreground mb-4">
+                                    Configure uma senha para que o hóspede possa acessar o Portal do Hóspede
+                                </p>
+
+                                {/* Password Mode Selection */}
+                                <div className="grid grid-cols-2 gap-3 mb-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPasswordMode("manual")}
+                                        className={`p-3 rounded-lg border-2 transition-all text-left ${passwordMode === "manual"
+                                            ? "border-slate-900 bg-slate-50"
+                                            : "border-slate-200 hover:border-slate-400"
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <Lock className="w-4 h-4" />
+                                            <span className="font-medium text-sm">Manual</span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">Digite uma senha</p>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setPasswordMode("auto");
+                                            const generated = generatePassword();
+                                            setGeneratedPassword(generated);
+                                            setFormData({ ...formData, password: generated });
+                                        }}
+                                        className={`p-3 rounded-lg border-2 transition-all text-left ${passwordMode === "auto"
+                                            ? "border-slate-900 bg-slate-50"
+                                            : "border-slate-200 hover:border-slate-400"
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <Key className="w-4 h-4" />
+                                            <span className="font-medium text-sm">Automática</span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">Gerar senha segura</p>
+                                    </button>
+                                </div>
+
+                                {/* Password Input */}
+                                {passwordMode === "manual" ? (
+                                    <div>
+                                        <Label>Senha</Label>
+                                        <div className="relative mt-1.5">
+                                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                            <Input
+                                                type={showPassword ? "text" : "password"}
+                                                value={formData.password}
+                                                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                                                placeholder="Digite uma senha segura"
+                                                className="pl-10 pr-10"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowPassword(!showPassword)}
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                            >
+                                                {showPassword ? (
+                                                    <EyeOff className="w-4 h-4" />
+                                                ) : (
+                                                    <Eye className="w-4 h-4" />
+                                                )}
+                                            </button>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground mt-1">
+                                            Mínimo 6 caracteres. Deixe em branco se não quiser definir senha agora.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <Label className="text-slate-700">Senha Gerada</Label>
+                                            <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-300">
+                                                <Shield className="w-3 h-3 mr-1" />
+                                                Segura
+                                            </Badge>
+                                        </div>
+                                        <div className="relative">
+                                            <Input
+                                                type={showPassword ? "text" : "password"}
+                                                value={generatedPassword}
+                                                readOnly
+                                                className="pr-20 font-mono bg-white"
+                                            />
+                                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowPassword(!showPassword)}
+                                                    className="p-1.5 rounded hover:bg-slate-100"
+                                                >
+                                                    {showPassword ? (
+                                                        <EyeOff className="w-4 h-4" />
+                                                    ) : (
+                                                        <Eye className="w-4 h-4" />
+                                                    )}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        navigator.clipboard.writeText(generatedPassword);
+                                                        toast.success("Senha copiada!");
+                                                    }}
+                                                    className="p-1.5 rounded hover:bg-slate-100"
+                                                >
+                                                    <CreditCard className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-slate-700 mt-2">
+                                            ⚠️ Anote esta senha! Ela será necessária para o hóspede acessar o portal.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Communication Preferences */}
+                        <div className="space-y-4">
+                            <Label className="text-base font-semibold">Preferências de Comunicação</Label>
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-card">
+                                    <div className="flex items-center gap-3">
+                                        <Mail className="w-5 h-5 text-muted-foreground" />
+                                        <div>
+                                            <p className="font-medium">E-mail Marketing</p>
+                                            <p className="text-sm text-muted-foreground">Receber promoções e novidades</p>
+                                        </div>
+                                    </div>
+                                    <Switch
+                                        checked={formData.emailMarketing}
+                                        onCheckedChange={(c) => setFormData({ ...formData, emailMarketing: c })}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-card">
+                                    <div className="flex items-center gap-3">
+                                        <Phone className="w-5 h-5 text-muted-foreground" />
+                                        <div>
+                                            <p className="font-medium">Notificações SMS</p>
+                                            <p className="text-sm text-muted-foreground">Atualizações de reserva por SMS</p>
+                                        </div>
+                                    </div>
+                                    <Switch
+                                        checked={formData.smsNotifications}
+                                        onCheckedChange={(c) => setFormData({ ...formData, smsNotifications: c })}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-card">
+                                    <div className="flex items-center gap-3">
+                                        <MessageSquare className="w-5 h-5 text-muted-foreground" />
+                                        <div>
+                                            <p className="font-medium">WhatsApp</p>
+                                            <p className="text-sm text-muted-foreground">Comunicação via WhatsApp</p>
+                                        </div>
+                                    </div>
+                                    <Switch
+                                        checked={formData.whatsappNotifications}
+                                        onCheckedChange={(c) => setFormData({ ...formData, whatsappNotifications: c })}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Emergency Contact */}
+                        <div className="space-y-4">
+                            <div className="flex items-center gap-2">
+                                <Shield className="w-5 h-5 text-destructive" />
+                                <Label className="text-base font-semibold">Contato de Emergência</Label>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <Label>Nome</Label>
+                                    <Input
+                                        value={formData.emergencyName}
+                                        onChange={(e) => setFormData({ ...formData, emergencyName: e.target.value })}
+                                        placeholder="Nome do contato"
+                                        className="mt-1.5"
+                                    />
+                                </div>
+                                <div>
+                                    <Label>Telefone</Label>
+                                    <Input
+                                        value={formData.emergencyPhone}
+                                        onChange={(e) => setFormData({ ...formData, emergencyPhone: e.target.value })}
+                                        placeholder="(00) 00000-0000"
+                                        className="mt-1.5"
+                                    />
+                                </div>
+                                <div>
+                                    <Label>Parentesco</Label>
+                                    <Select
+                                        value={formData.emergencyRelation}
+                                        onValueChange={(v) => setFormData({ ...formData, emergencyRelation: v })}
+                                    >
+                                        <SelectTrigger className="mt-1.5">
+                                            <SelectValue placeholder="Selecione" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="spouse">Cônjuge</SelectItem>
+                                            <SelectItem value="parent">Pai/Mãe</SelectItem>
+                                            <SelectItem value="sibling">Irmão(ã)</SelectItem>
+                                            <SelectItem value="child">Filho(a)</SelectItem>
+                                            <SelectItem value="friend">Amigo(a)</SelectItem>
+                                            <SelectItem value="other">Outro</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Step 3: Address */}
+                {step === 3 && (
+                    <div className="space-y-6">
+                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                            <div className="flex items-center gap-3">
+                                <MapPin className="w-5 h-5 text-slate-600" />
+                                <div>
+                                    <p className="font-medium text-foreground">Endereço Completo</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Digite o CEP para preenchimento automático
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <Label>CEP *</Label>
+                                <Input
+                                    value={formData.cep}
+                                    onChange={(e) => {
+                                        const cep = e.target.value.replace(/\D/g, "");
+                                        setFormData({ ...formData, cep });
+                                        if (cep.length === 8) fetchCEP(cep);
+                                    }}
+                                    placeholder="00000-000"
+                                    className="mt-1.5"
+                                />
+                            </div>
+                            <div className="md:col-span-2">
+                                <Label>Logradouro *</Label>
+                                <Input
+                                    value={formData.street}
+                                    onChange={(e) => setFormData({ ...formData, street: e.target.value })}
+                                    placeholder="Rua, Avenida, etc."
+                                    className="mt-1.5"
+                                />
+                            </div>
+                            <div>
+                                <Label>Número *</Label>
+                                <Input
+                                    value={formData.number}
+                                    onChange={(e) => setFormData({ ...formData, number: e.target.value })}
+                                    placeholder="Nº"
+                                    className="mt-1.5"
+                                />
+                            </div>
+                            <div className="md:col-span-2">
+                                <Label>Complemento</Label>
+                                <Input
+                                    value={formData.complement}
+                                    onChange={(e) => setFormData({ ...formData, complement: e.target.value })}
+                                    placeholder="Apto, Sala, Bloco..."
+                                    className="mt-1.5"
+                                />
+                            </div>
+                            <div>
+                                <Label>Bairro *</Label>
+                                <Input
+                                    value={formData.neighborhood}
+                                    onChange={(e) => setFormData({ ...formData, neighborhood: e.target.value })}
+                                    placeholder="Bairro"
+                                    className="mt-1.5"
+                                />
+                            </div>
+                            <div>
+                                <Label>Cidade *</Label>
+                                <Input
+                                    value={formData.city}
+                                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                                    placeholder="Cidade"
+                                    className="mt-1.5"
+                                />
+                            </div>
+                            <div>
+                                <Label>Estado *</Label>
+                                <Select value={formData.state} onValueChange={(v) => setFormData({ ...formData, state: v })}>
+                                    <SelectTrigger className="mt-1.5">
+                                        <SelectValue placeholder="UF" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {brazilianStates.map((s) => (
+                                            <SelectItem key={s} value={s}>{s}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div>
+                                <Label>País</Label>
+                                <Select value={formData.country} onValueChange={(v) => setFormData({ ...formData, country: v })}>
+                                    <SelectTrigger className="mt-1.5">
+                                        <SelectValue placeholder="Selecione" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {countries.map((c) => (
+                                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Step 4: Loyalty */}
+                {step === 4 && (
+                    <div className="space-y-6">
+                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                            <div className="flex items-center gap-3">
+                                <Award className="w-5 h-5 text-slate-600" />
+                                <div>
+                                    <p className="font-medium text-foreground">Programa de Fidelidade</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Configure o nível e tags do hóspede
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Tier Selection */}
+                        <div>
+                            <Label className="text-base font-semibold mb-4 block">Nível de Fidelidade</Label>
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                {loyaltyTiers.map((tier) => (
+                                    <button
+                                        key={tier.value}
+                                        type="button"
+                                        onClick={() => setFormData({ ...formData, tier: tier.value })}
+                                        className={`p-4 rounded-xl border-2 transition-all text-center ${formData.tier === tier.value
+                                            ? "border-slate-900 bg-slate-50"
+                                            : "border-slate-200 hover:border-slate-400"
+                                            }`}
+                                    >
+                                        <div className={`w-14 h-14 rounded-xl bg-slate-100 flex items-center justify-center text-2xl mx-auto mb-2`}>
+                                            {tier.icon}
+                                        </div>
+                                        <p className="font-semibold text-foreground">{tier.label}</p>
+                                    </button>
                                 ))}
                             </div>
                         </div>
 
-                        <ScrollArea className="flex-1 px-6">
-                            <div className="py-6 space-y-6">
-                                {/* Step 1: Type & Identification */}
-                                {step === 1 && (
-                                    <div className="space-y-6">
-                                        {/* Person Type Selection */}
-                                        <div>
-                                            <Label className="text-base font-semibold mb-4 block">Tipo de Pessoa</Label>
-                                            <div className="grid grid-cols-2 gap-4">
-                                                {personTypes.map((type) => {
-                                                    const Icon = type.icon;
-                                                    return (
-                                                        <button
-                                                            key={type.value}
-                                                            type="button"
-                                                            onClick={() => setPersonType(type.value)}
-                                                            className={`p-5 rounded-xl border-2 transition-all text-left ${personType === type.value
-                                                                ? "border-primary bg-primary/5 shadow-lg"
-                                                                : "border-border hover:border-primary/50"
-                                                                }`}
-                                                        >
-                                                            <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-3 ${personType === type.value
-                                                                ? "bg-primary text-primary-foreground"
-                                                                : "bg-secondary"
-                                                                }`}>
-                                                                <Icon className="w-6 h-6" />
-                                                            </div>
-                                                            <p className="font-semibold text-foreground">{type.label}</p>
-                                                            <p className="text-sm text-muted-foreground">{type.description}</p>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
+                        {/* Member Since */}
+                        <div className="max-w-xs">
+                            <Label>Membro Desde</Label>
+                            <div className="relative mt-1.5">
+                                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                <Input
+                                    type="date"
+                                    value={formData.memberSince}
+                                    onChange={(e) => setFormData({ ...formData, memberSince: e.target.value })}
+                                    className="pl-10"
+                                />
+                            </div>
+                        </div>
 
-                                        {/* Photo Upload */}
-                                        <div className="flex items-center gap-6">
-                                            <div className="relative">
-                                                <div className={`w-28 h-28 rounded-2xl overflow-hidden border-2 border-dashed ${photoPreview ? "border-primary" : "border-border"
-                                                    } flex items-center justify-center bg-secondary/50`}>
-                                                    {photoPreview ? (
-                                                        <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
-                                                    ) : (
-                                                        <Camera className="w-8 h-8 text-muted-foreground" />
-                                                    )}
-                                                </div>
-                                                <label className="absolute -bottom-2 -right-2 p-2 rounded-full bg-primary text-primary-foreground cursor-pointer hover:bg-primary/90 transition-colors shadow-lg">
-                                                    <Upload className="w-4 h-4" />
-                                                    <input
-                                                        type="file"
-                                                        accept="image/*"
-                                                        onChange={handlePhotoUpload}
-                                                        className="hidden"
-                                                    />
-                                                </label>
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-foreground">Foto do Hóspede</p>
-                                                <p className="text-sm text-muted-foreground">
-                                                    Opcional - JPG, PNG ou WEBP
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        {/* Personal/Company Info */}
-                                        {personType === "physical" ? (
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <div className="md:col-span-2">
-                                                    <Label>Nome Completo *</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            value={formData.name}
-                                                            onChange={(e) => setFormData({ ...formData, name: e.target.value.toUpperCase() })}
-                                                            placeholder="Digite o nome completo"
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <Label>CPF *</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <FileText className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            value={formData.document}
-                                                            onChange={(e) => setFormData({ ...formData, document: formatCPF(e.target.value) })}
-                                                            placeholder="000.000.000-00"
-                                                            maxLength={14}
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <Label>Data de Nascimento</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            type="date"
-                                                            value={formData.birthDate}
-                                                            onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })}
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <Label>Gênero</Label>
-                                                    <Select value={formData.gender} onValueChange={(v) => setFormData({ ...formData, gender: v })}>
-                                                        <SelectTrigger className="mt-1.5">
-                                                            <SelectValue placeholder="Selecione" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectItem value="male">Masculino</SelectItem>
-                                                            <SelectItem value="female">Feminino</SelectItem>
-                                                            <SelectItem value="other">Outro</SelectItem>
-                                                            <SelectItem value="prefer-not">Prefiro não informar</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                                <div>
-                                                    <Label>Nacionalidade</Label>
-                                                    <Select value={formData.nationality} onValueChange={(v) => setFormData({ ...formData, nationality: v })}>
-                                                        <SelectTrigger className="mt-1.5">
-                                                            <SelectValue placeholder="Selecione" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {countries.map((c) => (
-                                                                <SelectItem key={c} value={c}>{c}</SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                                <div>
-                                                    <Label>Profissão</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            value={formData.occupation}
-                                                            onChange={(e) => setFormData({ ...formData, occupation: e.target.value })}
-                                                            placeholder="Ex: Engenheiro"
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <Label>Empresa</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            value={formData.companyName}
-                                                            onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-                                                            placeholder="Ex: Google"
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <div className="md:col-span-2">
-                                                    <Label>Razão Social *</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            value={formData.companyName}
-                                                            onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-                                                            placeholder="Nome da empresa"
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <Label>Nome Fantasia</Label>
-                                                    <Input
-                                                        value={formData.tradeName}
-                                                        onChange={(e) => setFormData({ ...formData, tradeName: e.target.value })}
-                                                        placeholder="Nome fantasia"
-                                                        className="mt-1.5"
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <Label>CNPJ *</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <FileText className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            value={formData.cnpj}
-                                                            onChange={(e) => setFormData({ ...formData, cnpj: formatCNPJ(e.target.value) })}
-                                                            placeholder="00.000.000/0000-00"
-                                                            maxLength={18}
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <Label>Inscrição Estadual</Label>
-                                                    <Input
-                                                        value={formData.stateRegistration}
-                                                        onChange={(e) => setFormData({ ...formData, stateRegistration: e.target.value })}
-                                                        placeholder="Inscrição estadual"
-                                                        className="mt-1.5"
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <Label>Nome do Contato</Label>
-                                                    <div className="relative mt-1.5">
-                                                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                        <Input
-                                                            value={formData.contactName}
-                                                            onChange={(e) => setFormData({ ...formData, contactName: e.target.value })}
-                                                            placeholder="Pessoa de contato"
-                                                            className="pl-10"
-                                                        />
-                                                    </div>
-                                                </div>
-                                            </div>
+                        {/* Tags */}
+                        <div>
+                            <Label className="text-base font-semibold mb-4 block">Tags do Hóspede</Label>
+                            <div className="flex flex-wrap gap-2">
+                                {guestTags.map((tag) => (
+                                    <button
+                                        key={tag.value}
+                                        type="button"
+                                        onClick={() => toggleTag(tag.value)}
+                                        className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${selectedTags.includes(tag.value)
+                                            ? "bg-slate-900 text-white"
+                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                            }`}
+                                    >
+                                        {selectedTags.includes(tag.value) && (
+                                            <Check className="w-3.5 h-3.5 inline mr-1.5" />
                                         )}
-                                    </div>
-                                )}
+                                        {tag.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
-                                {/* Step 2: Contact */}
-                                {step === 2 && (
-                                    <div className="space-y-6">
-                                        <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
-                                            <div className="flex items-center gap-3">
-                                                <MessageSquare className="w-5 h-5 text-primary" />
-                                                <div>
-                                                    <p className="font-medium text-foreground">Informações de Contato</p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        Preencha os dados para comunicação com o hóspede
-                                                    </p>
-                                                </div>
-                                            </div>
+                {/* Step 5: Preferences */}
+                {step === 5 && (
+                    <div className="space-y-6">
+                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                            <div className="flex items-center gap-3">
+                                <Heart className="w-5 h-5 text-slate-600" />
+                                <div>
+                                    <p className="font-medium text-foreground">Preferências do Hóspede</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Personalize a experiência selecionando as preferências
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-6">
+                            {preferenceCategories.map((category) => {
+                                const CategoryIcon = category.icon;
+                                return (
+                                    <div key={category.category}>
+                                        <div className="flex items-center gap-2 mb-3">
+                                            <CategoryIcon className="w-5 h-5 text-slate-600" />
+                                            <Label className="text-base font-semibold">{category.category}</Label>
                                         </div>
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                            <div className="md:col-span-2">
-                                                <Label>E-mail Principal *</Label>
-                                                <div className="relative mt-1.5">
-                                                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                    <Input
-                                                        type="email"
-                                                        value={formData.email}
-                                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                                        placeholder="email@exemplo.com"
-                                                        className="pl-10"
-                                                    />
-                                                </div>
-                                            </div>
-                                            <div>
-                                                <Label>Telefone Principal *</Label>
-                                                <div className="relative mt-1.5">
-                                                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                    <Input
-                                                        value={formData.phone}
-                                                        onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })}
-                                                        placeholder="(00) 00000-0000"
-                                                        maxLength={15}
-                                                        className="pl-10"
-                                                    />
-                                                </div>
-                                            </div>
-                                            <div>
-                                                <Label>WhatsApp</Label>
-                                                <div className="relative mt-1.5">
-                                                    <MessageSquare className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                    <Input
-                                                        value={formData.whatsapp}
-                                                        onChange={(e) => setFormData({ ...formData, whatsapp: formatPhone(e.target.value) })}
-                                                        placeholder="(00) 00000-0000"
-                                                        maxLength={15}
-                                                        className="pl-10"
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Password Section */}
-                                        <div className="space-y-4">
-                                            <Label className="text-base font-semibold">Senha de Acesso ao Portal</Label>
-                                            <div className="p-4 rounded-xl bg-secondary/50 border border-border">
-                                                <p className="text-sm text-muted-foreground mb-4">
-                                                    Configure uma senha para que o hóspede possa acessar o Portal do Hóspede
-                                                </p>
-
-                                                {/* Password Mode Selection */}
-                                                <div className="grid grid-cols-2 gap-3 mb-4">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPasswordMode("manual")}
-                                                        className={`p-3 rounded-lg border-2 transition-all text-left ${passwordMode === "manual"
-                                                            ? "border-primary bg-primary/5"
-                                                            : "border-border hover:border-primary/50"
-                                                            }`}
-                                                    >
-                                                        <div className="flex items-center gap-2 mb-1">
-                                                            <Lock className="w-4 h-4" />
-                                                            <span className="font-medium text-sm">Manual</span>
-                                                        </div>
-                                                        <p className="text-xs text-muted-foreground">Digite uma senha</p>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setPasswordMode("auto");
-                                                            const generated = generatePassword();
-                                                            setGeneratedPassword(generated);
-                                                            setFormData({ ...formData, password: generated });
-                                                        }}
-                                                        className={`p-3 rounded-lg border-2 transition-all text-left ${passwordMode === "auto"
-                                                            ? "border-primary bg-primary/5"
-                                                            : "border-border hover:border-primary/50"
-                                                            }`}
-                                                    >
-                                                        <div className="flex items-center gap-2 mb-1">
-                                                            <Key className="w-4 h-4" />
-                                                            <span className="font-medium text-sm">Automática</span>
-                                                        </div>
-                                                        <p className="text-xs text-muted-foreground">Gerar senha segura</p>
-                                                    </button>
-                                                </div>
-
-                                                {/* Password Input */}
-                                                {passwordMode === "manual" ? (
-                                                    <div>
-                                                        <Label>Senha</Label>
-                                                        <div className="relative mt-1.5">
-                                                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                            <Input
-                                                                type={showPassword ? "text" : "password"}
-                                                                value={formData.password}
-                                                                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                                                placeholder="Digite uma senha segura"
-                                                                className="pl-10 pr-10"
-                                                            />
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setShowPassword(!showPassword)}
-                                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                                                            >
-                                                                {showPassword ? (
-                                                                    <EyeOff className="w-4 h-4" />
-                                                                ) : (
-                                                                    <Eye className="w-4 h-4" />
-                                                                )}
-                                                            </button>
-                                                        </div>
-                                                        <p className="text-xs text-muted-foreground mt-1">
-                                                            Mínimo 6 caracteres. Deixe em branco se não quiser definir senha agora.
-                                                        </p>
-                                                    </div>
-                                                ) : (
-                                                    <div className="p-4 rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900">
-                                                        <div className="flex items-center justify-between mb-2">
-                                                            <Label className="text-green-700 dark:text-green-400">Senha Gerada</Label>
-                                                            <Badge variant="outline" className="bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-300 dark:border-green-800">
-                                                                <Shield className="w-3 h-3 mr-1" />
-                                                                Segura
-                                                            </Badge>
-                                                        </div>
-                                                        <div className="relative">
-                                                            <Input
-                                                                type={showPassword ? "text" : "password"}
-                                                                value={generatedPassword}
-                                                                readOnly
-                                                                className="pr-20 font-mono bg-white dark:bg-gray-950"
-                                                            />
-                                                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setShowPassword(!showPassword)}
-                                                                    className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
-                                                                >
-                                                                    {showPassword ? (
-                                                                        <EyeOff className="w-4 h-4" />
-                                                                    ) : (
-                                                                        <Eye className="w-4 h-4" />
-                                                                    )}
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        navigator.clipboard.writeText(generatedPassword);
-                                                                        toast.success("Senha copiada!");
-                                                                    }}
-                                                                    className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
-                                                                >
-                                                                    <CreditCard className="w-4 h-4" />
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                        <p className="text-xs text-green-700 dark:text-green-400 mt-2">
-                                                            ⚠️ Anote esta senha! Ela será necessária para o hóspede acessar o portal.
-                                                        </p>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {/* Communication Preferences */}
-                                        <div className="space-y-4">
-                                            <Label className="text-base font-semibold">Preferências de Comunicação</Label>
-                                            <div className="space-y-3">
-                                                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-card">
-                                                    <div className="flex items-center gap-3">
-                                                        <Mail className="w-5 h-5 text-muted-foreground" />
-                                                        <div>
-                                                            <p className="font-medium">E-mail Marketing</p>
-                                                            <p className="text-sm text-muted-foreground">Receber promoções e novidades</p>
-                                                        </div>
-                                                    </div>
-                                                    <Switch
-                                                        checked={formData.emailMarketing}
-                                                        onCheckedChange={(c) => setFormData({ ...formData, emailMarketing: c })}
-                                                    />
-                                                </div>
-                                                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-card">
-                                                    <div className="flex items-center gap-3">
-                                                        <Phone className="w-5 h-5 text-muted-foreground" />
-                                                        <div>
-                                                            <p className="font-medium">Notificações SMS</p>
-                                                            <p className="text-sm text-muted-foreground">Atualizações de reserva por SMS</p>
-                                                        </div>
-                                                    </div>
-                                                    <Switch
-                                                        checked={formData.smsNotifications}
-                                                        onCheckedChange={(c) => setFormData({ ...formData, smsNotifications: c })}
-                                                    />
-                                                </div>
-                                                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-card">
-                                                    <div className="flex items-center gap-3">
-                                                        <MessageSquare className="w-5 h-5 text-muted-foreground" />
-                                                        <div>
-                                                            <p className="font-medium">WhatsApp</p>
-                                                            <p className="text-sm text-muted-foreground">Comunicação via WhatsApp</p>
-                                                        </div>
-                                                    </div>
-                                                    <Switch
-                                                        checked={formData.whatsappNotifications}
-                                                        onCheckedChange={(c) => setFormData({ ...formData, whatsappNotifications: c })}
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Emergency Contact */}
-                                        <div className="space-y-4">
-                                            <div className="flex items-center gap-2">
-                                                <Shield className="w-5 h-5 text-destructive" />
-                                                <Label className="text-base font-semibold">Contato de Emergência</Label>
-                                            </div>
-                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                <div>
-                                                    <Label>Nome</Label>
-                                                    <Input
-                                                        value={formData.emergencyName}
-                                                        onChange={(e) => setFormData({ ...formData, emergencyName: e.target.value })}
-                                                        placeholder="Nome do contato"
-                                                        className="mt-1.5"
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <Label>Telefone</Label>
-                                                    <Input
-                                                        value={formData.emergencyPhone}
-                                                        onChange={(e) => setFormData({ ...formData, emergencyPhone: e.target.value })}
-                                                        placeholder="(00) 00000-0000"
-                                                        className="mt-1.5"
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <Label>Parentesco</Label>
-                                                    <Select
-                                                        value={formData.emergencyRelation}
-                                                        onValueChange={(v) => setFormData({ ...formData, emergencyRelation: v })}
-                                                    >
-                                                        <SelectTrigger className="mt-1.5">
-                                                            <SelectValue placeholder="Selecione" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectItem value="spouse">Cônjuge</SelectItem>
-                                                            <SelectItem value="parent">Pai/Mãe</SelectItem>
-                                                            <SelectItem value="sibling">Irmão(ã)</SelectItem>
-                                                            <SelectItem value="child">Filho(a)</SelectItem>
-                                                            <SelectItem value="friend">Amigo(a)</SelectItem>
-                                                            <SelectItem value="other">Outro</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Step 3: Address */}
-                                {step === 3 && (
-                                    <div className="space-y-6">
-                                        <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
-                                            <div className="flex items-center gap-3">
-                                                <MapPin className="w-5 h-5 text-primary" />
-                                                <div>
-                                                    <p className="font-medium text-foreground">Endereço Completo</p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        Digite o CEP para preenchimento automático
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                            <div>
-                                                <Label>CEP *</Label>
-                                                <Input
-                                                    value={formData.cep}
-                                                    onChange={(e) => {
-                                                        const cep = e.target.value.replace(/\D/g, "");
-                                                        setFormData({ ...formData, cep });
-                                                        if (cep.length === 8) fetchCEP(cep);
-                                                    }}
-                                                    placeholder="00000-000"
-                                                    className="mt-1.5"
-                                                />
-                                            </div>
-                                            <div className="md:col-span-2">
-                                                <Label>Logradouro *</Label>
-                                                <Input
-                                                    value={formData.street}
-                                                    onChange={(e) => setFormData({ ...formData, street: e.target.value })}
-                                                    placeholder="Rua, Avenida, etc."
-                                                    className="mt-1.5"
-                                                />
-                                            </div>
-                                            <div>
-                                                <Label>Número *</Label>
-                                                <Input
-                                                    value={formData.number}
-                                                    onChange={(e) => setFormData({ ...formData, number: e.target.value })}
-                                                    placeholder="Nº"
-                                                    className="mt-1.5"
-                                                />
-                                            </div>
-                                            <div className="md:col-span-2">
-                                                <Label>Complemento</Label>
-                                                <Input
-                                                    value={formData.complement}
-                                                    onChange={(e) => setFormData({ ...formData, complement: e.target.value })}
-                                                    placeholder="Apto, Sala, Bloco..."
-                                                    className="mt-1.5"
-                                                />
-                                            </div>
-                                            <div>
-                                                <Label>Bairro *</Label>
-                                                <Input
-                                                    value={formData.neighborhood}
-                                                    onChange={(e) => setFormData({ ...formData, neighborhood: e.target.value })}
-                                                    placeholder="Bairro"
-                                                    className="mt-1.5"
-                                                />
-                                            </div>
-                                            <div>
-                                                <Label>Cidade *</Label>
-                                                <Input
-                                                    value={formData.city}
-                                                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                                                    placeholder="Cidade"
-                                                    className="mt-1.5"
-                                                />
-                                            </div>
-                                            <div>
-                                                <Label>Estado *</Label>
-                                                <Select value={formData.state} onValueChange={(v) => setFormData({ ...formData, state: v })}>
-                                                    <SelectTrigger className="mt-1.5">
-                                                        <SelectValue placeholder="UF" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {brazilianStates.map((s) => (
-                                                            <SelectItem key={s} value={s}>{s}</SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                            <div>
-                                                <Label>País</Label>
-                                                <Select value={formData.country} onValueChange={(v) => setFormData({ ...formData, country: v })}>
-                                                    <SelectTrigger className="mt-1.5">
-                                                        <SelectValue placeholder="Selecione" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {countries.map((c) => (
-                                                            <SelectItem key={c} value={c}>{c}</SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Step 4: Loyalty */}
-                                {step === 4 && (
-                                    <div className="space-y-6">
-                                        <div className="p-4 rounded-xl bg-gradient-to-r from-purple-500/10 to-pink-500/10 border border-purple-500/20">
-                                            <div className="flex items-center gap-3">
-                                                <Award className="w-5 h-5 text-purple-500" />
-                                                <div>
-                                                    <p className="font-medium text-foreground">Programa de Fidelidade</p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        Configure o nível e tags do hóspede
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Tier Selection */}
-                                        <div>
-                                            <Label className="text-base font-semibold mb-4 block">Nível de Fidelidade</Label>
-                                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                                {loyaltyTiers.map((tier) => (
-                                                    <button
-                                                        key={tier.value}
-                                                        type="button"
-                                                        onClick={() => setFormData({ ...formData, tier: tier.value })}
-                                                        className={`p-4 rounded-xl border-2 transition-all text-center ${formData.tier === tier.value
-                                                            ? "border-primary shadow-lg scale-105"
-                                                            : "border-border hover:border-primary/50"
-                                                            }`}
-                                                    >
-                                                        <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${tier.color} flex items-center justify-center text-2xl mx-auto mb-2`}>
-                                                            {tier.icon}
-                                                        </div>
-                                                        <p className="font-semibold text-foreground">{tier.label}</p>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        {/* Member Since */}
-                                        <div className="max-w-xs">
-                                            <Label>Membro Desde</Label>
-                                            <div className="relative mt-1.5">
-                                                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                                <Input
-                                                    type="date"
-                                                    value={formData.memberSince}
-                                                    onChange={(e) => setFormData({ ...formData, memberSince: e.target.value })}
-                                                    className="pl-10"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        {/* Tags */}
-                                        <div>
-                                            <Label className="text-base font-semibold mb-4 block">Tags do Hóspede</Label>
-                                            <div className="flex flex-wrap gap-2">
-                                                {guestTags.map((tag) => (
-                                                    <button
-                                                        key={tag.value}
-                                                        type="button"
-                                                        onClick={() => toggleTag(tag.value)}
-                                                        className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${selectedTags.includes(tag.value)
-                                                            ? `${tag.color} text-white shadow-lg`
-                                                            : "bg-secondary text-muted-foreground hover:bg-secondary/80"
-                                                            }`}
-                                                    >
-                                                        {selectedTags.includes(tag.value) && (
-                                                            <Check className="w-3.5 h-3.5 inline mr-1.5" />
-                                                        )}
-                                                        {tag.label}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Step 5: Preferences */}
-                                {step === 5 && (
-                                    <div className="space-y-6">
-                                        <div className="p-4 rounded-xl bg-pink-500/10 border border-pink-500/20">
-                                            <div className="flex items-center gap-3">
-                                                <Heart className="w-5 h-5 text-pink-500" />
-                                                <div>
-                                                    <p className="font-medium text-foreground">Preferências do Hóspede</p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        Personalize a experiência selecionando as preferências
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-6">
-                                            {preferenceCategories.map((category) => {
-                                                const CategoryIcon = category.icon;
+                                        <div className="flex flex-wrap gap-2">
+                                            {category.preferences.map((pref) => {
+                                                const PrefIcon = pref.icon;
+                                                const isSelected = selectedPreferences.includes(pref.id);
                                                 return (
-                                                    <div key={category.category}>
-                                                        <div className="flex items-center gap-2 mb-3">
-                                                            <CategoryIcon className="w-5 h-5 text-primary" />
-                                                            <Label className="text-base font-semibold">{category.category}</Label>
-                                                        </div>
-                                                        <div className="flex flex-wrap gap-2">
-                                                            {category.preferences.map((pref) => {
-                                                                const PrefIcon = pref.icon;
-                                                                const isSelected = selectedPreferences.includes(pref.id);
-                                                                return (
-                                                                    <button
-                                                                        key={pref.id}
-                                                                        type="button"
-                                                                        onClick={() => togglePreference(pref.id)}
-                                                                        className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${isSelected
-                                                                            ? "bg-primary text-primary-foreground shadow-lg"
-                                                                            : "bg-secondary text-muted-foreground hover:bg-secondary/80"
-                                                                            }`}
-                                                                    >
-                                                                        <PrefIcon className="w-4 h-4" />
-                                                                        {pref.label}
-                                                                        {isSelected && <Check className="w-3.5 h-3.5 ml-1" />}
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
+                                                    <button
+                                                        key={pref.id}
+                                                        type="button"
+                                                        onClick={() => togglePreference(pref.id)}
+                                                        className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${isSelected
+                                                            ? "bg-slate-900 text-white"
+                                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                                            }`}
+                                                    >
+                                                        <PrefIcon className="w-4 h-4" />
+                                                        {pref.label}
+                                                        {isSelected && <Check className="w-3.5 h-3.5 ml-1" />}
+                                                    </button>
                                                 );
                                             })}
                                         </div>
-
-                                        {/* Special Notes */}
-                                        <div>
-                                            <Label className="text-base font-semibold mb-2 block">Observações Especiais</Label>
-                                            <Textarea
-                                                value={formData.specialNotes}
-                                                onChange={(e) => setFormData({ ...formData, specialNotes: e.target.value })}
-                                                placeholder="Alergias, necessidades especiais, observações importantes..."
-                                                rows={4}
-                                            />
-                                        </div>
                                     </div>
-                                )}
+                                );
+                            })}
+                        </div>
 
-                                {/* Step 6: Confirmation */}
-                                {step === 6 && (
-                                    <div className="space-y-6">
-                                        <div className="p-6 rounded-2xl bg-gradient-to-br from-success/10 to-primary/10 border border-success/20">
-                                            <div className="flex items-center gap-4">
-                                                <div className="w-16 h-16 rounded-2xl bg-success/20 flex items-center justify-center">
-                                                    <Check className="w-8 h-8 text-success" />
-                                                </div>
-                                                <div>
-                                                    <h3 className="text-xl font-bold text-foreground">Quase lá!</h3>
-                                                    <p className="text-muted-foreground">Revise as informações antes de confirmar</p>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                            {/* Personal Info Summary */}
-                                            <div className="p-4 rounded-xl border border-border bg-card">
-                                                <div className="flex items-center gap-2 mb-4">
-                                                    <User className="w-5 h-5 text-primary" />
-                                                    <h4 className="font-semibold">Identificação</h4>
-                                                </div>
-                                                <div className="space-y-2 text-sm">
-                                                    <div className="flex justify-between">
-                                                        <span className="text-muted-foreground">Nome:</span>
-                                                        <span className="font-medium">{formData.name || formData.companyName || "-"}</span>
-                                                    </div>
-                                                    <div className="flex justify-between">
-                                                        <span className="text-muted-foreground">Documento:</span>
-                                                        <span className="font-medium">{formData.document || formData.cnpj || "-"}</span>
-                                                    </div>
-                                                    <div className="flex justify-between">
-                                                        <span className="text-muted-foreground">Tipo:</span>
-                                                        <span className="font-medium">{personType === "physical" ? "Pessoa Física" : "Pessoa Jurídica"}</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Contact Summary */}
-                                            <div className="p-4 rounded-xl border border-border bg-card">
-                                                <div className="flex items-center gap-2 mb-4">
-                                                    <Phone className="w-5 h-5 text-primary" />
-                                                    <h4 className="font-semibold">Contato</h4>
-                                                </div>
-                                                <div className="space-y-2 text-sm">
-                                                    <div className="flex justify-between">
-                                                        <span className="text-muted-foreground">E-mail:</span>
-                                                        <span className="font-medium">{formData.email || "-"}</span>
-                                                    </div>
-                                                    <div className="flex justify-between">
-                                                        <span className="text-muted-foreground">Telefone:</span>
-                                                        <span className="font-medium">{formData.phone || "-"}</span>
-                                                    </div>
-                                                    <div className="flex justify-between">
-                                                        <span className="text-muted-foreground">WhatsApp:</span>
-                                                        <span className="font-medium">{formData.whatsapp || "-"}</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Address Summary */}
-                                            <div className="p-4 rounded-xl border border-border bg-card">
-                                                <div className="flex items-center gap-2 mb-4">
-                                                    <MapPin className="w-5 h-5 text-primary" />
-                                                    <h4 className="font-semibold">Endereço</h4>
-                                                </div>
-                                                <div className="text-sm">
-                                                    <p className="text-muted-foreground">
-                                                        {formData.street ? (
-                                                            <>
-                                                                {formData.street}, {formData.number}
-                                                                {formData.complement && ` - ${formData.complement}`}
-                                                                <br />
-                                                                {formData.neighborhood} - {formData.city}/{formData.state}
-                                                                <br />
-                                                                CEP: {formData.cep}
-                                                            </>
-                                                        ) : (
-                                                            "Não informado"
-                                                        )}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            {/* Loyalty Summary */}
-                                            <div className="p-4 rounded-xl border border-border bg-card">
-                                                <div className="flex items-center gap-2 mb-4">
-                                                    <Award className="w-5 h-5 text-primary" />
-                                                    <h4 className="font-semibold">Fidelidade</h4>
-                                                </div>
-                                                <div className="space-y-3">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-2xl">
-                                                            {loyaltyTiers.find((t) => t.value === formData.tier)?.icon}
-                                                        </span>
-                                                        <span className="font-medium">
-                                                            {loyaltyTiers.find((t) => t.value === formData.tier)?.label}
-                                                        </span>
-                                                    </div>
-                                                    {selectedTags.length > 0 && (
-                                                        <div className="flex flex-wrap gap-1">
-                                                            {selectedTags.map((tag) => {
-                                                                const tagConfig = guestTags.find((t) => t.value === tag);
-                                                                return (
-                                                                    <Badge
-                                                                        key={tag}
-                                                                        className={`${tagConfig?.color} text-white text-xs`}
-                                                                    >
-                                                                        {tagConfig?.label}
-                                                                    </Badge>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Preferences Summary */}
-                                        {selectedPreferences.length > 0 && (
-                                            <div className="p-4 rounded-xl border border-border bg-card">
-                                                <div className="flex items-center gap-2 mb-4">
-                                                    <Heart className="w-5 h-5 text-primary" />
-                                                    <h4 className="font-semibold">Preferências Selecionadas ({selectedPreferences.length})</h4>
-                                                </div>
-                                                <div className="flex flex-wrap gap-2">
-                                                    {selectedPreferences.map((prefId) => {
-                                                        const pref = preferenceCategories
-                                                            .flatMap((c) => c.preferences)
-                                                            .find((p) => p.id === prefId);
-                                                        if (!pref) return null;
-                                                        const PrefIcon = pref.icon;
-                                                        return (
-                                                            <div
-                                                                key={prefId}
-                                                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-sm"
-                                                            >
-                                                                <PrefIcon className="w-3.5 h-3.5" />
-                                                                {pref.label}
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </ScrollArea>
-
-                        {/* Footer */}
-                        <div className="p-6 border-t border-border flex justify-between items-center bg-background">
-                            <Button
-                                variant="outline"
-                                onClick={() => {
-                                    if (step === 1) handleClose();
-                                    else setStep(step - 1);
-                                }}
-                                className="gap-2"
-                            >
-                                <ChevronLeft className="w-4 h-4" />
-                                {step === 1 ? "Cancelar" : "Voltar"}
-                            </Button>
-                            <Button
-                                variant="gradient"
-                                onClick={() => {
-                                    if (step === steps.length) handleSubmit();
-                                    else setStep(step + 1);
-                                }}
-                                className="gap-2"
-                            >
-                                {step === steps.length ? (
-                                    <>
-                                        <Check className="w-4 h-4" />
-                                        Cadastrar Hóspede
-                                    </>
-                                ) : (
-                                    <>
-                                        Continuar
-                                        <ChevronRight className="w-4 h-4" />
-                                    </>
-                                )}
-                            </Button>
+                        {/* Special Notes */}
+                        <div>
+                            <Label className="text-base font-semibold mb-2 block">Observações Especiais</Label>
+                            <Textarea
+                                value={formData.specialNotes}
+                                onChange={(e) => setFormData({ ...formData, specialNotes: e.target.value })}
+                                placeholder="Alergias, necessidades especiais, observações importantes..."
+                                rows={4}
+                            />
                         </div>
                     </div>
-                </div>
-            </DialogContent >
-        </Dialog >
+                )}
+
+                {/* Step 6: Confirmation */}
+                {step === 6 && (
+                    <div className="space-y-6">
+                        <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200">
+                            <div className="flex items-center gap-4">
+                                <div className="w-16 h-16 rounded-2xl bg-emerald-100 flex items-center justify-center">
+                                    <Check className="w-8 h-8 text-emerald-600" />
+                                </div>
+                                <div>
+                                    <h3 className="text-xl font-bold text-foreground">Quase lá!</h3>
+                                    <p className="text-muted-foreground">Revise as informações antes de confirmar</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* Personal Info Summary */}
+                            <div className="p-4 rounded-xl border border-border bg-card">
+                                <div className="flex items-center gap-2 mb-4">
+                                    <User className="w-5 h-5 text-slate-600" />
+                                    <h4 className="font-semibold">Identificação</h4>
+                                </div>
+                                <div className="space-y-2 text-sm">
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">Nome:</span>
+                                        <span className="font-medium">{formData.name || formData.companyName || "-"}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">Documento:</span>
+                                        <span className="font-medium">{formData.document || formData.cnpj || "-"}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">Tipo:</span>
+                                        <span className="font-medium">{personType === "physical" ? "Pessoa Física" : "Pessoa Jurídica"}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Contact Summary */}
+                            <div className="p-4 rounded-xl border border-border bg-card">
+                                <div className="flex items-center gap-2 mb-4">
+                                    <Phone className="w-5 h-5 text-slate-600" />
+                                    <h4 className="font-semibold">Contato</h4>
+                                </div>
+                                <div className="space-y-2 text-sm">
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">E-mail:</span>
+                                        <span className="font-medium">{formData.email || "-"}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">Telefone:</span>
+                                        <span className="font-medium">{formData.phone || "-"}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">WhatsApp:</span>
+                                        <span className="font-medium">{formData.whatsapp || "-"}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Address Summary */}
+                            <div className="p-4 rounded-xl border border-border bg-card">
+                                <div className="flex items-center gap-2 mb-4">
+                                    <MapPin className="w-5 h-5 text-slate-600" />
+                                    <h4 className="font-semibold">Endereço</h4>
+                                </div>
+                                <div className="text-sm">
+                                    <p className="text-muted-foreground">
+                                        {formData.street ? (
+                                            <>
+                                                {formData.street}, {formData.number}
+                                                {formData.complement && ` - ${formData.complement}`}
+                                                <br />
+                                                {formData.neighborhood} - {formData.city}/{formData.state}
+                                                <br />
+                                                CEP: {formData.cep}
+                                            </>
+                                        ) : (
+                                            "Não informado"
+                                        )}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Loyalty Summary */}
+                            <div className="p-4 rounded-xl border border-border bg-card">
+                                <div className="flex items-center gap-2 mb-4">
+                                    <Award className="w-5 h-5 text-slate-600" />
+                                    <h4 className="font-semibold">Fidelidade</h4>
+                                </div>
+                                <div className="space-y-3">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-2xl">
+                                            {loyaltyTiers.find((t) => t.value === formData.tier)?.icon}
+                                        </span>
+                                        <span className="font-medium">
+                                            {loyaltyTiers.find((t) => t.value === formData.tier)?.label}
+                                        </span>
+                                    </div>
+                                    {selectedTags.length > 0 && (
+                                        <div className="flex flex-wrap gap-1">
+                                            {selectedTags.map((tag) => {
+                                                const tagConfig = guestTags.find((t) => t.value === tag);
+                                                return (
+                                                    <Badge
+                                                        key={tag}
+                                                        className={"bg-slate-800 text-white text-xs"}
+                                                    >
+                                                        {tagConfig?.label}
+                                                    </Badge>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Preferences Summary */}
+                        {selectedPreferences.length > 0 && (
+                            <div className="p-4 rounded-xl border border-border bg-card">
+                                <div className="flex items-center gap-2 mb-4">
+                                    <Heart className="w-5 h-5 text-slate-600" />
+                                    <h4 className="font-semibold">Preferências Selecionadas ({selectedPreferences.length})</h4>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {selectedPreferences.map((prefId) => {
+                                        const pref = preferenceCategories
+                                            .flatMap((c) => c.preferences)
+                                            .find((p) => p.id === prefId);
+                                        if (!pref) return null;
+                                        const PrefIcon = pref.icon;
+                                        return (
+                                            <div
+                                                key={prefId}
+                                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-sm"
+                                            >
+                                                <PrefIcon className="w-3.5 h-3.5" />
+                                                {pref.label}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        </LateralSheet>
     );
 }

@@ -300,11 +300,24 @@ export async function parseNFeFile(file: File, source: NFeImportSource): Promise
     return parseNFeXml(xmlText);
   }
 
+  if (source === "image") {
+    throw new Error("Use parseInvoiceFile para leitura de imagem.");
+  }
+
   const pdfText = await extractPdfText(file);
   if (!pdfText.trim()) {
-    throw new Error("PDF sem texto legível (pode ser imagem escaneada). Use o XML da NF-e.");
+    throw new Error("PDF sem texto legível (pode ser imagem escaneada).");
   }
   return parseDanfeText(pdfText);
+}
+
+export function detectInvoiceSource(file: File): NFeImportSource {
+  const name = file.name.toLowerCase();
+  const mime = (file.type || "").toLowerCase();
+  if (name.endsWith(".xml") || mime.includes("xml")) return "xml";
+  if (name.endsWith(".pdf") || mime === "application/pdf") return "pdf";
+  if (mime.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp)$/i.test(name)) return "image";
+  throw new Error("Formato não suportado. Envie XML, PDF ou imagem (JPG/PNG/WEBP).");
 }
 
 export function formatNFeDate(value?: string): string {
@@ -321,4 +334,5 @@ export const __testing = {
   parseDanfeText,
   parseNumber,
   sanitizeXmlInput,
+  extractPdfText,
 };

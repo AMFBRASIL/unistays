@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 
@@ -7,17 +7,16 @@ interface DashboardLayoutProps {
 }
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-background">
-      <Sidebar />
+      <Sidebar mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} />
       <div
-        className="transition-all duration-300"
-        style={{ paddingLeft: "var(--dashboard-sidebar-width, 16rem)" }}
+        className="transition-all duration-300 md:pl-[var(--dashboard-sidebar-width,16rem)]"
       >
-        <Header />
-        <main className="p-6">
-          {children}
-        </main>
+        <Header onMenuClick={() => setMobileNavOpen(true)} />
+        <main className="p-3 md:p-6">{children}</main>
       </div>
     </div>
   );

@@ -10,6 +10,16 @@ const productController = new ProductController();
 router.use(authenticate);
 
 router.get('/', productController.getAll.bind(productController));
+router.post(
+  '/parse-invoice',
+  authorize('super_admin', 'admin', 'manager'),
+  productController.parseInvoice.bind(productController),
+);
+router.get(
+  '/lookup-image',
+  authorize('super_admin', 'admin', 'manager'),
+  productController.lookupImage.bind(productController),
+);
 router.get('/:id', productController.getById.bind(productController));
 router.post('/', authorize('super_admin', 'admin', 'manager'), validate(createProductSchema), productController.create.bind(productController));
 router.put('/:id', authorize('super_admin', 'admin', 'manager'), validate(updateProductSchema), productController.update.bind(productController));

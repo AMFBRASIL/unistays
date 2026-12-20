@@ -3,6 +3,7 @@ import { AppDataSource } from '@/config/database';
 import { AuthRequest } from '@/middlewares/auth.middleware';
 import { AppError } from '@/middlewares/error.middleware';
 import { CreateProductCategoryInput, UpdateProductCategoryInput } from '@/validators/productCategory.validator';
+import { ensureProductSchema } from '@/services/ensureProductSchema';
 import { v4 as uuidv4 } from 'uuid';
 
 interface ProductCategoryResponse {
@@ -287,6 +288,7 @@ export class ProductCategoryController {
     await queryRunner.startTransaction();
 
     try {
+      await ensureProductSchema();
       const { id } = req.params;
 
       // Verificar se categoria existe
@@ -301,7 +303,7 @@ export class ProductCategoryController {
 
       // Verificar se há produtos usando esta categoria (products usa category_id)
       const productsUsing = await queryRunner.query(
-        `SELECT COUNT(*) as count FROM products WHERE category_id = ?`,
+        `SELECT COUNT(*) as count FROM products WHERE category_id = ? AND deleted_at IS NULL`,
         [id]
       );
 

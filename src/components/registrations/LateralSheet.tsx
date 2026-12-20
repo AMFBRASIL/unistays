@@ -31,6 +31,10 @@ interface LateralSheetProps {
   footer?: ReactNode;
   /** Extra header actions (before close) */
   headerActions?: ReactNode;
+  /** Faixa de etapas no mobile (sidebar some em md) */
+  mobileNav?: ReactNode;
+  /** Imagem de fundo do header (além do gradiente navy) */
+  headerImage?: string | null;
   children: ReactNode;
   className?: string;
   contentClassName?: string;
@@ -52,17 +56,24 @@ export function LateralSheet({
   sidebar,
   footer,
   headerActions,
+  mobileNav,
+  headerImage,
   children,
   className,
   contentClassName,
   maxWidthClass = "sm:max-w-5xl",
 }: LateralSheetProps) {
+  const headerBg = headerImage
+    ? `linear-gradient(135deg, rgba(15,23,42,.88) 0%, rgba(30,41,59,.82) 45%, rgba(12,74,110,.78) 100%), url("${headerImage}")`
+    : `linear-gradient(135deg, rgba(15,23,42,.97) 0%, rgba(30,41,59,.95) 50%, rgba(12,74,110,.92) 100%), ${HEADER_PATTERN}`;
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
         className={cn(
-          "w-full p-0 gap-0 flex flex-col overflow-hidden border-l border-slate-200 bg-white [&>button]:hidden",
+          "!w-full max-w-full p-0 gap-0 flex flex-col overflow-hidden border-l border-slate-200 bg-white [&>button]:hidden",
+          "h-[100dvh] max-h-[100dvh]",
           maxWidthClass,
           className
         )}
@@ -71,19 +82,24 @@ export function LateralSheet({
         <SheetDescription className="sr-only">{subtitle || title}</SheetDescription>
 
         <div
-          className="relative shrink-0 px-6 py-5 text-white"
+          className="relative shrink-0 overflow-hidden px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white sm:px-6 sm:py-6"
           style={{
-            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.97) 0%, rgba(30,41,59,.95) 50%, rgba(12,74,110,.92) 100%), ${HEADER_PATTERN}`,
+            backgroundImage: headerBg,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
           }}
         >
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0 space-y-2">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1 sm:space-y-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-sky-100 ring-1 ring-white/15">
                 {BadgeIcon ? <BadgeIcon className="h-3 w-3" /> : null}
                 {badge}
               </span>
-              <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h2>
-              {subtitle ? <p className="text-sm text-sky-200/90">{subtitle}</p> : null}
+              <h2 className="text-base font-semibold tracking-tight sm:text-2xl">{title}</h2>
+              {subtitle ? <p className="line-clamp-2 text-xs text-sky-200/90 sm:line-clamp-none sm:text-sm">{subtitle}</p> : null}
+              {headerMeta ? (
+                <p className="text-[11px] font-medium text-slate-300 sm:hidden">{headerMeta}</p>
+              ) : null}
             </div>
             <div className="flex shrink-0 items-start gap-2">
               {headerMeta ? (
@@ -93,15 +109,15 @@ export function LateralSheet({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-white/80 hover:bg-white/10 hover:text-white"
+                className="h-10 w-10 text-white/80 hover:bg-white/10 hover:text-white sm:h-8 sm:w-8"
                 onClick={() => onOpenChange(false)}
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5 sm:h-4 sm:w-4" />
               </Button>
             </div>
           </div>
           {progress != null && (
-            <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/15">
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15 sm:mt-4 sm:h-1">
               <div
                 className="h-full rounded-full bg-emerald-400 transition-all duration-300"
                 style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
@@ -110,16 +126,19 @@ export function LateralSheet({
           )}
         </div>
 
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1">
           {sidebar ? (
             <aside className="hidden w-[260px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 md:flex">
               {sidebar}
             </aside>
           ) : null}
-          <div className="flex min-h-0 flex-1 flex-col bg-white">
-            <div className={cn("flex-1 overflow-y-auto", contentClassName)}>{children}</div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+            {mobileNav ? <div className="min-w-0 shrink-0 overflow-x-auto border-b border-slate-200 md:hidden">{mobileNav}</div> : null}
+            <div className={cn("min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [-webkit-overflow-scrolling:touch]", contentClassName)}>{children}</div>
             {footer ? (
-              <div className="shrink-0 border-t border-slate-200 bg-white px-6 py-4">{footer}</div>
+              <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+                {footer}
+              </div>
             ) : null}
           </div>
         </div>

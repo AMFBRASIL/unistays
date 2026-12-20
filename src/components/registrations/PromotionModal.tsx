@@ -10,14 +10,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { LateralSheet } from "@/components/registrations/LateralSheet";
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Progress } from "@/components/ui/progress";
 import {
   Percent,
   Tag,
@@ -41,7 +40,6 @@ import {
   Trash2,
   ArrowLeft,
   Search,
-  CheckCircle2,
   ListFilter,
   LayoutGrid,
 } from "lucide-react";
@@ -60,12 +58,12 @@ interface PromotionModalProps {
 }
 
 const promotionTypes = [
-  { id: "discount", icon: Percent, label: "Desconto %", color: "from-pink-500 to-pink-600", description: "Percentual de desconto" },
-  { id: "fixed", icon: Tag, label: "Valor Fixo", color: "from-violet-500 to-violet-600", description: "Desconto em reais" },
-  { id: "flash", icon: Zap, label: "Flash Sale", color: "from-amber-500 to-amber-600", description: "Promoção relâmpago" },
-  { id: "earlybird", icon: Clock, label: "Early Bird", color: "from-cyan-500 to-cyan-600", description: "Reserva antecipada" },
-  { id: "lastminute", icon: TrendingUp, label: "Last Minute", color: "from-red-500 to-red-600", description: "Última hora" },
-  { id: "gift", icon: Gift, label: "Brinde", color: "from-emerald-500 to-emerald-600", description: "Cortesia inclusa" },
+  { id: "discount", icon: Percent, label: "Desconto %", description: "Percentual de desconto" },
+  { id: "fixed", icon: Tag, label: "Valor Fixo", description: "Desconto em reais" },
+  { id: "flash", icon: Zap, label: "Flash Sale", description: "Promoção relâmpago" },
+  { id: "earlybird", icon: Clock, label: "Early Bird", description: "Reserva antecipada" },
+  { id: "lastminute", icon: TrendingUp, label: "Last Minute", description: "Última hora" },
+  { id: "gift", icon: Gift, label: "Brinde", description: "Cortesia inclusa" },
 ];
 
 const propertyTypes = [
@@ -84,16 +82,10 @@ const weekDays = [
   { id: "sex", label: "Sex" },
   { id: "sab", label: "Sáb" },
 ];
-const PLACEHOLDER_IMAGE = "https://images.unsplash.com/photo-1521791136064-7986c2920216?w=400";
 
 const getTypeLabel = (type: string) => {
   const promoType = promotionTypes.find(p => p.id === type);
   return promoType ? promoType.label : type;
-};
-
-const getTypeColor = (type: string) => {
-  const promoType = promotionTypes.find(p => p.id === type);
-  return promoType ? promoType.color : "from-gray-500 to-gray-600";
 };
 
 /** Máscara valor em R$: digita números e formata como "R$ 1.234,56" */
@@ -548,10 +540,27 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
         }
         badge="Cadastros"
         badgeIcon={BadgePercent}
-        progress={progressValue}
-        headerMeta={mode !== "list" ? `Etapa ${step} de 3` : undefined}
+        progress={mode === "list" ? null : progressValue}
+        headerMeta={mode !== "list" ? `Etapa ${step} de 3 — ${progressValue}%` : undefined}
         maxWidthClass="sm:max-w-7xl"
-        contentClassName="p-0 flex flex-col min-h-0"
+        contentClassName="px-4 py-5 sm:px-8 sm:py-6"
+        sidebar={
+          mode === "list" ? undefined : (
+            <>
+              <LateralSheetStepNav
+                steps={wizardSteps.map((w, i) => ({ id: w.key, title: `${i + 1}. ${w.title}`, description: w.subtitle, icon: w.icon }))}
+                currentIndex={step - 1}
+              />
+              <LateralSheetSummary
+                rows={[
+                  { label: "Promoção", value: formData.name || "—" },
+                  { label: "Cupom", value: formData.code || "—" },
+                  { label: "Status", value: formData.isActive ? "Ativa" : "Inativa", emphasis: true },
+                ]}
+              />
+            </>
+          )
+        }
         footer={
           <div className="flex w-full items-center justify-between gap-3">
             {mode === "list" ? (
@@ -575,7 +584,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                   <Button
                     onClick={() => (step < 3 ? setStep(step + 1) : handleSubmit())}
                     disabled={isSubmitting}
-                    className="bg-sky-600 text-white hover:bg-sky-700"
+                    className="bg-slate-900 text-white hover:bg-slate-800"
                   >
                     {isSubmitting ? (
                       <>
@@ -596,43 +605,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
           </div>
         }
       >
-        <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
-            <aside className="hidden md:flex flex-col border-r border-border/80 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
-              <div className="relative p-5 border-b border-white/10">
-                <div className="absolute inset-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${PLACEHOLDER_IMAGE})` }} />
-                <div className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-slate-950/80" />
-                <div className="relative">
-                  <p className="text-xs uppercase tracking-wider text-rose-200/90">Promotion Wizard</p>
-                  <h3 className="mt-1 text-lg font-semibold">Padrão moderno</h3>
-                  <p className="text-xs text-slate-300 mt-1">Fluxo robusto para criação de promoções.</p>
-                </div>
-              </div>
-              <div className="p-5 border-b border-white/10">
-                <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-                  <span>Progresso do fluxo</span>
-                  <span>{progressValue}%</span>
-                </div>
-                <Progress value={progressValue} className="h-2 bg-white/10 [&>div]:bg-gradient-to-r [&>div]:from-rose-400 [&>div]:to-pink-500" />
-              </div>
-              <div className="p-4 space-y-2">
-                {wizardSteps.map((s, i) => (
-                  <div key={s.key} className={`rounded-xl border px-3 py-3 ${mode === "list" ? "border-white/10 bg-white/5" : s.done || step === i + 1 ? "border-rose-400/30 bg-rose-500/10" : "border-white/10 bg-white/5"}`}>
-                    <div className="flex items-center gap-3">
-                      <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${(s.done || (mode !== "list" && step === i + 1)) ? "bg-rose-400/20 text-rose-300" : "bg-white/10 text-slate-300"}`}>
-                        {s.done ? <CheckCircle2 className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">{`${i + 1}. ${s.title}`}</p>
-                        <p className="text-xs text-slate-300 truncate">{s.subtitle}</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </aside>
-            <div className="flex flex-col min-h-0 min-w-0 flex-1">
-          <ScrollArea className="flex-1 min-h-0 h-full">
-            <div className="p-6 space-y-6">
+            <div className="space-y-6">
               {mode === "list" ? (
                 /* LIST MODE */
                 <div className="space-y-6">
@@ -646,7 +619,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                       </div>
                       <Button
                         onClick={handleNewClick}
-                        className="bg-gradient-to-r from-rose-600 to-pink-500 hover:from-rose-700 hover:to-pink-600 text-white"
+                        className="bg-slate-900 text-white hover:bg-slate-800"
                       >
                         <Plus className="h-4 w-4 mr-2" />
                         Nova Promoção
@@ -667,7 +640,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
 
                   {isLoading ? (
                     <div className="flex items-center justify-center py-12">
-                      <Loader2 className="h-8 w-8 animate-spin text-rose-500" />
+                      <Loader2 className="h-8 w-8 animate-spin text-slate-500" />
                     </div>
                   ) : promotions.length === 0 ? (
                     <div className="text-center py-12 border-2 border-dashed rounded-xl">
@@ -718,10 +691,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                                     </div>
                                   </td>
                                   <td className="p-3">
-                                    <Badge className="text-white border-0 shadow-sm" style={{
-                                      background: `linear-gradient(to right, var(--${getTypeColor(mapDbTypeToModalType(promo.type)).split(' ')[0].replace('from-', '')}), var(--${getTypeColor(mapDbTypeToModalType(promo.type)).split(' ')[2]?.replace('to-', '') || 'pink-600'}))`,
-                                      backgroundColor: !getTypeColor(mapDbTypeToModalType(promo.type)).includes('from-') ? 'rgb(236 72 153)' : undefined,
-                                    }}>
+                                    <Badge className="bg-slate-700 text-white border-0 shadow-none hover:bg-slate-700">
                                       {getTypeLabel(mapDbTypeToModalType(promo.type))}
                                     </Badge>
                                   </td>
@@ -748,7 +718,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                                   </td>
                                   <td className="p-3 text-center">
                                     <Badge
-                                      className={promo.status === "active" ? "bg-emerald-500" : "bg-red-500"}
+                                      className={promo.status === "active" ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50" : "bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-100"}
                                     >
                                       {promo.status === "active" ? "Ativa" : "Inativa"}
                                     </Badge>
@@ -766,7 +736,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                                       <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                        className="h-8 w-8 p-0 text-slate-500 hover:text-red-600 hover:bg-slate-100"
                                         onClick={(e) => handleDeleteClick(promo, e)}
                                         disabled={isDeleting}
                                       >
@@ -792,7 +762,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                       {/* Property Selection */}
                       <div className="space-y-4">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                          <Building className="h-5 w-5 text-rose-400" />
+                          <Building className="h-5 w-5 text-slate-500" />
                           Propriedade *
                         </Label>
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -812,13 +782,13 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                                   setFormData((prev) => ({ ...prev, propertyId: prop.id }));
                                 }}
                                 className={`p-4 rounded-xl border-2 transition-all text-left relative group ${isSelected
-                                  ? "border-rose-500 bg-rose-500/10 shadow-sm"
-                                  : "border-border hover:border-rose-300 bg-card"
+                                  ? "border-slate-900 bg-slate-50 shadow-sm"
+                                  : "border-slate-200 hover:border-slate-300 bg-white"
                                   } ${!!editingPromotion ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}
                               >
                                 <div className={`w-10 h-10 rounded-lg flex items-center justify-center mb-3 transition-colors ${isSelected
-                                  ? "bg-rose-500 text-white"
-                                  : "bg-muted text-muted-foreground group-hover:bg-rose-100 group-hover:text-rose-600"
+                                  ? "bg-slate-800 text-white"
+                                  : "bg-slate-100 text-slate-600 group-hover:bg-slate-200 group-hover:text-slate-800"
                                   }`}>
                                   <Icon className="h-5 w-5" />
                                 </div>
@@ -827,7 +797,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
 
                                 {isSelected && (
                                   <div className="absolute top-4 right-4">
-                                    <div className="w-5 h-5 rounded-full bg-rose-500 flex items-center justify-center">
+                                    <div className="w-5 h-5 rounded-full bg-slate-900 flex items-center justify-center">
                                       <Check className="h-3 w-3 text-white" />
                                     </div>
                                   </div>
@@ -841,7 +811,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                       {/* Promotion Type */}
                       <div className="space-y-4">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                          <Zap className="h-5 w-5 text-rose-400" />
+                          <Zap className="h-5 w-5 text-slate-500" />
                           Tipo de Promoção *
                         </Label>
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -850,12 +820,12 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                               key={type.id}
                               onClick={() => setFormData(prev => ({ ...prev, type: type.id }))}
                               className={`p-4 rounded-xl border-2 transition-all text-left ${formData.type === type.id
-                                ? "border-rose-500 bg-rose-500/10"
-                                : "border-border hover:border-rose-300 bg-card"
+                                ? "border-slate-900 bg-slate-50"
+                                : "border-slate-200 hover:border-slate-300 bg-white"
                                 }`}
                             >
-                              <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${type.color} flex items-center justify-center mb-3`}>
-                                <type.icon className="h-6 w-6 text-white" />
+                              <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-3 ${formData.type === type.id ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700"}`}>
+                                <type.icon className="h-6 w-6" />
                               </div>
                               <p className="font-semibold text-foreground">{type.label}</p>
                               <p className="text-xs text-muted-foreground mt-1">{type.description}</p>
@@ -904,9 +874,9 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                   {step === 2 && (
                     <div className="space-y-6">
                       {/* Discount Values */}
-                      <div className="p-5 rounded-2xl border bg-gradient-to-r from-rose-500/5 to-pink-500/5">
+                      <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2 mb-4">
-                          <Percent className="h-5 w-5 text-rose-400" />
+                          <Percent className="h-5 w-5 text-slate-500" />
                           Valores do Desconto
                         </Label>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -955,9 +925,9 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                       </div>
 
                       {/* Validity */}
-                      <div className="p-5 rounded-2xl border bg-gradient-to-r from-cyan-500/5 to-blue-500/5">
+                      <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2 mb-4">
-                          <Calendar className="h-5 w-5 text-cyan-400" />
+                          <Calendar className="h-5 w-5 text-slate-500" />
                           Período de Validade
                         </Label>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1004,8 +974,8 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                               key={day.id}
                               onClick={() => toggleDay(day.id)}
                               className={`w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center text-sm font-medium ${formData.selectedDays.includes(day.id)
-                                ? "border-cyan-500 bg-cyan-500/20 text-cyan-400"
-                                : "border-border bg-card text-muted-foreground hover:border-cyan-300"
+                                ? "border-slate-900 bg-slate-900 text-white"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
                                 }`}
                             >
                               {day.label}
@@ -1024,7 +994,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                       {/* Property Types */}
                       <div className="space-y-4">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                          <Hotel className="h-5 w-5 text-violet-400" />
+                          <Hotel className="h-5 w-5 text-slate-500" />
                           Tipos de Propriedade
                         </Label>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1033,11 +1003,11 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                               key={type.id}
                               onClick={() => togglePropertyType(type.id)}
                               className={`p-4 rounded-xl border-2 transition-all ${formData.selectedPropertyTypes.includes(type.id)
-                                ? "border-violet-500 bg-violet-500/10"
-                                : "border-border hover:border-violet-300 bg-card"
+                                ? "border-slate-900 bg-slate-50"
+                                : "border-slate-200 hover:border-slate-300 bg-white"
                                 }`}
                             >
-                              <type.icon className={`h-6 w-6 mx-auto mb-2 ${formData.selectedPropertyTypes.includes(type.id) ? "text-violet-400" : "text-muted-foreground"
+                              <type.icon className={`h-6 w-6 mx-auto mb-2 ${formData.selectedPropertyTypes.includes(type.id) ? "text-slate-900" : "text-slate-400"
                                 }`} />
                               <p className="text-sm font-medium text-center">{type.label}</p>
                             </button>
@@ -1046,9 +1016,9 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                       </div>
 
                       {/* Usage Limits */}
-                      <div className="p-5 rounded-2xl border bg-gradient-to-r from-amber-500/5 to-orange-500/5">
+                      <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2 mb-4">
-                          <Users className="h-5 w-5 text-amber-400" />
+                          <Users className="h-5 w-5 text-slate-500" />
                           Limites de Uso
                         </Label>
                         <div className="grid grid-cols-2 gap-4">
@@ -1079,11 +1049,11 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
 
                       {/* Settings */}
                       <div className="space-y-4">
-                        <div className="p-5 rounded-2xl border bg-gradient-to-r from-emerald-500/5 to-green-500/5">
+                        <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="p-2 rounded-lg bg-emerald-500/20">
-                                <Star className="h-5 w-5 text-emerald-400" />
+                              <div className="p-2 rounded-lg bg-slate-100">
+                                <Star className="h-5 w-5 text-slate-700" />
                               </div>
                               <div>
                                 <p className="font-medium text-foreground">Exibir no Website</p>
@@ -1096,11 +1066,11 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                             />
                           </div>
                         </div>
-                        <div className="p-5 rounded-2xl border bg-gradient-to-r from-violet-500/5 to-purple-500/5">
+                        <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="p-2 rounded-lg bg-violet-500/20">
-                                <Tag className="h-5 w-5 text-violet-400" />
+                              <div className="p-2 rounded-lg bg-slate-100">
+                                <Tag className="h-5 w-5 text-slate-700" />
                               </div>
                               <div>
                                 <p className="font-medium text-foreground">Exigir Cupom</p>
@@ -1113,11 +1083,11 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                             />
                           </div>
                         </div>
-                        <div className="p-5 rounded-2xl border bg-gradient-to-r from-blue-500/5 to-cyan-500/5">
+                        <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="p-2 rounded-lg bg-blue-500/20">
-                                <Check className="h-5 w-5 text-blue-400" />
+                              <div className="p-2 rounded-lg bg-slate-100">
+                                <Check className="h-5 w-5 text-slate-700" />
                               </div>
                               <div>
                                 <p className="font-medium text-foreground">Promoção Ativa</p>
@@ -1133,9 +1103,9 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                       </div>
 
                       {/* Summary */}
-                      <div className="p-5 rounded-2xl border bg-gradient-to-r from-rose-500/5 to-pink-500/5">
+                      <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                         <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                          <Sparkles className="h-5 w-5 text-rose-400" />
+                          <Sparkles className="h-5 w-5 text-slate-500" />
                           Resumo da Promoção
                         </h4>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -1144,7 +1114,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                             <p className="text-xs text-muted-foreground">Nome</p>
                           </div>
                           <div className="text-center p-3 rounded-lg bg-card border">
-                            <p className="text-2xl font-bold text-rose-400">
+                            <p className="text-2xl font-bold text-slate-900">
                               {formData.type === "fixed" ? `R$ ${formData.discountValue || "0"}` : `${formData.discountValue || "0"}%`}
                             </p>
                             <p className="text-xs text-muted-foreground">Desconto</p>
@@ -1154,7 +1124,7 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                             <p className="text-xs text-muted-foreground">Cupom</p>
                           </div>
                           <div className="text-center p-3 rounded-lg bg-card border">
-                            <Badge className={formData.isActive ? "bg-emerald-500" : "bg-red-500"}>
+                            <Badge className={formData.isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50" : "bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-100"}>
                               {formData.isActive ? "Ativa" : "Inativa"}
                             </Badge>
                             <p className="text-xs text-muted-foreground mt-1">Status</p>
@@ -1166,10 +1136,6 @@ export function PromotionModal({ open, onOpenChange, initialMode, initialData, o
                 </>
               )}
             </div>
-          </ScrollArea>
-
-          </div>
-          </div>
         </LateralSheet>
 
       {/* Delete Confirmation Dialog */}

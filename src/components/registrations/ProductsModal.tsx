@@ -1,10 +1,13 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { LateralSheet } from "@/components/registrations/LateralSheet";
+import {
+  LateralSheet,
+  LateralSheetStepNav,
+  LateralSheetSummary,
+} from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -15,33 +18,51 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   ShoppingBag,
   ChevronRight,
-  ChevronLeft,
   Check,
   Package,
   Tag,
   DollarSign,
   Warehouse,
-  FileText,
+  Settings2,
   Plus,
   Search,
   Edit,
   Trash2,
   AlertTriangle,
   Boxes,
-  Calculator,
-  Percent,
-  Scale,
-  QrCode,
-  Barcode,
-  Sparkles,
   Upload,
-  Image,
+  Image as ImageIcon,
   X,
+  Loader2,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  RefreshCw,
+  Building2,
+  Camera,
+  Images,
+  Barcode,
+  Wand2,
+  ScanLine,
+  FileCode2,
+  FileText,
 } from "lucide-react";
+import type { NFeImportSource } from "@/types/nfeImport";
+import { ProductNfeImportModal } from "@/components/registrations/ProductNfeImportModal";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 interface ProductsModalProps {
   open: boolean;
@@ -53,64 +74,135 @@ type ProductRow = {
   id: number;
   name: string;
   code: string;
+  barcode?: string | null;
   category: string | null;
   categoryId: number | null;
+  unitId?: number | null;
+  description?: string | null;
+  costPrice?: number | null;
   salePrice: number | null;
   stockQuantity: number;
   minStock: number;
+  trackStock?: boolean;
   status: string;
   images: string[] | null;
+  propertyId?: number | null;
 };
 
 type ProductCategoryRow = { id: number; name: string; code?: string; icon?: string | null };
 type UnitRow = { id: number; name: string; abbreviation?: string };
+type PropertyRow = { id: number; name: string };
 
-const wizardSteps = [
-  { id: "info", title: "Informações", icon: Package, description: "Dados básicos" },
-  { id: "category", title: "Classificação", icon: Tag, description: "Categoria e grupo" },
-  { id: "pricing", title: "Preços", icon: DollarSign, description: "Custos e valores" },
-  { id: "stock", title: "Estoque", icon: Warehouse, description: "Níveis e alertas" },
-  { id: "fiscal", title: "Fiscal", icon: FileText, description: "Dados tributários" },
+const WIZARD_STEPS = [
+  { id: "info", title: "Identidade", description: "Nome, código e imagem", icon: Package },
+  { id: "category", title: "Classificação", description: "Categoria e unidade", icon: Tag },
+  { id: "pricing", title: "Preços", description: "Custo e venda", icon: DollarSign },
+  { id: "stock", title: "Estoque", description: "Níveis e movimentação", icon: Warehouse },
+  { id: "publish", title: "Publicação", description: "Status e revisão", icon: Settings2 },
 ];
 
-const PLACEHOLDER_IMAGE = "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?w=200";
+const MOVEMENT_TYPES = [
+  {
+    id: "in" as const,
+    label: "Entrada",
+    desc: "Compra / reposição inicial",
+    icon: ArrowDownToLine,
+  },
+  {
+    id: "out" as const,
+    label: "Saída",
+    desc: "Baixa / consumo",
+    icon: ArrowUpFromLine,
+  },
+  {
+    id: "adjustment" as const,
+    label: "Ajuste",
+    desc: "Correção de inventário",
+    icon: RefreshCw,
+  },
+];
 
-/** Máscara Real (R$): 1.234,56 - só dígitos; parte inteira sem zeros à esquerda */
+const PLACEHOLDER_IMAGE =
+  "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?w=400";
+
+/** Imagem de fundo do header do modal (catálogo / estoque) */
+const HEADER_IMAGE =
+  "https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=1600&q=80";
+
 function maskBRL(value: string): string {
   const digits = value.replace(/\D/g, "");
-  if (digits.length === 0) return "";
+  if (!digits.length) return "";
   const decimalPart = digits.slice(-2).padStart(2, "0");
   let integerPart = digits.slice(0, -2) || "0";
   integerPart = integerPart.replace(/^0+/, "") || "0";
-  const withDots = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return withDots + "," + decimalPart;
+  return `${integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${decimalPart}`;
 }
 
-/** Converte string BRL para número (ex.: "1.234,56" → 1234.56) */
 function parseBRL(value: string): number {
-  if (!value || !value.trim()) return 0;
-  const normalized = value.replace(/\./g, "").replace(",", ".");
-  return parseFloat(normalized) || 0;
+  if (!value?.trim()) return 0;
+  return parseFloat(value.replace(/\./g, "").replace(",", ".")) || 0;
+}
+
+function formatBRL(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "—";
+  return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function emptyForm() {
+  return {
+    name: "",
+    sku: "",
+    barcode: "",
+    description: "",
+    unit: "",
+    category: "",
+    costPrice: "",
+    salePrice: "",
+    margin: "",
+    trackStock: true,
+    minStock: "5",
+    maxStock: "",
+    reorderPoint: "",
+    initialStock: "0",
+    propertyId: "",
+    location: "",
+    createInventory: true,
+    movementType: "in" as "in" | "out" | "adjustment" | "",
+    movementQty: "",
+    movementReason: "",
+    isActive: true,
+  };
 }
 
 export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalProps) {
-  const [view, setView] = useState<"list" | "create">("list");
-  const [currentStep, setCurrentStep] = useState(0);
+  const [view, setView] = useState<"list" | "form">("list");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [step, setStep] = useState(0);
+  const [maxReach, setMaxReach] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("all");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const formTopRef = useRef<HTMLDivElement>(null);
 
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [productCategories, setProductCategories] = useState<ProductCategoryRow[]>([]);
   const [unitsOfMeasure, setUnitsOfMeasure] = useState<UnitRow[]>([]);
+  const [properties, setProperties] = useState<PropertyRow[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
-  const [loadingCategories, setLoadingCategories] = useState(false);
-  const [loadingUnits, setLoadingUnits] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [formData, setFormData] = useState(emptyForm());
+  const [inventoryItemId, setInventoryItemId] = useState<number | null>(null);
+  const [nfeImportOpen, setNfeImportOpen] = useState(false);
+  const [nfeImportSource, setNfeImportSource] = useState<NFeImportSource | null>(null);
+
+  const isEdit = editingId != null;
 
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
@@ -118,18 +210,26 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
       const res = await api.getProducts();
       const list = (res?.data as { products?: unknown[] })?.products ?? res?.data ?? [];
       const arr = Array.isArray(list) ? list : [];
-      setProducts(arr.map((p: Record<string, unknown>) => ({
-        id: p.id as number,
-        name: (p.name as string) ?? "",
-        code: (p.code as string) ?? "",
-        category: (p.category as string) ?? null,
-        categoryId: (p.categoryId as number) ?? null,
-        salePrice: p.salePrice != null ? Number(p.salePrice) : null,
-        stockQuantity: Number(p.stockQuantity ?? 0),
-        minStock: Number(p.minStock ?? 0),
-        status: (p.status as string) ?? "active",
-        images: (p.images as string[] | null) ?? null,
-      })));
+      setProducts(
+        arr.map((p: Record<string, unknown>) => ({
+          id: p.id as number,
+          name: (p.name as string) ?? "",
+          code: (p.code as string) ?? "",
+          barcode: (p.barcode as string) ?? null,
+          category: (p.category as string) ?? null,
+          categoryId: (p.categoryId as number) ?? null,
+          unitId: (p.unitId as number) ?? null,
+          description: (p.description as string) ?? null,
+          costPrice: p.costPrice != null ? Number(p.costPrice) : null,
+          salePrice: p.salePrice != null ? Number(p.salePrice) : null,
+          stockQuantity: Number(p.stockQuantity ?? 0),
+          minStock: Number(p.minStock ?? 0),
+          trackStock: p.trackStock !== false,
+          status: (p.status as string) ?? "active",
+          images: (p.images as string[] | null) ?? null,
+          propertyId: (p.propertyId as number) ?? null,
+        })),
+      );
     } catch {
       setProducts([]);
     } finally {
@@ -137,226 +237,220 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
     }
   }, []);
 
-  const fetchCategories = useCallback(async () => {
-    setLoadingCategories(true);
+  const fetchMeta = useCallback(async () => {
     try {
-      const res = await api.getProductCategories();
-      const list = (res?.data as { productCategories?: unknown[] })?.productCategories ?? res?.data ?? [];
-      const arr = Array.isArray(list) ? list : [];
-      setProductCategories(arr.map((c: Record<string, unknown>) => ({
-        id: c.id as number,
-        name: (c.name as string) ?? "",
-        code: c.code as string | undefined,
-        icon: c.icon as string | null | undefined,
-      })));
+      const [catRes, unitRes, propRes] = await Promise.all([
+        api.getProductCategories(),
+        api.getUnitsOfMeasure(),
+        api.getProperties(),
+      ]);
+      const cats =
+        (catRes?.data as { productCategories?: unknown[] })?.productCategories ?? catRes?.data ?? [];
+      setProductCategories(
+        (Array.isArray(cats) ? cats : []).map((c: Record<string, unknown>) => ({
+          id: c.id as number,
+          name: (c.name as string) ?? "",
+          code: c.code as string | undefined,
+          icon: c.icon as string | null | undefined,
+        })),
+      );
+      const units =
+        (unitRes?.data as { unitsOfMeasure?: unknown[] })?.unitsOfMeasure ?? unitRes?.data ?? [];
+      setUnitsOfMeasure(
+        (Array.isArray(units) ? units : []).map((u: Record<string, unknown>) => ({
+          id: u.id as number,
+          name: (u.name as string) ?? "",
+          abbreviation: u.abbreviation as string | undefined,
+        })),
+      );
+      const props =
+        (propRes?.data as { properties?: unknown[] })?.properties ?? propRes?.data ?? [];
+      setProperties(
+        (Array.isArray(props) ? props : []).map((p: Record<string, unknown>) => ({
+          id: p.id as number,
+          name: (p.name as string) ?? `Propriedade #${p.id}`,
+        })),
+      );
     } catch {
-      setProductCategories([]);
-    } finally {
-      setLoadingCategories(false);
-    }
-  }, []);
-
-  const fetchUnits = useCallback(async () => {
-    setLoadingUnits(true);
-    try {
-      const res = await api.getUnitsOfMeasure();
-      const list = (res?.data as { unitsOfMeasure?: unknown[] })?.unitsOfMeasure ?? res?.data ?? [];
-      const arr = Array.isArray(list) ? list : [];
-      setUnitsOfMeasure(arr.map((u: Record<string, unknown>) => ({
-        id: u.id as number,
-        name: (u.name as string) ?? "",
-        abbreviation: u.abbreviation as string | undefined,
-      })));
-    } catch {
-      setUnitsOfMeasure([]);
-    } finally {
-      setLoadingUnits(false);
+      /* ignore meta errors */
     }
   }, []);
 
   useEffect(() => {
-    if (open) {
-      fetchProducts();
-      fetchCategories();
-      fetchUnits();
-    }
-  }, [open, fetchProducts, fetchCategories, fetchUnits]);
+    if (!open) return;
+    fetchProducts();
+    fetchMeta();
+  }, [open, fetchProducts, fetchMeta]);
 
   useEffect(() => {
     if (!open) {
-      // Sempre que fechar o modal pai, voltar para a listagem.
       setView("list");
-      setCurrentStep(0);
+      setStep(0);
+      setMaxReach(0);
+      setEditingId(null);
+      setFormData(emptyForm());
+      setImagePreview(null);
+      setUploadedImageUrl(null);
+      setInventoryItemId(null);
     }
   }, [open]);
 
-  const [formData, setFormData] = useState({
-    name: "",
-    sku: "",
-    barcode: "",
-    description: "",
-    unit: "",
-    brand: "",
-    category: "",
-    subCategory: "",
-    tags: [] as string[],
-    costPrice: "",
-    salePrice: "",
-    margin: "",
-    promotionalPrice: "",
-    hasPromotion: false,
-    minStock: "",
-    maxStock: "",
-    reorderPoint: "",
-    initialStock: "",
-    location: "",
-    ncm: "",
-    cfop: "",
-    icms: "",
-    pis: "",
-    cofins: "",
-    origin: "",
-  });
+  useEffect(() => {
+    formTopRef.current?.scrollIntoView({ block: "start" });
+  }, [step, view]);
 
-  const deriveStatus = (p: ProductRow): "active" | "low" | "out" => {
+  const deriveStatus = (p: ProductRow): "active" | "low" | "out" | "inactive" => {
+    if (p.status === "inactive") return "inactive";
     if (p.stockQuantity === 0) return "out";
     if (p.minStock > 0 && p.stockQuantity < p.minStock) return "low";
-    return p.status === "inactive" ? "active" : "active";
+    return "active";
   };
 
-  const filteredProducts = products
-    .map((p) => ({ ...p, displayStatus: deriveStatus(p) }))
-    .filter((product) => {
-      const matchesSearch =
-        !searchTerm ||
-        product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        product.code.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesCategory =
-        filterCategory === "all" || String(product.categoryId) === filterCategory;
-      return matchesSearch && matchesCategory;
-    });
-
-  const handleNext = () => {
-    if (currentStep < wizardSteps.length - 1) {
-      setCurrentStep(prev => prev + 1);
-    }
-  };
-
-  const handlePrevious = () => {
-    if (currentStep > 0) {
-      setCurrentStep(prev => prev - 1);
-    }
-  };
-
-  const handleSubmit = async () => {
-    if (!formData.name.trim() || !formData.sku.trim()) {
-      toast.error("Preencha nome e código (SKU) do produto.");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const costPrice = formData.costPrice ? parseBRL(formData.costPrice) : null;
-      const salePrice = formData.salePrice ? parseBRL(formData.salePrice) : null;
-      const res = await api.createProduct({
-        code: formData.sku.trim(),
-        name: formData.name.trim(),
-        barcode: formData.barcode?.trim() || null,
-        categoryId: formData.category ? Number(formData.category) : null,
-        unitId: formData.unit ? Number(formData.unit) : null,
-        description: formData.description?.trim() || null,
-        costPrice: Number.isFinite(costPrice) ? costPrice : null,
-        salePrice: Number.isFinite(salePrice) ? salePrice : null,
-        stockQuantity: parseInt(formData.initialStock, 10) || 0,
-        minStock: parseInt(formData.minStock, 10) || 0,
-        trackStock: true,
-        status: "active",
-        images: uploadedImageUrl ? [uploadedImageUrl] : null,
+  const filteredProducts = useMemo(() => {
+    return products
+      .map((p) => ({ ...p, displayStatus: deriveStatus(p) }))
+      .filter((product) => {
+        const q = searchTerm.trim().toLowerCase();
+        const matchesSearch =
+          !q ||
+          product.name.toLowerCase().includes(q) ||
+          product.code.toLowerCase().includes(q);
+        const matchesCategory =
+          filterCategory === "all" || String(product.categoryId) === filterCategory;
+        return matchesSearch && matchesCategory;
       });
-      if (!res.success) {
-        toast.error(res.error?.message ?? "Erro ao criar produto.");
-        return;
-      }
-      toast.success("Produto criado com sucesso.");
-      onSuccess?.();
-      fetchProducts();
-      setView("list");
-      setCurrentStep(0);
-      setImagePreview(null);
-      setUploadedImageUrl(null);
-      setFormData({
-        name: "",
-        sku: "",
-        barcode: "",
-        description: "",
-        unit: "",
-        brand: "",
-        category: "",
-        subCategory: "",
-        tags: [],
-        costPrice: "",
-        salePrice: "",
-        margin: "",
-        promotionalPrice: "",
-        hasPromotion: false,
-        minStock: "",
-        maxStock: "",
-        reorderPoint: "",
-        initialStock: "",
-        location: "",
-        ncm: "",
-        cfop: "",
-        icms: "",
-        pis: "",
-        cofins: "",
-        origin: "",
-      });
-    } finally {
-      setSubmitting(false);
-    }
+  }, [products, searchTerm, filterCategory]);
+
+  const stats = useMemo(
+    () => ({
+      total: products.length,
+      active: products.filter((p) => deriveStatus(p) === "active").length,
+      low: products.filter((p) => deriveStatus(p) === "low").length,
+      out: products.filter((p) => deriveStatus(p) === "out").length,
+    }),
+    [products],
+  );
+
+  const progress = view === "list" ? 100 : Math.round(((step + 1) / WIZARD_STEPS.length) * 100);
+  const currentStepMeta = WIZARD_STEPS[step];
+
+  const resetForm = () => {
+    setFormData(emptyForm());
+    setImagePreview(null);
+    setUploadedImageUrl(null);
+    setInventoryItemId(null);
+    setStep(0);
+    setMaxReach(0);
+    setEditingId(null);
   };
 
   const handleCreateNew = () => {
+    resetForm();
+    if (properties.length > 0) {
+      setFormData((p) => ({ ...p, propertyId: String(properties[0].id) }));
+    }
+    setView("form");
+  };
+
+  const openNfeImport = (source: NFeImportSource | null = null) => {
+    setNfeImportSource(source);
+    setNfeImportOpen(true);
+  };
+
+  const handleEdit = async (product: ProductRow) => {
+    setEditingId(product.id);
+    setStep(0);
+    setMaxReach(WIZARD_STEPS.length - 1);
     setFormData({
-      name: "",
-      sku: "",
-      barcode: "",
-      description: "",
-      unit: "",
-      brand: "",
-      category: "",
-      subCategory: "",
-      tags: [],
-      costPrice: "",
-      salePrice: "",
-      margin: "",
-      promotionalPrice: "",
-      hasPromotion: false,
-      minStock: "",
-      maxStock: "",
-      reorderPoint: "",
-      initialStock: "",
-      location: "",
-      ncm: "",
-      cfop: "",
-      icms: "",
-      pis: "",
-      cofins: "",
-      origin: "",
+      ...emptyForm(),
+      name: product.name,
+      sku: product.code,
+      barcode: product.barcode || "",
+      description: product.description || "",
+      unit: product.unitId ? String(product.unitId) : "",
+      category: product.categoryId ? String(product.categoryId) : "",
+      costPrice: product.costPrice != null ? maskBRL(String(Math.round(product.costPrice * 100))) : "",
+      salePrice: product.salePrice != null ? maskBRL(String(Math.round(product.salePrice * 100))) : "",
+      trackStock: product.trackStock !== false,
+      minStock: String(product.minStock ?? 0),
+      initialStock: String(product.stockQuantity ?? 0),
+      propertyId: product.propertyId ? String(product.propertyId) : properties[0] ? String(properties[0].id) : "",
+      createInventory: false,
+      movementType: "",
+      movementQty: "",
+      isActive: product.status !== "inactive",
     });
-    setCurrentStep(0);
-    setImagePreview(null);
-    setUploadedImageUrl(null);
-    setView("create");
+    const img = product.images?.[0] || null;
+    setImagePreview(img);
+    setUploadedImageUrl(img);
+    setInventoryItemId(null);
+
+    if (product.propertyId || properties[0]) {
+      try {
+        const propId = product.propertyId || properties[0]?.id;
+        const inv = await api.getInventoryItems({ propertyId: propId, search: product.code });
+        const items = (inv?.data as { items?: unknown[] })?.items ?? [];
+        const match = (Array.isArray(items) ? items : []).find((it: Record<string, unknown>) => {
+          return Number(it.productId) === product.id || String(it.sku || "") === product.code;
+        }) as Record<string, unknown> | undefined;
+        if (match?.id) {
+          setInventoryItemId(Number(match.id));
+          setFormData((p) => ({
+            ...p,
+            propertyId: String(match.propertyId || propId),
+            initialStock: String(match.currentStock ?? product.stockQuantity ?? 0),
+            minStock: String(match.minStock ?? product.minStock ?? 0),
+            maxStock: match.maxStock != null ? String(match.maxStock) : "",
+            location: String(match.location || ""),
+            createInventory: false,
+          }));
+        }
+      } catch {
+        /* optional */
+      }
+    }
+
+    setView("form");
+  };
+
+  const canNext = () => {
+    if (step === 0) return !!formData.name.trim() && !!formData.sku.trim();
+    if (step === 1) return !!formData.category;
+    if (step === 2) return !!formData.salePrice;
+    if (step === 3) {
+      if (!formData.trackStock) return true;
+      if (formData.createInventory && !isEdit && !formData.propertyId) return false;
+      return true;
+    }
+    return true;
+  };
+
+  const goNext = () => {
+    if (!canNext()) {
+      toast.error(
+        step === 0
+          ? "Informe nome e código (SKU)"
+          : step === 1
+            ? "Selecione uma categoria"
+            : step === 2
+              ? "Informe o preço de venda"
+              : "Selecione a propriedade para vincular o estoque",
+      );
+      return;
+    }
+    const next = Math.min(WIZARD_STEPS.length - 1, step + 1);
+    setStep(next);
+    setMaxReach((m) => Math.max(m, next));
   };
 
   const uploadProductImage = async (file: File) => {
     const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
     if (!allowed.includes(file.type)) {
-      toast.error("Use apenas imagens (JPEG, PNG ou WEBP).");
+      toast.error("Use JPEG, PNG ou WEBP.");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("Imagem deve ter no máximo 5MB.");
+      toast.error("Imagem até 5MB.");
       return;
     }
     setUploadingImage(true);
@@ -368,938 +462,1281 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
         if (url) {
           setUploadedImageUrl(url);
           setImagePreview(url);
-          toast.success("Imagem enviada.");
-        } else {
-          toast.error("Resposta do servidor sem URL da imagem.");
-        }
-      } else {
-        toast.error(res.error?.message ?? "Falha ao enviar imagem.");
-      }
+          toast.success("Imagem enviada");
+        } else toast.error("Servidor não retornou URL da imagem");
+      } else toast.error(res.error?.message ?? "Falha no upload");
     } catch {
-      toast.error("Erro ao enviar imagem.");
+      toast.error("Erro ao enviar imagem");
     } finally {
       setUploadingImage(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
+      if (cameraInputRef.current) cameraInputRef.current.value = "";
     }
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) void uploadProductImage(file);
+  const suggestSku = () => {
+    const base = formData.name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 16);
+    const sku = base || `PROD-${Date.now().toString(36).toUpperCase()}`;
+    setFormData((p) => ({ ...p, sku }));
+    toast.success("Código gerado a partir do nome");
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
+  const bumpStock = (delta: number) => {
+    setFormData((p) => {
+      const cur = Math.max(0, (parseInt(p.initialStock, 10) || 0) + delta);
+      return { ...p, initialStock: String(cur) };
+    });
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
+  const calculateMargin = (costStr: string, saleStr: string) => {
+    const cost = parseBRL(costStr);
+    const sale = parseBRL(saleStr);
+    if (cost > 0 && sale > 0) return (((sale - cost) / cost) * 100).toFixed(1);
+    return "";
   };
 
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith("image/")) void uploadProductImage(file);
+  const handleSubmit = async () => {
+    if (!formData.name.trim() || !formData.sku.trim()) {
+      toast.error("Preencha nome e SKU");
+      setStep(0);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const costPrice = formData.costPrice ? parseBRL(formData.costPrice) : null;
+      const salePrice = formData.salePrice ? parseBRL(formData.salePrice) : null;
+      const stockQty = parseInt(formData.initialStock, 10) || 0;
+      const minStock = parseInt(formData.minStock, 10) || 0;
+      const payload = {
+        code: formData.sku.trim(),
+        name: formData.name.trim(),
+        barcode: formData.barcode?.trim() || null,
+        categoryId: formData.category ? Number(formData.category) : null,
+        unitId: formData.unit ? Number(formData.unit) : null,
+        description: formData.description?.trim() || null,
+        costPrice: Number.isFinite(costPrice) ? costPrice : null,
+        salePrice: Number.isFinite(salePrice) ? salePrice : null,
+        stockQuantity: stockQty,
+        minStock,
+        trackStock: formData.trackStock,
+        status: (formData.isActive ? "active" : "inactive") as "active" | "inactive",
+        images: uploadedImageUrl ? [uploadedImageUrl] : null,
+        propertyId: formData.propertyId ? Number(formData.propertyId) : null,
+      };
+
+      const res = isEdit
+        ? await api.updateProduct(editingId!, payload)
+        : await api.createProduct(payload);
+
+      if (!res.success) {
+        toast.error(res.error?.message ?? "Erro ao salvar produto");
+        return;
+      }
+
+      const saved = (res.data as Record<string, unknown>) || {};
+      let productId = Number(saved.id ?? editingId);
+      // Fallback: se a API não devolver id na criação, localiza pelo SKU
+      if (!productId && !isEdit) {
+        const listRes = await api.getProducts(formData.sku.trim());
+        const list = (listRes?.data as { products?: unknown[] })?.products ?? [];
+        const found = (Array.isArray(list) ? list : []).find(
+          (p: Record<string, unknown>) => String(p.code || p.sku || "") === formData.sku.trim(),
+        ) as Record<string, unknown> | undefined;
+        productId = Number(found?.id) || 0;
+      }
+
+      const propId =
+        Number(formData.propertyId) ||
+        (properties[0]?.id ? Number(properties[0].id) : 0);
+
+      // Listagem lê SUM(inventory_items). Na criação o backend já cria o item;
+      // aqui localizamos, atualizamos na edição e só criamos se ainda não existir.
+      if (formData.trackStock && productId && propId) {
+        const unitLabel =
+          unitsOfMeasure.find((u) => String(u.id) === formData.unit)?.abbreviation || "un";
+
+        try {
+          let invId = inventoryItemId;
+          if (!invId) {
+            try {
+              const invList = await api.getInventoryItems({
+                propertyId: propId,
+                search: formData.sku.trim(),
+              });
+              const items =
+                (invList?.data as { items?: unknown[] })?.items ??
+                (invList?.data as { inventoryItems?: unknown[] })?.inventoryItems ??
+                [];
+              const match = (Array.isArray(items) ? items : []).find(
+                (it: Record<string, unknown>) =>
+                  Number(it.productId) === productId ||
+                  String(it.sku || "") === formData.sku.trim(),
+              ) as Record<string, unknown> | undefined;
+              invId = Number(match?.id) || null;
+            } catch {
+              /* segue */
+            }
+          }
+
+          if (invId) {
+            // Na criação o estoque já veio do backend; na edição sincroniza o valor do formulário
+            if (isEdit) {
+              await api.updateInventoryItem(invId, {
+                currentStock: stockQty,
+                minStock,
+                maxStock: formData.maxStock ? Number(formData.maxStock) : null,
+                reorderPoint: formData.reorderPoint ? Number(formData.reorderPoint) : null,
+                costPrice,
+                sellingPrice: salePrice,
+                location: formData.location?.trim() || null,
+              });
+            }
+            if (formData.movementType && Number(formData.movementQty) > 0) {
+              await api.createInventoryMovement({
+                itemId: invId,
+                type: formData.movementType,
+                quantity: Number(formData.movementQty),
+                reason: formData.movementReason?.trim() || "Movimentação no cadastro de produto",
+                unitCost: costPrice,
+              });
+            }
+          } else if (!(isEdit === false && formData.createInventory === false)) {
+            // Sem item ainda: cria vínculo (exceto se no cadastro novo o usuário desligar)
+            const invRes = await api.createInventoryItem({
+              productId,
+              propertyId: propId,
+              name: formData.name.trim(),
+              sku: formData.sku.trim(),
+              barcode: formData.barcode?.trim() || null,
+              unit: unitLabel,
+              currentStock: stockQty,
+              minStock,
+              maxStock: formData.maxStock ? Number(formData.maxStock) : null,
+              reorderPoint: formData.reorderPoint ? Number(formData.reorderPoint) : null,
+              costPrice: costPrice,
+              sellingPrice: salePrice,
+              location: formData.location?.trim() || null,
+              imageUrl: uploadedImageUrl,
+            });
+            if (!invRes.success) {
+              toast.error(invRes.error?.message ?? "Produto salvo, mas o estoque não foi vinculado");
+            } else {
+              const inv = invRes.data as Record<string, unknown>;
+              const newInvId = Number(inv?.id);
+              if (newInvId && formData.movementType && Number(formData.movementQty) > 0) {
+                await api.createInventoryMovement({
+                  itemId: newInvId,
+                  type: formData.movementType,
+                  quantity: Number(formData.movementQty),
+                  reason: formData.movementReason?.trim() || "Movimentação no cadastro de produto",
+                  unitCost: costPrice,
+                });
+              }
+            }
+          }
+        } catch (e: unknown) {
+          const msg =
+            e && typeof e === "object" && "message" in e
+              ? String((e as { message: unknown }).message)
+              : "Produto salvo, mas falhou ao sincronizar estoque";
+          toast.message("Produto salvo", { description: msg });
+        }
+      } else if (formData.trackStock && !propId) {
+        toast.message("Produto salvo", {
+          description:
+            "Selecione uma propriedade na etapa de estoque para exibir a quantidade na listagem",
+        });
+      }
+
+      toast.success(isEdit ? "Produto atualizado" : "Produto cadastrado");
+      onSuccess?.();
+      await fetchProducts();
+      setView("list");
+      resetForm();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const removeImage = () => {
-    setImagePreview(null);
-    setUploadedImageUrl(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const calculateMargin = () => {
-    const cost = parseBRL(formData.costPrice) || 0;
-    const sale = parseBRL(formData.salePrice) || 0;
-    if (cost > 0 && sale > 0) {
-      const margin = ((sale - cost) / cost) * 100;
-      setFormData(prev => ({ ...prev, margin: margin.toFixed(1) }));
+  const handleDelete = async () => {
+    if (deleteId == null) return;
+    setDeleting(true);
+    try {
+      const res = await api.deleteProduct(deleteId);
+      if (res.success) {
+        toast.success("Produto removido");
+        fetchProducts();
+        onSuccess?.();
+      } else toast.error(res.error?.message ?? "Erro ao excluir");
+    } finally {
+      setDeleting(false);
+      setDeleteId(null);
     }
   };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
-        return <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Ativo</Badge>;
+        return <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">Ativo</Badge>;
       case "low":
-        return <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20">Estoque Baixo</Badge>;
+        return <Badge className="bg-amber-50 text-amber-700 border-amber-200">Estoque baixo</Badge>;
       case "out":
-        return <Badge className="bg-red-500/10 text-red-600 border-red-500/20">Sem Estoque</Badge>;
+        return <Badge className="bg-rose-50 text-rose-700 border-rose-200">Sem estoque</Badge>;
       default:
         return <Badge variant="secondary">Inativo</Badge>;
     }
   };
 
-  const renderListView = () => (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="p-6 pb-0 flex-shrink-0">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-xl bg-gradient-to-br from-pink-500 to-rose-500 text-white">
-              <ShoppingBag className="h-6 w-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-foreground">Produtos</h2>
-              <p className="text-sm text-muted-foreground">Gerencie o catálogo de produtos</p>
-            </div>
-          </div>
-          <Button onClick={handleCreateNew} className="bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white">
-            <Plus className="h-4 w-4 mr-2" />
-            Novo Produto
-          </Button>
-        </div>
+  const selectedCategory = productCategories.find((c) => String(c.id) === formData.category);
+  const selectedUnit = unitsOfMeasure.find((u) => String(u.id) === formData.unit);
+  const selectedProperty = properties.find((p) => String(p.id) === formData.propertyId);
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-          <div className="p-3 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/30 border border-blue-200 dark:border-blue-800">
-            <div className="flex items-center gap-2 mb-1">
-              <Boxes className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span className="text-xs text-blue-600 dark:text-blue-400 font-medium">Total</span>
-            </div>
-            <p className="text-xl font-bold text-blue-700 dark:text-blue-300">{products.length}</p>
+  const listSidebar = (
+    <div className="flex h-full flex-col">
+      <div className="flex-1 space-y-1 p-4">
+        <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Visão geral
+        </p>
+        {[
+          { label: "Total", value: stats.total, icon: Boxes, tone: "text-sky-600 bg-sky-50" },
+          { label: "Ativos", value: stats.active, icon: Check, tone: "text-emerald-600 bg-emerald-50" },
+          { label: "Baixo", value: stats.low, icon: AlertTriangle, tone: "text-amber-600 bg-amber-50" },
+          { label: "Zerados", value: stats.out, icon: Package, tone: "text-rose-600 bg-rose-50" },
+        ].map((s) => (
+          <div key={s.label} className="flex items-center gap-3 rounded-lg px-3 py-2.5">
+            <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", s.tone)}>
+              <s.icon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1 text-sm text-slate-700">{s.label}</span>
+            <span className="font-semibold text-slate-900">{s.value}</span>
           </div>
-          <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-50 to-emerald-100 dark:from-emerald-950/30 dark:to-emerald-900/30 border border-emerald-200 dark:border-emerald-800">
-            <div className="flex items-center gap-2 mb-1">
-              <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Ativos</span>
-            </div>
-            <p className="text-xl font-bold text-emerald-700 dark:text-emerald-300">{products.filter(p => deriveStatus(p) === "active").length}</p>
-          </div>
-          <div className="p-3 rounded-xl bg-gradient-to-br from-amber-50 to-amber-100 dark:from-amber-950/30 dark:to-amber-900/30 border border-amber-200 dark:border-amber-800">
-            <div className="flex items-center gap-2 mb-1">
-              <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">Baixo Estoque</span>
-            </div>
-            <p className="text-xl font-bold text-amber-700 dark:text-amber-300">{products.filter(p => deriveStatus(p) === "low").length}</p>
-          </div>
-          <div className="p-3 rounded-xl bg-gradient-to-br from-red-50 to-red-100 dark:from-red-950/30 dark:to-red-900/30 border border-red-200 dark:border-red-800">
-            <div className="flex items-center gap-2 mb-1">
-              <Package className="h-4 w-4 text-red-600 dark:text-red-400" />
-              <span className="text-xs text-red-600 dark:text-red-400 font-medium">Sem Estoque</span>
-            </div>
-            <p className="text-xl font-bold text-red-700 dark:text-red-300">{products.filter(p => deriveStatus(p) === "out").length}</p>
-          </div>
-        </div>
-
-        {/* Search & Filter */}
-        <div className="flex flex-col sm:flex-row gap-3 mb-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar por nome ou SKU..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-          <Select value={filterCategory} onValueChange={setFilterCategory}>
-            <SelectTrigger className="w-full sm:w-[180px]">
-              <SelectValue placeholder="Categoria" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todas Categorias</SelectItem>
-              {productCategories.map((cat) => (
-                <SelectItem key={cat.id} value={String(cat.id)}>
-                  {cat.icon ? String(cat.icon) + " " : ""}{cat.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        ))}
       </div>
+      <LateralSheetSummary
+        rows={[
+          { label: "Categorias", value: productCategories.length },
+          { label: "Unidades", value: unitsOfMeasure.length },
+          { label: "Filtro", value: filterCategory === "all" ? "Todas" : selectedCategory?.name || "—" },
+        ]}
+      />
+    </div>
+  );
 
-      {/* Products Grid */}
-      <div className="flex-1 min-h-0 overflow-hidden px-6 pb-6">
-        <ScrollArea className="h-full">
-          {loadingProducts ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <p className="text-muted-foreground">Carregando produtos...</p>
-            </div>
-          ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pr-4 pb-4">
-            {filteredProducts.map((product) => (
-              <div
-                key={product.id}
-                className="group rounded-xl border border-border bg-card overflow-hidden transition-all hover:shadow-lg hover:border-primary/30"
-              >
-                {/* Product Image */}
-                <div className="relative h-32 overflow-hidden bg-muted">
-                  <img
-                    src={product.images?.[0] ?? PLACEHOLDER_IMAGE}
-                    alt={product.name}
-                    className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-                  
-                  {/* Status Badge */}
-                  <div className="absolute top-2 right-2">
-                    {getStatusBadge(product.displayStatus)}
-                  </div>
-
-                  {/* Category Badge */}
-                  <div className="absolute bottom-2 left-2">
-                    <Badge variant="secondary" className="bg-white/90 text-foreground backdrop-blur-sm text-xs">
-                      {product.category ?? "—"}
-                    </Badge>
-                  </div>
-                </div>
-
-                {/* Product Info */}
-                <div className="p-4 space-y-3">
-                  <div>
-                    <h3 className="font-semibold text-foreground truncate">{product.name}</h3>
-                    <code className="text-xs px-1.5 py-0.5 bg-muted rounded text-muted-foreground">{product.code}</code>
-                  </div>
-
-                  {/* Price & Stock */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Preço</p>
-                      <p className="text-lg font-bold text-foreground">
-                        R$ {(product.salePrice ?? 0).toFixed(2).replace(".", ",")}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Estoque</p>
-                      <p className={`text-lg font-bold ${
-                        product.stockQuantity === 0 
-                          ? "text-red-600" 
-                          : product.minStock > 0 && product.stockQuantity < product.minStock 
-                            ? "text-amber-600" 
-                            : "text-emerald-600"
-                      }`}>
-                        {product.stockQuantity}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center justify-between pt-2 border-t border-border">
-                    <Button variant="outline" size="sm">
-                      <Edit className="h-3.5 w-3.5 mr-1" />
-                      Editar
-                    </Button>
-                    <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive hover:bg-destructive/10">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          )}
-
-          {!loadingProducts && filteredProducts.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <ShoppingBag className="h-16 w-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium text-foreground">Nenhum produto encontrado</h3>
-              <p className="text-muted-foreground mt-1">
-                Tente ajustar os filtros ou cadastre um novo produto
-              </p>
-              <Button onClick={handleCreateNew} className="mt-4">
-                <Plus className="h-4 w-4 mr-2" />
-                Novo Produto
-              </Button>
-            </div>
-          )}
-        </ScrollArea>
+  const formSidebar = (
+    <div className="flex h-full flex-col">
+      <LateralSheetStepNav
+        steps={WIZARD_STEPS}
+        currentIndex={step}
+        onStepClick={(i) => i <= maxReach && setStep(i)}
+      />
+      <div className="mt-auto">
+        <LateralSheetSummary
+          rows={[
+            { label: "Produto", value: formData.name || "—" },
+            { label: "SKU", value: formData.sku || "—" },
+            { label: "Categoria", value: selectedCategory?.name || "—" },
+            {
+              label: "Estoque",
+              value: formData.trackStock ? `${formData.initialStock || 0} un` : "Não controla",
+              emphasis: formData.trackStock,
+            },
+            {
+              label: "Status",
+              value: formData.isActive ? "Ativo" : "Inativo",
+              emphasis: formData.isActive,
+            },
+          ]}
+        />
       </div>
     </div>
   );
 
-  const renderStepContent = () => {
-    switch (currentStep) {
-      case 0: // Info
-        return (
-          <div className="space-y-6">
-            <div className="p-4 rounded-xl bg-gradient-to-r from-pink-50 to-rose-50 dark:from-pink-950/30 dark:to-rose-950/30 border border-pink-200 dark:border-pink-800">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-pink-100 dark:bg-pink-900/50">
-                  <Sparkles className="h-5 w-5 text-pink-600 dark:text-pink-400" />
-                </div>
-                <div>
-                  <h4 className="font-medium text-pink-900 dark:text-pink-100">Dados do Produto</h4>
-                  <p className="text-sm text-pink-700 dark:text-pink-300">Preencha as informações básicas do produto</p>
-                </div>
-              </div>
-            </div>
+  const listFooter = (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:order-2 sm:flex sm:flex-none">
+        <Button
+          variant="outline"
+          className="h-12 border-slate-200 sm:h-10"
+          onClick={() => openNfeImport(null)}
+        >
+          <ScanLine className="mr-1.5 h-4 w-4" />
+          XML / PDF
+        </Button>
+        <Button
+          className="h-12 bg-sky-600 text-white hover:bg-sky-700 sm:h-10"
+          onClick={handleCreateNew}
+        >
+          <Plus className="mr-1.5 h-4 w-4" />
+          Novo produto
+        </Button>
+      </div>
+      <Button
+        variant="outline"
+        className="h-11 border-slate-200 sm:order-1 sm:h-10"
+        onClick={() => onOpenChange(false)}
+      >
+        Fechar
+      </Button>
+    </div>
+  );
 
-            <div className="grid gap-4">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Nome do Produto *</Label>
-                  <Input
-                    placeholder="Ex: Água Mineral 500ml"
-                    value={formData.name}
-                    onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Marca</Label>
-                  <Input
-                    placeholder="Ex: Crystal"
-                    value={formData.brand}
-                    onChange={(e) => setFormData(prev => ({ ...prev, brand: e.target.value }))}
-                  />
-                </div>
-              </div>
+  const formFooter = (
+    <div className="flex items-center justify-between gap-2 sm:gap-3">
+      <Button
+        variant="outline"
+        className="h-12 min-w-[96px] border-slate-200 sm:h-10"
+        onClick={() => {
+          if (step > 0) setStep(step - 1);
+          else {
+            setView("list");
+            resetForm();
+          }
+        }}
+      >
+        {step > 0 ? "Voltar" : "Cancelar"}
+      </Button>
+      {step < WIZARD_STEPS.length - 1 ? (
+        <Button className="h-12 flex-1 bg-sky-600 text-white hover:bg-sky-700 sm:h-10 sm:flex-none" onClick={goNext}>
+          Próxima
+          <ChevronRight className="ml-1 h-4 w-4" />
+        </Button>
+      ) : (
+        <Button
+          className="h-12 flex-1 bg-sky-600 text-white hover:bg-sky-700 sm:h-10 sm:flex-none"
+          disabled={submitting}
+          onClick={() => void handleSubmit()}
+        >
+          {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+          {submitting ? "Salvando…" : "Salvar"}
+        </Button>
+      )}
+    </div>
+  );
 
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label>SKU / Código *</Label>
-                  <div className="relative">
-                    <QrCode className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="BEB-001"
-                      value={formData.sku}
-                      onChange={(e) => setFormData(prev => ({ ...prev, sku: e.target.value.toUpperCase() }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Código de Barras</Label>
-                  <div className="relative">
-                    <Barcode className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="7891234567890"
-                      value={formData.barcode}
-                      onChange={(e) => setFormData(prev => ({ ...prev, barcode: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Unidade de Medida *</Label>
-                  <Select 
-                    value={formData.unit} 
-                    onValueChange={(value) => setFormData(prev => ({ ...prev, unit: value }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {unitsOfMeasure.map((unit) => (
-                        <SelectItem key={unit.id} value={String(unit.id)}>
-                          {unit.name}{unit.abbreviation ? ` (${unit.abbreviation})` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+  const mobileNav =
+    view === "form" ? (
+      <div className="flex gap-1.5 overflow-x-auto px-3 py-2.5 scrollbar-none">
+        {WIZARD_STEPS.map((s, i) => {
+          const active = i === step;
+          const done = i < step;
+          const Icon = s.icon;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              disabled={i > maxReach}
+              onClick={() => i <= maxReach && setStep(i)}
+              className={cn(
+                "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition",
+                active
+                  ? "bg-sky-600 text-white"
+                  : done
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-slate-100 text-slate-500 disabled:opacity-40",
+              )}
+            >
+              {done && !active ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+              <span>{i + 1}. {s.title}</span>
+            </button>
+          );
+        })}
+      </div>
+    ) : (
+      <div className="grid grid-cols-4 gap-1.5 px-3 py-2.5">
+        {[
+          { label: "Total", value: stats.total },
+          { label: "Ativos", value: stats.active },
+          { label: "Baixo", value: stats.low },
+          { label: "Zerados", value: stats.out },
+        ].map((s) => (
+          <div key={s.label} className="rounded-lg bg-slate-50 px-2 py-1.5 text-center">
+            <p className="text-sm font-semibold text-slate-900">{s.value}</p>
+            <p className="text-[10px] text-slate-500">{s.label}</p>
+          </div>
+        ))}
+      </div>
+    );
 
-              <div className="space-y-2">
-                <Label>Descrição</Label>
-                <Textarea
-                  placeholder="Descrição detalhada do produto..."
-                  value={formData.description}
-                  onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                  rows={3}
+  return (
+    <>
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title={view === "list" ? "Produtos" : isEdit ? "Editar produto" : "Novo produto"}
+        subtitle={
+          view === "list"
+            ? "Catálogo do hotel — cardápio, PDV e estoque"
+            : `${currentStepMeta.title} — ${currentStepMeta.description}`
+        }
+        badge="Cadastros"
+        badgeIcon={ShoppingBag}
+        headerImage={HEADER_IMAGE}
+        progress={progress}
+        headerMeta={
+          view === "list"
+            ? `${products.length} produto(s)`
+            : `Etapa ${step + 1} de ${WIZARD_STEPS.length} — ${progress}%`
+        }
+        sidebar={view === "list" ? listSidebar : formSidebar}
+        mobileNav={mobileNav}
+        footer={view === "list" ? listFooter : formFooter}
+        contentClassName="px-3 py-4 sm:px-8 sm:py-6"
+        maxWidthClass="sm:max-w-5xl"
+      >
+        {view === "list" ? (
+          <div ref={formTopRef} className="mx-auto max-w-3xl space-y-4 sm:space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  placeholder="Buscar por nome ou SKU…"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="h-12 border-slate-200 pl-10 text-base sm:h-11 sm:text-sm"
                 />
               </div>
+              <Select value={filterCategory} onValueChange={setFilterCategory}>
+                <SelectTrigger className="h-12 w-full border-slate-200 sm:h-11 sm:w-[200px]">
+                  <SelectValue placeholder="Categoria" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas categorias</SelectItem>
+                  {productCategories.map((cat) => (
+                    <SelectItem key={cat.id} value={String(cat.id)}>
+                      {cat.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-              {/* Imagem do Produto (StorageService via api.uploadImage) */}
-              <div className="space-y-2">
-                <Label>Imagem do Produto</Label>
+            {loadingProducts ? (
+              <div className="flex h-40 items-center justify-center gap-2 text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin" />
+                Carregando…
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-6 py-12 text-center">
+                <ShoppingBag className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+                <p className="text-sm font-medium text-slate-700">Nenhum produto encontrado</p>
+                <p className="mt-1 text-xs text-slate-500">Cadastre o primeiro item do catálogo</p>
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                  <Button className="h-12 bg-sky-600 text-white hover:bg-sky-700 sm:h-10" onClick={handleCreateNew}>
+                    <Plus className="mr-1.5 h-4 w-4" />
+                    Novo produto
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="h-12 border-slate-200 sm:h-10"
+                    onClick={() => openNfeImport(null)}
+                  >
+                    <ScanLine className="mr-1.5 h-4 w-4" />
+                    XML / PDF
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {filteredProducts.map((product) => (
+                  <div
+                    key={product.id}
+                    className="overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-sky-200 hover:shadow-sm"
+                  >
+                    <div className="flex gap-3 p-3 sm:hidden">
+                      <img
+                        src={product.images?.[0] ?? PLACEHOLDER_IMAGE}
+                        alt={product.name}
+                        className="h-16 w-16 shrink-0 rounded-lg object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="truncate font-semibold text-slate-900">{product.name}</h3>
+                          {getStatusBadge(product.displayStatus)}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {product.code} · {product.category || "Sem categoria"}
+                        </p>
+                        <div className="mt-2 flex items-center justify-between">
+                          <p className="text-sm font-bold text-slate-900">{formatBRL(product.salePrice)}</p>
+                          <p
+                            className={cn(
+                              "text-sm font-bold",
+                              product.stockQuantity === 0
+                                ? "text-rose-600"
+                                : product.minStock > 0 && product.stockQuantity < product.minStock
+                                  ? "text-amber-600"
+                                  : "text-emerald-600",
+                            )}
+                          >
+                            {product.stockQuantity} un
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="hidden sm:block">
+                      <div className="relative h-28 bg-slate-100">
+                        <img
+                          src={product.images?.[0] ?? PLACEHOLDER_IMAGE}
+                          alt={product.name}
+                          className="h-full w-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/50 to-transparent" />
+                        <div className="absolute right-2 top-2">{getStatusBadge(product.displayStatus)}</div>
+                        <div className="absolute bottom-2 left-2">
+                          <Badge className="border-0 bg-white/90 text-slate-800 backdrop-blur text-xs">
+                            {product.category || "Sem categoria"}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="space-y-3 p-4">
+                        <div>
+                          <h3 className="truncate font-semibold text-slate-900">{product.name}</h3>
+                          <code className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
+                            {product.code}
+                          </code>
+                        </div>
+                        <div className="flex items-end justify-between">
+                          <div>
+                            <p className="text-[11px] text-slate-400">Preço</p>
+                            <p className="text-base font-bold text-slate-900">{formatBRL(product.salePrice)}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[11px] text-slate-400">Estoque</p>
+                            <p
+                              className={cn(
+                                "text-base font-bold",
+                                product.stockQuantity === 0
+                                  ? "text-rose-600"
+                                  : product.minStock > 0 && product.stockQuantity < product.minStock
+                                    ? "text-amber-600"
+                                    : "text-emerald-600",
+                              )}
+                            >
+                              {product.stockQuantity}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex gap-2 border-t border-slate-100 px-3 py-2.5 sm:px-4 sm:pb-4 sm:pt-3">
+                      <Button
+                        variant="outline"
+                        className="h-11 flex-1 border-slate-200 sm:h-9"
+                        onClick={() => void handleEdit(product)}
+                      >
+                        <Edit className="mr-1 h-3.5 w-3.5" />
+                        Editar
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="h-11 w-11 text-rose-600 hover:bg-rose-50 hover:text-rose-700 sm:h-9 sm:w-9"
+                        onClick={() => setDeleteId(product.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div ref={formTopRef} className="mx-auto max-w-2xl space-y-4 sm:space-y-6">
+            <div className="hidden sm:block">
+              <h3 className="text-lg font-semibold text-slate-900">{currentStepMeta.title}</h3>
+              <p className="mt-0.5 text-sm text-slate-500">{currentStepMeta.description}</p>
+            </div>
+
+            {step === 0 && (
+              <div className="space-y-5">
+                {!isEdit ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+                    <p className="text-sm font-medium text-slate-800">Ler produtos da nota</p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Importe vários itens de uma vez a partir do XML, PDF ou foto da NF.
+                    </p>
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-12 min-w-0 flex-col gap-1 border-slate-200 bg-white px-2 text-xs sm:h-11 sm:flex-row sm:justify-start sm:text-sm"
+                        onClick={() => openNfeImport("xml")}
+                      >
+                        <FileCode2 className="h-4 w-4" />
+                        XML
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-12 min-w-0 flex-col gap-1 border-slate-200 bg-white px-2 text-xs sm:h-11 sm:flex-row sm:justify-start sm:text-sm"
+                        onClick={() => openNfeImport("pdf")}
+                      >
+                        <FileText className="h-4 w-4" />
+                        PDF
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-12 min-w-0 flex-col gap-1 border-slate-200 bg-white px-2 text-xs sm:h-11 sm:flex-row sm:justify-start sm:text-sm"
+                        onClick={() => openNfeImport("image")}
+                      >
+                        <ScanLine className="h-4 w-4" />
+                        Foto
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Foto: câmera + galeria (mobile-first) */}
                 <div
-                  onDragOver={handleDragOver}
-                  onDragLeave={handleDragLeave}
-                  onDrop={handleDrop}
-                  onClick={() => !uploadingImage && fileInputRef.current?.click()}
-                  className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-all ${
-                    uploadingImage ? "cursor-wait" : "cursor-pointer"
-                  } ${
-                    isDragging
-                      ? "border-primary bg-primary/5"
-                      : imagePreview
-                      ? "border-primary bg-primary/5"
-                      : "border-muted-foreground/30 hover:border-primary/50 hover:bg-muted/50"
-                  }`}
+                  className={cn(
+                    "rounded-xl border-2 border-dashed p-4 text-center transition sm:p-6",
+                    isDragging || imagePreview
+                      ? "border-sky-300 bg-sky-50/50"
+                      : "border-slate-200 hover:border-sky-300",
+                  )}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    const f = e.dataTransfer.files?.[0];
+                    if (f?.type.startsWith("image/")) void uploadProductImage(f);
+                  }}
                 >
                   <input
-                    ref={fileInputRef}
+                    ref={galleryInputRef}
                     type="file"
-                    accept="image/jpeg,image/jpg,image/png,image/webp"
-                    onChange={handleImageUpload}
+                    accept="image/jpeg,image/png,image/webp"
                     className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void uploadProductImage(f);
+                    }}
                   />
-                  
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void uploadProductImage(f);
+                    }}
+                  />
                   {uploadingImage ? (
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="mx-auto w-16 h-16 rounded-xl bg-muted flex items-center justify-center animate-pulse">
-                        <Upload className="h-8 w-8 text-muted-foreground" />
-                      </div>
-                      <p className="text-sm text-muted-foreground">Enviando imagem...</p>
+                    <div className="flex flex-col items-center gap-2 py-6">
+                      <Loader2 className="h-8 w-8 animate-spin text-sky-600" />
+                      <p className="text-sm text-slate-500">Enviando foto…</p>
                     </div>
                   ) : imagePreview ? (
-                    <div className="relative inline-block">
+                    <div className="relative mx-auto max-w-sm">
                       <img
                         src={imagePreview}
                         alt="Preview"
-                        className="max-h-40 rounded-lg mx-auto shadow-md"
+                        className="mx-auto max-h-52 w-full rounded-xl object-cover sm:max-h-40"
                       />
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeImage();
+                        onClick={() => {
+                          setImagePreview(null);
+                          setUploadedImageUrl(null);
                         }}
-                        className="absolute -top-2 -right-2 p-1.5 rounded-full bg-destructive text-destructive-foreground shadow-lg hover:bg-destructive/90 transition-colors"
+                        className="absolute right-2 top-2 rounded-full bg-slate-900/90 p-2 text-white"
                       >
                         <X className="h-4 w-4" />
                       </button>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-12 border-slate-200"
+                          onClick={() => cameraInputRef.current?.click()}
+                        >
+                          <Camera className="mr-1.5 h-4 w-4" />
+                          Nova foto
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-12 border-slate-200"
+                          onClick={() => galleryInputRef.current?.click()}
+                        >
+                          <Images className="mr-1.5 h-4 w-4" />
+                          Galeria
+                        </Button>
+                      </div>
                     </div>
                   ) : (
-                    <div className="space-y-3">
-                      <div className="mx-auto w-16 h-16 rounded-xl bg-muted flex items-center justify-center">
-                        <Upload className="h-8 w-8 text-muted-foreground" />
+                    <div className="space-y-3 py-1 sm:py-2">
+                      <Upload className="mx-auto hidden h-8 w-8 text-sky-600 sm:block" />
+                      <p className="text-sm font-medium text-slate-800">Foto do produto</p>
+                      <p className="text-xs text-slate-500">Tire uma foto ou escolha da galeria · até 5MB</p>
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <Button
+                          type="button"
+                          className="h-12 min-w-0 bg-sky-600 px-2 text-sm text-white hover:bg-sky-700"
+                          onClick={() => cameraInputRef.current?.click()}
+                        >
+                          <Camera className="mr-2 h-5 w-5" />
+                          Tirar foto
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-12 min-w-0 border-slate-200 px-2 text-sm"
+                          onClick={() => galleryInputRef.current?.click()}
+                        >
+                          <Images className="mr-2 h-5 w-5" />
+                          Galeria
+                        </Button>
                       </div>
-                      <div>
-                        <p className="font-medium text-foreground">
-                          Arraste e solte a imagem aqui
-                        </p>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          ou <span className="text-primary font-medium">clique para selecionar</span>
-                        </p>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        PNG, JPG ou WEBP (máx. 5MB). A imagem será salva no storage configurado.
-                      </p>
                     </div>
                   )}
                 </div>
-              </div>
-            </div>
-          </div>
-        );
 
-      case 1: // Category
-        return (
-          <div className="space-y-6">
-            <div className="p-4 rounded-xl bg-gradient-to-r from-violet-50 to-purple-50 dark:from-violet-950/30 dark:to-purple-950/30 border border-violet-200 dark:border-violet-800">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-violet-100 dark:bg-violet-900/50">
-                  <Tag className="h-5 w-5 text-violet-600 dark:text-violet-400" />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label className="text-slate-700">Nome do produto *</Label>
+                    <Input
+                      value={formData.name}
+                      onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
+                      placeholder="Ex: Água Mineral 500ml"
+                      className="h-12 border-slate-200 text-base sm:h-11 sm:text-sm"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-slate-700">Código / SKU *</Label>
+                      <button
+                        type="button"
+                        onClick={suggestSku}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600"
+                      >
+                        <Wand2 className="h-3 w-3" />
+                        Gerar do nome
+                      </button>
+                    </div>
+                    <Input
+                      value={formData.sku}
+                      onChange={(e) => setFormData((p) => ({ ...p, sku: e.target.value }))}
+                      placeholder="Ex: AGUA-500"
+                      className="h-12 border-slate-200 font-mono text-base sm:h-11 sm:text-sm"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-1.5 text-slate-700">
+                      <Barcode className="h-3.5 w-3.5" />
+                      Código de barras
+                    </Label>
+                    <Input
+                      value={formData.barcode}
+                      onChange={(e) => setFormData((p) => ({ ...p, barcode: e.target.value }))}
+                      placeholder="EAN / GTIN — leitor ou digitar"
+                      className="h-12 border-slate-200 font-mono text-base sm:h-11 sm:text-sm"
+                      inputMode="numeric"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label className="text-slate-700">Descrição</Label>
+                    <Textarea
+                      value={formData.description}
+                      onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+                      placeholder="Observações internas ou do cardápio…"
+                      className="min-h-[72px] border-slate-200 text-base sm:text-sm"
+                    />
+                  </div>
                 </div>
+              </div>
+            )}
+
+            {step === 1 && (
+              <div className="space-y-5">
                 <div>
-                  <h4 className="font-medium text-violet-900 dark:text-violet-100">Classificação</h4>
-                  <p className="text-sm text-violet-700 dark:text-violet-300">Organize o produto em categorias</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>Categoria Principal *</Label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {productCategories.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setFormData(prev => ({ ...prev, category: String(cat.id) }))}
-                      className={`p-4 rounded-xl border-2 transition-all text-center ${
-                        formData.category === String(cat.id)
-                          ? "border-primary bg-primary/5 shadow-md"
-                          : "border-border hover:border-primary/50"
-                      }`}
-                    >
-                      <span className="text-2xl mb-2 block">{cat.icon ? String(cat.icon) : <Tag className="h-8 w-8 mx-auto text-muted-foreground" />}</span>
-                      <p className="text-sm font-medium">{cat.name}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Subcategoria</Label>
-                <Input
-                  placeholder="Ex: Água com Gás"
-                  value={formData.subCategory}
-                  onChange={(e) => setFormData(prev => ({ ...prev, subCategory: e.target.value }))}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Tags</Label>
-                <div className="flex flex-wrap gap-2">
-                  {["Novo", "Popular", "Orgânico", "Premium", "Econômico", "Importado"].map(tag => (
-                    <Badge
-                      key={tag}
-                      variant={formData.tags.includes(tag) ? "default" : "outline"}
-                      className="cursor-pointer"
-                      onClick={() => {
-                        setFormData(prev => ({
-                          ...prev,
-                          tags: prev.tags.includes(tag)
-                            ? prev.tags.filter(t => t !== tag)
-                            : [...prev.tags, tag]
-                        }));
-                      }}
-                    >
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-
-      case 2: // Pricing
-        return (
-          <div className="space-y-6">
-            <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/30 dark:to-green-950/30 border border-emerald-200 dark:border-emerald-800">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-900/50">
-                  <DollarSign className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                </div>
-                <div>
-                  <h4 className="font-medium text-emerald-900 dark:text-emerald-100">Preços</h4>
-                  <p className="text-sm text-emerald-700 dark:text-emerald-300">Configure custos e valores de venda</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4">
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label>Preço de Custo *</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">R$</span>
-                    <Input
-                      placeholder="0,00"
-                      value={formData.costPrice}
-                      onChange={(e) => setFormData(prev => ({ ...prev, costPrice: maskBRL(e.target.value) }))}
-                      onBlur={calculateMargin}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Preço de Venda *</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">R$</span>
-                    <Input
-                      placeholder="0,00"
-                      value={formData.salePrice}
-                      onChange={(e) => setFormData(prev => ({ ...prev, salePrice: maskBRL(e.target.value) }))}
-                      onBlur={calculateMargin}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Margem</Label>
-                  <div className="relative">
-                    <Percent className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      value={formData.margin}
-                      readOnly
-                      className="pl-10 bg-muted/50"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl border bg-muted/30">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-amber-500" />
-                    <Label>Preço Promocional</Label>
-                  </div>
-                  <Switch
-                    checked={formData.hasPromotion}
-                    onCheckedChange={(checked) => setFormData(prev => ({ ...prev, hasPromotion: checked }))}
-                  />
-                </div>
-                {formData.hasPromotion && (
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">R$</span>
-                    <Input
-                      placeholder="0,00"
-                      value={formData.promotionalPrice}
-                      onChange={(e) => setFormData(prev => ({ ...prev, promotionalPrice: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-
-      case 3: // Stock
-        return (
-          <div className="space-y-6">
-            <div className="p-4 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 border border-blue-200 dark:border-blue-800">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/50">
-                  <Warehouse className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                </div>
-                <div>
-                  <h4 className="font-medium text-blue-900 dark:text-blue-100">Estoque</h4>
-                  <p className="text-sm text-blue-700 dark:text-blue-300">Configure níveis e alertas de estoque</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Estoque Inicial</Label>
-                  <Input
-                    type="number"
-                    placeholder="0"
-                    value={formData.initialStock}
-                    onChange={(e) => setFormData(prev => ({ ...prev, initialStock: e.target.value }))}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Local de Armazenamento</Label>
-                  <Select
-                    value={formData.location}
-                    onValueChange={(value) => setFormData(prev => ({ ...prev, location: value }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="almox-central">Almoxarifado Central</SelectItem>
-                      <SelectItem value="frigobar">Frigobar</SelectItem>
-                      <SelectItem value="restaurante">Restaurante</SelectItem>
-                      <SelectItem value="bar">Bar</SelectItem>
-                      <SelectItem value="governanca">Governança</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label>Estoque Mínimo</Label>
-                  <div className="relative">
-                    <AlertTriangle className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-500" />
-                    <Input
-                      type="number"
-                      placeholder="10"
-                      value={formData.minStock}
-                      onChange={(e) => setFormData(prev => ({ ...prev, minStock: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Ponto de Reposição</Label>
-                  <div className="relative">
-                    <Scale className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-500" />
-                    <Input
-                      type="number"
-                      placeholder="25"
-                      value={formData.reorderPoint}
-                      onChange={(e) => setFormData(prev => ({ ...prev, reorderPoint: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Estoque Máximo</Label>
-                  <div className="relative">
-                    <Boxes className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-500" />
-                    <Input
-                      type="number"
-                      placeholder="100"
-                      value={formData.maxStock}
-                      onChange={(e) => setFormData(prev => ({ ...prev, maxStock: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-
-      case 4: // Fiscal
-        return (
-          <div className="space-y-6">
-            <div className="p-4 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30 border border-amber-200 dark:border-amber-800">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-900/50">
-                  <FileText className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-                </div>
-                <div>
-                  <h4 className="font-medium text-amber-900 dark:text-amber-100">Dados Fiscais</h4>
-                  <p className="text-sm text-amber-700 dark:text-amber-300">Configure informações tributárias</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>NCM</Label>
-                  <Input
-                    placeholder="00000000"
-                    value={formData.ncm}
-                    onChange={(e) => setFormData(prev => ({ ...prev, ncm: e.target.value }))}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>CFOP</Label>
-                  <Input
-                    placeholder="5102"
-                    value={formData.cfop}
-                    onChange={(e) => setFormData(prev => ({ ...prev, cfop: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Origem</Label>
-                <Select
-                  value={formData.origin}
-                  onValueChange={(value) => setFormData(prev => ({ ...prev, origin: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione a origem" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="0">0 - Nacional</SelectItem>
-                    <SelectItem value="1">1 - Estrangeira (importação direta)</SelectItem>
-                    <SelectItem value="2">2 - Estrangeira (mercado interno)</SelectItem>
-                    <SelectItem value="3">3 - Nacional (conteúdo importado 40-70%)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label>ICMS (%)</Label>
-                  <div className="relative">
-                    <Percent className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="18"
-                      value={formData.icms}
-                      onChange={(e) => setFormData(prev => ({ ...prev, icms: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>PIS (%)</Label>
-                  <div className="relative">
-                    <Percent className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="1.65"
-                      value={formData.pis}
-                      onChange={(e) => setFormData(prev => ({ ...prev, pis: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>COFINS (%)</Label>
-                  <div className="relative">
-                    <Percent className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="7.6"
-                      value={formData.cofins}
-                      onChange={(e) => setFormData(prev => ({ ...prev, cofins: e.target.value }))}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-
-      default:
-        return null;
-    }
-  };
-
-  const renderCreateView = () => (
-    <div className="flex h-full max-h-[95vh]">
-      {/* Left Sidebar - Steps */}
-      <div className="w-72 flex-shrink-0 bg-gradient-to-b from-pink-500 via-pink-500/95 to-rose-500/85 p-6 text-white hidden lg:flex flex-col relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.3) 1px, transparent 1px)", backgroundSize: "20px 20px" }} />
-        
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-8">
-            <div className="p-3 rounded-xl bg-white/20 backdrop-blur-sm">
-              <Package className="w-7 h-7" />
-            </div>
-            <div>
-              <h2 className="font-bold text-lg">Novo Produto</h2>
-              <p className="text-sm opacity-80">Cadastro completo</p>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            {wizardSteps.map((s, idx) => {
-              const Icon = s.icon;
-              const isActive = currentStep === idx;
-              const isCompleted = currentStep > idx;
-              
-              return (
-                <div
-                  key={s.id}
-                  className={`flex items-center gap-3 p-3 rounded-xl transition-all ${
-                    isActive
-                      ? "bg-white/25 backdrop-blur-sm shadow-lg"
-                      : isCompleted
-                      ? "bg-white/10 opacity-90"
-                      : "opacity-50"
-                  }`}
-                >
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    isActive
-                      ? "bg-white text-pink-500"
-                      : isCompleted
-                      ? "bg-white/30"
-                      : "bg-white/10"
-                  }`}>
-                    {isCompleted ? (
-                      <Check className="w-5 h-5" />
+                  <Label className="mb-3 block text-slate-700">Categoria *</Label>
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                    {productCategories.length === 0 ? (
+                      <p className="text-sm text-slate-500 col-span-2">
+                        Nenhuma categoria cadastrada. Crie em Categorias de Produtos.
+                      </p>
                     ) : (
-                      <Icon className="w-5 h-5" />
+                      productCategories.map((cat) => {
+                        const selected = formData.category === String(cat.id);
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setFormData((p) => ({ ...p, category: String(cat.id) }))}
+                            className={cn(
+                              "relative min-h-16 rounded-xl border p-3 text-left transition sm:p-4",
+                              selected
+                                ? "border-sky-400 bg-sky-50/80 ring-1 ring-sky-200"
+                                : "border-slate-200 bg-white hover:border-slate-300",
+                            )}
+                          >
+                            {selected && (
+                              <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-sky-600 text-white">
+                                <Check className="h-3 w-3" />
+                              </span>
+                            )}
+                            <Tag className={cn("mb-1.5 h-4 w-4 sm:mb-2 sm:h-5 sm:w-5", selected ? "text-sky-600" : "text-slate-400")} />
+                            <p className={cn("pr-5 text-sm font-semibold", selected ? "text-sky-900" : "text-slate-800")}>
+                              {cat.name}
+                            </p>
+                            {cat.code ? <p className="mt-0.5 text-xs text-slate-500">{cat.code}</p> : null}
+                          </button>
+                        );
+                      })
                     )}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs opacity-70">Etapa {idx + 1}</p>
-                    <p className="font-medium text-sm truncate">{s.title}</p>
-                  </div>
-                  {isActive && (
-                    <ChevronRight className="w-5 h-5" />
-                  )}
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Progress */}
-          <div className="mt-8 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-            <div className="flex justify-between text-sm mb-2">
-              <span>Progresso</span>
-              <span className="font-bold">{Math.round(((currentStep + 1) / wizardSteps.length) * 100)}%</span>
-            </div>
-            <div className="h-2 bg-white/20 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-white rounded-full transition-all duration-500"
-                style={{ width: `${((currentStep + 1) / wizardSteps.length) * 100}%` }}
-              />
-            </div>
-          </div>
+                <div>
+                  <Label className="mb-3 block text-slate-700">Unidade de medida</Label>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {unitsOfMeasure.map((u) => {
+                      const selected = formData.unit === String(u.id);
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => setFormData((p) => ({ ...p, unit: String(u.id) }))}
+                          className={cn(
+                            "rounded-xl border px-3 py-3 text-left transition",
+                            selected
+                              ? "border-sky-400 bg-sky-50 ring-1 ring-sky-200"
+                              : "border-slate-200 hover:border-slate-300",
+                          )}
+                        >
+                          <p className="text-sm font-semibold text-slate-800">
+                            {u.abbreviation || u.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">{u.name}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
 
-          {/* Tips */}
-          <div className="mt-6 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-            <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="w-4 h-4" />
-              <span className="font-medium text-sm">Dica</span>
-            </div>
-            <p className="text-xs opacity-80">
-              {currentStep === 0 && "Preencha os dados básicos e adicione uma imagem para facilitar a identificação."}
-              {currentStep === 1 && "Categorize bem seu produto para facilitar buscas e relatórios."}
-              {currentStep === 2 && "Configure os preços corretamente para cálculo automático de margem."}
-              {currentStep === 3 && "Defina níveis de estoque para receber alertas automáticos."}
-              {currentStep === 4 && "Os dados fiscais são essenciais para emissão de notas."}
-            </p>
-          </div>
-        </div>
-      </div>
+            {step === 2 && (
+              <div className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label className="text-slate-700">Preço de custo</Label>
+                    <Input
+                      value={formData.costPrice}
+                      onChange={(e) => {
+                        const costPrice = maskBRL(e.target.value);
+                        setFormData((p) => ({
+                          ...p,
+                          costPrice,
+                          margin: calculateMargin(costPrice, p.salePrice),
+                        }));
+                      }}
+                      placeholder="0,00"
+                      inputMode="decimal"
+                      className="h-12 border-slate-200 text-base sm:h-11 sm:text-sm"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-slate-700">Preço de venda *</Label>
+                    <Input
+                      value={formData.salePrice}
+                      onChange={(e) => {
+                        const salePrice = maskBRL(e.target.value);
+                        setFormData((p) => ({
+                          ...p,
+                          salePrice,
+                          margin: calculateMargin(p.costPrice, salePrice),
+                        }));
+                      }}
+                      placeholder="0,00"
+                      inputMode="decimal"
+                      className="h-12 border-slate-200 text-base sm:h-11 sm:text-sm"
+                    />
+                  </div>
+                </div>
+                {formData.margin ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                    Margem estimada: <strong>{formData.margin}%</strong>
+                  </div>
+                ) : null}
+              </div>
+            )}
 
-      {/* Right Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobile Header */}
-        <div className="p-6 pb-0 lg:hidden">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-pink-500/10">
-              <Package className="w-5 h-5 text-pink-500" />
-            </div>
-            <div>
-              <span className="block font-semibold">Novo Produto</span>
-              <span className="text-sm text-muted-foreground">
-                Etapa {currentStep + 1} de {wizardSteps.length}: {wizardSteps[currentStep].title}
-              </span>
-            </div>
-          </div>
-        </div>
+            {step === 3 && (
+              <div className="space-y-5">
+                <div>
+                  <Label className="mb-3 block text-slate-700">Controle de estoque</Label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {[
+                      { id: true, label: "Controlar estoque", desc: "Níveis, alertas e movimentações" },
+                      { id: false, label: "Sem controle", desc: "Apenas catálogo / cardápio" },
+                    ].map((opt) => {
+                      const selected = formData.trackStock === opt.id;
+                      return (
+                        <button
+                          key={String(opt.id)}
+                          type="button"
+                          onClick={() =>
+                            setFormData((p) => ({
+                              ...p,
+                              trackStock: opt.id,
+                              createInventory: opt.id,
+                            }))
+                          }
+                          className={cn(
+                            "relative rounded-xl border p-4 text-left transition",
+                            selected
+                              ? "border-sky-400 bg-sky-50/80 ring-1 ring-sky-200"
+                              : "border-slate-200 hover:border-slate-300",
+                          )}
+                        >
+                          {selected && (
+                            <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-sky-600 text-white">
+                              <Check className="h-3 w-3" />
+                            </span>
+                          )}
+                          <Warehouse
+                            className={cn("mb-2 h-5 w-5", selected ? "text-sky-600" : "text-slate-400")}
+                          />
+                          <p className="text-sm font-semibold text-slate-900">{opt.label}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">{opt.desc}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-        {/* Mobile Progress */}
-        <div className="px-6 py-3 lg:hidden">
-          <div className="flex gap-1">
-            {wizardSteps.map((s, idx) => (
-              <div
-                key={s.id}
-                className={`flex-1 h-1.5 rounded-full transition-all ${
-                  idx <= currentStep ? "bg-pink-500" : "bg-muted"
-                }`}
-              />
-            ))}
-          </div>
-        </div>
+                {formData.trackStock && (
+                  <>
+                    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="text-slate-700">Estoque atual</Label>
+                        {inventoryItemId ? (
+                          <span className="text-[11px] text-slate-400">Use movimentação para alterar</span>
+                        ) : null}
+                      </div>
+                      <Input
+                        type="number"
+                        min={0}
+                        inputMode="numeric"
+                        value={formData.initialStock}
+                        onChange={(e) => setFormData((p) => ({ ...p, initialStock: e.target.value }))}
+                        className="h-14 border-slate-200 text-center text-2xl font-bold tabular-nums sm:h-12 sm:text-xl"
+                        disabled={!!inventoryItemId}
+                      />
+                      {!inventoryItemId && (
+                        <div className="grid grid-cols-4 gap-2">
+                          {[
+                            { label: "−1", delta: -1 },
+                            { label: "+1", delta: 1 },
+                            { label: "+5", delta: 5 },
+                            { label: "+10", delta: 10 },
+                          ].map((b) => (
+                            <Button
+                              key={b.label}
+                              type="button"
+                              variant="outline"
+                              className="h-11 border-slate-200 text-sm font-semibold"
+                              onClick={() => bumpStock(b.delta)}
+                            >
+                              {b.label}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label className="text-slate-700">Estoque mínimo</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={formData.minStock}
+                          onChange={(e) => setFormData((p) => ({ ...p, minStock: e.target.value }))}
+                          className="h-12 border-slate-200 text-base sm:h-11 sm:text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-slate-700">Estoque máximo</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={formData.maxStock}
+                          onChange={(e) => setFormData((p) => ({ ...p, maxStock: e.target.value }))}
+                          className="h-12 border-slate-200 text-base sm:h-11 sm:text-sm"
+                        />
+                      </div>
+                    </div>
 
-        <ScrollArea className="flex-1 px-6">
-          <div className="py-6 pb-10">
-            {renderStepContent()}
-          </div>
-        </ScrollArea>
+                    <div>
+                      <Label className="mb-3 block text-slate-700">
+                        Propriedade {!isEdit && formData.createInventory ? "*" : ""}
+                      </Label>
+                      <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+                        {properties.length === 0 ? (
+                          <p className="text-sm text-slate-500">Nenhuma propriedade disponível.</p>
+                        ) : (
+                          properties.map((prop) => {
+                            const selected = formData.propertyId === String(prop.id);
+                            return (
+                              <button
+                                key={prop.id}
+                                type="button"
+                                onClick={() =>
+                                  setFormData((p) => ({ ...p, propertyId: String(prop.id) }))
+                                }
+                                className={cn(
+                                  "relative min-h-12 rounded-xl border p-3 text-left transition sm:p-4",
+                                  selected
+                                    ? "border-sky-400 bg-sky-50/80 ring-1 ring-sky-200"
+                                    : "border-slate-200 hover:border-slate-300",
+                                )}
+                              >
+                                {selected && (
+                                  <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-sky-600 text-white">
+                                    <Check className="h-3 w-3" />
+                                  </span>
+                                )}
+                                <Building2
+                                  className={cn("mb-2 h-5 w-5", selected ? "text-sky-600" : "text-slate-400")}
+                                />
+                                <p className="text-sm font-semibold text-slate-900">{prop.name}</p>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
 
-        {/* Footer Actions */}
-        <div className="flex-shrink-0 p-6 border-t bg-background">
-          <div className="flex justify-between gap-3">
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (currentStep === 0) {
-                  setView("list");
-                } else {
-                  handlePrevious();
-                }
-              }}
-            >
-              <ChevronLeft className="h-4 w-4 mr-2" />
-              {currentStep === 0 ? "Cancelar" : "Anterior"}
-            </Button>
+                    <div className="space-y-2">
+                      <Label className="text-slate-700">Localização (opcional)</Label>
+                      <Input
+                        value={formData.location}
+                        onChange={(e) => setFormData((p) => ({ ...p, location: e.target.value }))}
+                        placeholder="Ex: Depósito A · Prateleira 2"
+                        className="h-12 border-slate-200 text-base sm:h-11 sm:text-sm"
+                      />
+                    </div>
 
-            {currentStep === wizardSteps.length - 1 ? (
-              <Button onClick={handleSubmit} disabled={submitting} className="bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600">
-                <Check className="h-4 w-4 mr-2" />
-                {submitting ? "Salvando..." : "Salvar Produto"}
-              </Button>
-            ) : (
-              <Button onClick={handleNext} className="bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600">
-                Próximo
-                <ChevronRight className="h-4 w-4 ml-2" />
-              </Button>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+                      <div>
+                        <p className="text-sm font-semibold text-slate-800">Movimentação (opcional)</p>
+                        <p className="text-xs text-slate-500">
+                          {inventoryItemId
+                            ? "Registre entrada, saída ou ajuste no estoque vinculado"
+                            : "Ao criar, pode registrar uma entrada junto com o item de inventário"}
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                        {MOVEMENT_TYPES.map((m) => {
+                          const selected = formData.movementType === m.id;
+                          const Icon = m.icon;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() =>
+                                setFormData((p) => ({
+                                  ...p,
+                                  movementType: selected ? "" : m.id,
+                                }))
+                              }
+                              className={cn(
+                                "min-h-16 rounded-xl border bg-white p-2.5 text-left transition sm:p-3",
+                                selected
+                                  ? "border-sky-400 ring-1 ring-sky-200"
+                                  : "border-slate-200 hover:border-slate-300",
+                              )}
+                            >
+                              <Icon
+                                className={cn("mb-1.5 h-4 w-4", selected ? "text-sky-600" : "text-slate-400")}
+                              />
+                              <p className="text-sm font-semibold text-slate-800">{m.label}</p>
+                              <p className="hidden text-[11px] text-slate-500 sm:block">{m.desc}</p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {formData.movementType ? (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label className="text-slate-700">Quantidade</Label>
+                            <Input
+                              type="number"
+                              min={1}
+                              value={formData.movementQty}
+                              onChange={(e) =>
+                                setFormData((p) => ({ ...p, movementQty: e.target.value }))
+                              }
+                              className="h-12 border-slate-200 bg-white text-base sm:h-11 sm:text-sm"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label className="text-slate-700">Motivo</Label>
+                            <Input
+                              value={formData.movementReason}
+                              onChange={(e) =>
+                                setFormData((p) => ({ ...p, movementReason: e.target.value }))
+                              }
+                              placeholder="Ex: Compra inicial"
+                              className="h-12 border-slate-200 bg-white text-base sm:h-11 sm:text-sm"
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {!isEdit && (
+                      <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3.5">
+                        <div>
+                          <p className="text-sm font-medium text-slate-800">Criar item de inventário</p>
+                          <p className="text-xs text-slate-500">
+                            Vincula o produto ao estoque da propriedade selecionada
+                          </p>
+                        </div>
+                        <Switch
+                          checked={formData.createInventory}
+                          onCheckedChange={(v) => setFormData((p) => ({ ...p, createInventory: v }))}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {step === 4 && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3.5">
+                  <div>
+                    <p className="text-sm font-medium text-slate-800">Produto ativo</p>
+                    <p className="text-xs text-slate-500">Disponível no cardápio / PDV</p>
+                  </div>
+                  <Switch
+                    checked={formData.isActive}
+                    onCheckedChange={(v) => setFormData((p) => ({ ...p, isActive: v }))}
+                  />
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-2">
+                  <p className="font-semibold text-slate-800">Revisão</p>
+                  <div className="grid gap-2 text-slate-600 sm:grid-cols-2">
+                    <p>
+                      <span className="text-slate-400">Nome · </span>
+                      {formData.name || "—"}
+                    </p>
+                    <p>
+                      <span className="text-slate-400">SKU · </span>
+                      {formData.sku || "—"}
+                    </p>
+                    <p>
+                      <span className="text-slate-400">Categoria · </span>
+                      {selectedCategory?.name || "—"}
+                    </p>
+                    <p>
+                      <span className="text-slate-400">Unidade · </span>
+                      {selectedUnit?.abbreviation || selectedUnit?.name || "—"}
+                    </p>
+                    <p>
+                      <span className="text-slate-400">Venda · </span>
+                      {formData.salePrice ? `R$ ${formData.salePrice}` : "—"}
+                    </p>
+                    <p>
+                      <span className="text-slate-400">Estoque · </span>
+                      {formData.trackStock
+                        ? `${formData.initialStock || 0} (mín. ${formData.minStock || 0})`
+                        : "Sem controle"}
+                    </p>
+                    {formData.trackStock && selectedProperty ? (
+                      <p className="sm:col-span-2">
+                        <span className="text-slate-400">Propriedade · </span>
+                        {selectedProperty.name}
+                      </p>
+                    ) : null}
+                    {formData.movementType && formData.movementQty ? (
+                      <p className="sm:col-span-2">
+                        <span className="text-slate-400">Movimento · </span>
+                        {MOVEMENT_TYPES.find((m) => m.id === formData.movementType)?.label} de{" "}
+                        {formData.movementQty}
+                      </p>
+                    ) : null}
+                  </div>
+                  {imagePreview ? (
+                    <div className="flex items-center gap-2 pt-2 text-xs text-slate-500">
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      Imagem anexada
+                    </div>
+                  ) : null}
+                </div>
+              </div>
             )}
           </div>
-        </div>
-      </div>
-    </div>
-  );
-
-  return (
-    <LateralSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Produtos"
-      subtitle="Catálogo de produtos"
-      badge="Cadastros"
-      badgeIcon={Package}
-      contentClassName="px-6 py-5"
-    >
-      {view === "list" ? (
-          renderListView()
-        ) : (
-          renderCreateView()
         )}
       </LateralSheet>
+
+      <AlertDialog open={deleteId != null} onOpenChange={(o) => !o && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir produto?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O produto sai do catálogo e o estoque vinculado é encerrado. Histórico de contagens e pedidos permanece.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              className="bg-rose-600 hover:bg-rose-700"
+              onClick={() => void handleDelete()}
+            >
+              {deleting ? "Excluindo…" : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <ProductNfeImportModal
+        open={nfeImportOpen}
+        onOpenChange={(open) => {
+          setNfeImportOpen(open);
+          if (!open) setNfeImportSource(null);
+        }}
+        initialSource={nfeImportSource}
+        onSuccess={() => {
+          void fetchProducts();
+          setView("list");
+        }}
+        categories={productCategories}
+        units={unitsOfMeasure}
+        properties={properties}
+        existingProducts={products.map((p) => ({
+          id: p.id,
+          code: p.code,
+          barcode: p.barcode,
+          name: p.name,
+          image: p.images?.[0] || null,
+        }))}
+      />
+    </>
   );
 }

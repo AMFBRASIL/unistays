@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +37,7 @@ import {
   FileSpreadsheet,
   Warehouse,
   ShoppingBag,
+  Smartphone,
   Ruler,
   Cog,
   Landmark,
@@ -362,10 +366,19 @@ const registrationCategories: RegistrationCategory[] = [
     id: "products",
     icon: ShoppingBag,
     title: "Produtos",
-    description: "Cadastro de produtos",
+    description: "Cadastro completo para desktop",
     count: 156,
     color: "text-pink-400",
     bgColor: "bg-pink-500/10",
+  },
+  {
+    id: "products-mobile",
+    icon: Smartphone,
+    title: "Produtos Mobile",
+    description: "Tela mobile: lista, câmera, XML, PDF e foto",
+    count: 156,
+    color: "text-sky-400",
+    bgColor: "bg-sky-500/10",
   },
   {
     id: "units",
@@ -476,8 +489,43 @@ const filterOptions = [
 ];
 
 export default function Registrations() {
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
+  const [categories, setCategories] = useState(registrationCategories);
+
+  const refreshBookingChannelsCount = useCallback(async () => {
+    try {
+      const res = await api.getBookingChannels({ all: true });
+      const list = (res?.data as { channels?: unknown[] })?.channels ?? [];
+      const n = Array.isArray(list) ? list.length : 0;
+      setCategories((prev) =>
+        prev.map((c) => (c.id === "booking-channels" ? { ...c, count: n } : c)),
+      );
+    } catch {
+      /* mantém contagem atual */
+    }
+  }, []);
+
+  const refreshProductsCount = useCallback(async () => {
+    try {
+      const res = await api.getProducts();
+      const list = (res?.data as { products?: unknown[] })?.products ?? res?.data ?? [];
+      const n = Array.isArray(list) ? list.length : 0;
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.id === "products" || c.id === "products-mobile" ? { ...c, count: n } : c,
+        ),
+      );
+    } catch {
+      /* mantém contagem atual */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshBookingChannelsCount();
+    void refreshProductsCount();
+  }, [refreshBookingChannelsCount, refreshProductsCount]);
 
   // Modal states
   const [smtpModalOpen, setSmtpModalOpen] = useState(false);
@@ -522,7 +570,7 @@ export default function Registrations() {
   const [contractsModalOpen, setContractsModalOpen] = useState(false);
   const [bankAccountsModalOpen, setBankAccountsModalOpen] = useState(false);
 
-  const filteredCategories = registrationCategories.filter((category) => {
+  const filteredCategories = categories.filter((category) => {
     const matchesSearch = category.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       category.description.toLowerCase().includes(searchTerm.toLowerCase());
 
@@ -535,7 +583,7 @@ export default function Registrations() {
       services: ["extras", "meals", "parking", "suppliers", "equipment-categories", "equipments"],
       web: ["webcheckin", "dayuse-params", "booking-engine-params"],
       stock: ["stock-config", "stock-locations"],
-      products: ["products", "units", "product-categories", "product-config"],
+      products: ["products", "products-mobile", "units", "product-categories", "product-config"],
       integrations: ["smtp-config", "oauth-google", "webhooks", "api", "connected-apps", "booking-channels", "payment-integrations"],
       system: ["companies", "documents", "settings", "storage", "email-templates", "ai-config", "contracts"],
     };
@@ -543,7 +591,7 @@ export default function Registrations() {
     return matchesSearch && filterMapping[activeFilter]?.includes(category.id);
   });
 
-  const totalRecords = registrationCategories.reduce((acc, cat) => acc + cat.count, 0);
+  const totalRecords = categories.reduce((acc, cat) => acc + cat.count, 0);
 
   const handleCategoryClick = (categoryId: string) => {
     switch (categoryId) {
@@ -626,6 +674,9 @@ export default function Registrations() {
       case "products":
         setProductsModalOpen(true);
         break;
+      case "products-mobile":
+        navigate("/registrations/produtos-mobile");
+        break;
       case "units":
         setUnitsListModalOpen(true);
         break;
@@ -676,7 +727,7 @@ export default function Registrations() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="space-y-4 md:space-y-6">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -762,18 +813,20 @@ export default function Registrations() {
               </div>
 
               {/* Filter Buttons */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <Filter className="h-4 w-4 text-muted-foreground" />
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible">
+                <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
                 {filterOptions.map((filter) => (
                   <Button
                     key={filter.id}
                     variant={activeFilter === filter.id ? "default" : "outline"}
                     size="sm"
                     onClick={() => setActiveFilter(filter.id)}
-                    className={activeFilter === filter.id
-                      ? "bg-gradient-to-r from-emerald-500 to-cyan-500 text-white border-0"
-                      : "border-white/10 hover:bg-white/5"
-                    }
+                    className={cn(
+                      "h-10 shrink-0",
+                      activeFilter === filter.id
+                        ? "bg-gradient-to-r from-emerald-500 to-cyan-500 text-white border-0"
+                        : "border-white/10 hover:bg-white/5",
+                    )}
                   >
                     {filter.label}
                   </Button>
@@ -784,29 +837,40 @@ export default function Registrations() {
         </Card>
 
         {/* Categories Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           {filteredCategories.map((category) => (
             <Card
               key={category.id}
               onClick={() => handleCategoryClick(category.id)}
-              className="bg-card/50 backdrop-blur-xl border-white/10 hover:border-white/20 transition-all duration-300 cursor-pointer group hover:shadow-lg hover:shadow-emerald-500/5"
+              className={cn(
+                "bg-card/50 backdrop-blur-xl border-white/10 hover:border-white/20 transition-all duration-300 cursor-pointer group hover:shadow-lg hover:shadow-emerald-500/5",
+                category.id === "products-mobile" && "border-sky-400/40 ring-1 ring-sky-400/20",
+              )}
             >
-              <CardContent className="p-5">
+              <CardContent className="p-4 sm:p-5">
                 <div className="flex items-start justify-between mb-4">
                   <div className={`p-3 rounded-xl ${category.bgColor}`}>
                     <category.icon className={`h-6 w-6 ${category.color}`} />
                   </div>
-                  <Badge variant="secondary" className="bg-white/5 text-muted-foreground border-0">
-                    {category.count}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    {category.id === "products-mobile" ? (
+                      <Badge className="border-0 bg-sky-500 text-white">MOBILE</Badge>
+                    ) : null}
+                    {category.id === "products" ? (
+                      <Badge className="hidden border-0 bg-white/10 text-muted-foreground sm:inline-flex">Desktop</Badge>
+                    ) : null}
+                    <Badge variant="secondary" className="bg-white/5 text-muted-foreground border-0">
+                      {category.count}
+                    </Badge>
+                  </div>
                 </div>
                 <h3 className="font-semibold text-foreground mb-1 group-hover:text-emerald-400 transition-colors">
                   {category.title}
                 </h3>
-                <p className="text-sm text-muted-foreground mb-4">
+                <p className="text-sm text-muted-foreground mb-3 sm:mb-4">
                   {category.description}
                 </p>
-                <div className="flex items-center text-sm text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center text-sm text-emerald-400 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                   <span>Acessar</span>
                   <ChevronRight className="h-4 w-4 ml-1 group-hover:translate-x-1 transition-transform" />
                 </div>
@@ -856,7 +920,13 @@ export default function Registrations() {
       <FiscalParamsModal open={fiscalParamsModalOpen} onOpenChange={setFiscalParamsModalOpen} />
       <StockConfigModal open={stockConfigModalOpen} onOpenChange={setStockConfigModalOpen} />
       <StorageLocationsModal open={stockLocationsModalOpen} onOpenChange={setStockLocationsModalOpen} />
-      <ProductsModal open={productsModalOpen} onOpenChange={setProductsModalOpen} />
+      <ProductsModal
+        open={productsModalOpen}
+        onOpenChange={(open) => {
+          setProductsModalOpen(open);
+          if (!open) void refreshProductsCount();
+        }}
+      />
       <UnitsModal open={unitsListModalOpen} onOpenChange={setUnitsListModalOpen} />
       <ProductCategoriesModal open={productCategoriesModalOpen} onOpenChange={setProductCategoriesModalOpen} />
       <ProductConfigModal open={productConfigModalOpen} onOpenChange={setProductConfigModalOpen} />
@@ -869,7 +939,14 @@ export default function Registrations() {
       <WebhooksModal open={webhooksModalOpen} onOpenChange={setWebhooksModalOpen} />
       <APIConfigModal open={apiModalOpen} onOpenChange={setApiModalOpen} />
       <ConnectedAppsModal open={appsModalOpen} onOpenChange={setAppsModalOpen} />
-      <SalesChannelsModal open={bookingChannelsModalOpen} onOpenChange={setBookingChannelsModalOpen} />
+      <SalesChannelsModal
+        open={bookingChannelsModalOpen}
+        onOpenChange={(open) => {
+          setBookingChannelsModalOpen(open);
+          if (!open) void refreshBookingChannelsCount();
+        }}
+        onSuccess={() => void refreshBookingChannelsCount()}
+      />
       <ContractsModal open={contractsModalOpen} onOpenChange={setContractsModalOpen} />
       <BankAccountsModal open={bankAccountsModalOpen} onOpenChange={setBankAccountsModalOpen} />
       <NewRegistrationModal open={newRegistrationModalOpen} onOpenChange={setNewRegistrationModalOpen} />

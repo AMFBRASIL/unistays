@@ -77,13 +77,13 @@ interface ApiRatePlan {
 }
 
 const typeConfig: Record<string, { label: string; icon: React.ElementType; color: string; bgColor: string }> = {
-  rack: { label: "Padrão", icon: Tag, color: "text-blue-600", bgColor: "from-blue-500 to-blue-600" },
-  standard: { label: "Padrão", icon: Tag, color: "text-blue-600", bgColor: "from-blue-500 to-blue-600" },
-  promotional: { label: "Promocional", icon: Percent, color: "text-rose-600", bgColor: "from-rose-500 to-rose-600" },
-  corporate: { label: "Corporativo", icon: Building2, color: "text-violet-600", bgColor: "from-violet-500 to-violet-600" },
-  package: { label: "Pacote", icon: Star, color: "text-emerald-600", bgColor: "from-emerald-500 to-emerald-600" },
-  long_stay: { label: "Long Stay", icon: Clock, color: "text-amber-600", bgColor: "from-amber-500 to-amber-600" },
-  group: { label: "Grupo", icon: Tag, color: "text-cyan-600", bgColor: "from-cyan-500 to-cyan-600" },
+  rack: { label: "Padrão", icon: Tag, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  standard: { label: "Padrão", icon: Tag, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  promotional: { label: "Promocional", icon: Percent, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  corporate: { label: "Corporativo", icon: Building2, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  package: { label: "Pacote", icon: Star, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  long_stay: { label: "Long Stay", icon: Clock, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  group: { label: "Grupo", icon: Tag, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
 };
 
 const statusConfig: Record<string, { label: string; color: string; icon: React.ElementType }> = {

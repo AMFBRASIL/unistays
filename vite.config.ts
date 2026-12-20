@@ -15,6 +15,10 @@ export default defineConfig(({ mode }) => ({
         target: "http://127.0.0.1:3020",
         changeOrigin: true,
       },
+      "/uploads": {
+        target: "http://127.0.0.1:3020",
+        changeOrigin: true,
+      },
     },
   },
   plugins: [

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Search, Bell, Plus, CalendarDays, LogOut, User, Command } from "lucide-react";
+import { Search, Bell, Plus, CalendarDays, LogOut, User, Command, Menu } from "lucide-react";
 import * as LucideIcons from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +19,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 
-export function Header() {
+export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
   const queryClient = useQueryClient();
   const [showNewReservationModal, setShowNewReservationModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -122,18 +122,29 @@ export function Header() {
     <>
       <header
         className={cn(
-          "h-16 bg-background/80 backdrop-blur-xl border-b border-border sticky top-0 z-30 flex items-center px-6",
+          "h-16 bg-background/80 backdrop-blur-xl border-b border-border sticky top-0 z-30 flex items-center gap-2 px-3 md:px-6",
           hideFunctionalitySearch ? "justify-end" : "justify-between"
         )}
       >
+        {onMenuClick ? (
+          <button
+            type="button"
+            onClick={onMenuClick}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border md:hidden"
+            aria-label="Abrir menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        ) : null}
+
         {/* Search */}
         {!hideFunctionalitySearch && (
-          <div ref={searchRef} className="flex items-center gap-4 flex-1 max-w-xl relative">
+          <div ref={searchRef} className="flex items-center gap-4 flex-1 max-w-xl relative min-w-0">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="Buscar funcionalidades... (Ex: Hóspedes, Reservas)"
+                placeholder="Buscar..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);

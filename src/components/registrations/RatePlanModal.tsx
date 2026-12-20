@@ -10,14 +10,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { LateralSheet } from "@/components/registrations/LateralSheet";
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Progress } from "@/components/ui/progress";
 import {
   Tag,
   Hotel,
@@ -42,7 +41,6 @@ import {
   Trash2,
   ArrowLeft,
   Search,
-  CheckCircle2,
   ListFilter,
   LayoutGrid,
 } from "lucide-react";
@@ -61,24 +59,24 @@ interface RatePlanModalProps {
 }
 
 const propertyTypes = [
-  { id: "hotel", icon: Hotel, label: "Hotel", color: "from-blue-500 to-blue-600" },
-  { id: "apart", icon: Building, label: "Apart-Hotel", color: "from-violet-500 to-violet-600" },
-  { id: "loft", icon: Home, label: "Loft", color: "from-emerald-500 to-emerald-600" },
-  { id: "temporada", icon: Palmtree, label: "Temporada", color: "from-amber-500 to-amber-600" },
+  { id: "hotel", icon: Hotel, label: "Hotel" },
+  { id: "apart", icon: Building, label: "Apart-Hotel" },
+  { id: "loft", icon: Home, label: "Loft" },
+  { id: "temporada", icon: Palmtree, label: "Temporada" },
 ];
 
 const stayTypes = [
-  { id: "daily", icon: Calendar, label: "Diária", color: "from-cyan-500 to-cyan-600" },
-  { id: "weekly", icon: Clock, label: "Semanal", color: "from-green-500 to-green-600" },
-  { id: "monthly", icon: CalendarDays, label: "Mensal", color: "from-orange-500 to-orange-600" },
-  { id: "longstay", icon: CalendarRange, label: "Long Stay", color: "from-pink-500 to-pink-600" },
+  { id: "daily", icon: Calendar, label: "Diária" },
+  { id: "weekly", icon: Clock, label: "Semanal" },
+  { id: "monthly", icon: CalendarDays, label: "Mensal" },
+  { id: "longstay", icon: CalendarRange, label: "Long Stay" },
 ];
 
 const planTypes = [
-  { id: "package", label: "Pacote", color: "bg-blue-500", dbValue: "package" },
-  { id: "promo", label: "Promoção", color: "bg-pink-500", dbValue: "promotional" },
-  { id: "corporate", label: "Corporativo", color: "bg-violet-500", dbValue: "corporate" },
-  { id: "seasonal", label: "Sazonal", color: "bg-amber-500", dbValue: "promotional" },
+  { id: "package", label: "Pacote", color: "bg-slate-700", dbValue: "package" },
+  { id: "promo", label: "Promoção", color: "bg-slate-700", dbValue: "promotional" },
+  { id: "corporate", label: "Corporativo", color: "bg-slate-700", dbValue: "corporate" },
+  { id: "seasonal", label: "Sazonal", color: "bg-slate-700", dbValue: "promotional" },
 ];
 
 const inclusions = [
@@ -88,7 +86,6 @@ const inclusions = [
   { id: "gym", icon: Dumbbell, label: "Academia" },
   { id: "meals", icon: Utensils, label: "Refeições" },
 ];
-const PLACEHOLDER_IMAGE = "https://images.unsplash.com/photo-1564501049412-61c2a3083791?w=400";
 
 const getTypeLabel = (type: string) => {
   const planType = planTypes.find(p => p.dbValue === type);
@@ -97,7 +94,7 @@ const getTypeLabel = (type: string) => {
 
 const getTypeColor = (type: string) => {
   const planType = planTypes.find(p => p.dbValue === type);
-  return planType ? planType.color : "bg-gray-500";
+  return planType ? planType.color : "bg-slate-500";
 };
 
 export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initialData, onSuccess }: RatePlanModalProps) {
@@ -503,10 +500,27 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
         }
         badge="Cadastros"
         badgeIcon={Tag}
-        progress={progressValue}
-        headerMeta={mode !== "list" ? `Etapa ${step} de 3` : undefined}
+        progress={mode === "list" ? null : progressValue}
+        headerMeta={mode !== "list" ? `Etapa ${step} de 3 — ${progressValue}%` : undefined}
         maxWidthClass="sm:max-w-7xl"
-        contentClassName="p-0 flex flex-col min-h-0"
+        contentClassName="px-4 py-5 sm:px-8 sm:py-6"
+        sidebar={
+          mode === "list" ? undefined : (
+            <>
+              <LateralSheetStepNav
+                steps={wizardSteps.map((w, i) => ({ id: w.key, title: `${i + 1}. ${w.title}`, description: w.subtitle, icon: w.icon }))}
+                currentIndex={step - 1}
+              />
+              <LateralSheetSummary
+                rows={[
+                  { label: "Plano", value: formData.name || "—" },
+                  { label: "Desconto", value: `${formData.discount || "0"}%` },
+                  { label: "Status", value: formData.isActive ? "Ativo" : "Inativo", emphasis: true },
+                ]}
+              />
+            </>
+          )
+        }
         footer={
           <div className="flex w-full items-center justify-between gap-3">
             {mode === "list" ? (
@@ -530,7 +544,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                   <Button
                     onClick={() => (step < 3 ? setStep(step + 1) : handleSubmit())}
                     disabled={isSubmitting}
-                    className="bg-sky-600 text-white hover:bg-sky-700"
+                    className="bg-slate-900 text-white hover:bg-slate-800"
                   >
                     {isSubmitting ? (
                       <>
@@ -551,44 +565,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
           </div>
         }
       >
-        <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
-            <aside className="hidden md:flex flex-col border-r border-border/80 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
-              <div className="relative p-5 border-b border-white/10">
-                <div className="absolute inset-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${PLACEHOLDER_IMAGE})` }} />
-                <div className="absolute inset-0 bg-gradient-to-br from-pink-900/70 to-slate-950/80" />
-                <div className="relative">
-                  <p className="text-xs uppercase tracking-wider text-pink-200/90">Rate Plan Wizard</p>
-                  <h3 className="mt-1 text-lg font-semibold">Estrutura premium</h3>
-                  <p className="text-xs text-slate-300 mt-1">Fluxo de cadastro com steps e progresso.</p>
-                </div>
-              </div>
-              <div className="p-5 border-b border-white/10">
-                <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-                  <span>Progresso do fluxo</span>
-                  <span>{progressValue}%</span>
-                </div>
-                <Progress value={progressValue} className="h-2 bg-white/10 [&>div]:bg-gradient-to-r [&>div]:from-pink-400 [&>div]:to-rose-500" />
-              </div>
-              <div className="p-4 space-y-2">
-                {wizardSteps.map((s, i) => (
-                  <div key={s.key} className={`rounded-xl border px-3 py-3 ${mode === "list" ? "border-white/10 bg-white/5" : s.done || step === i + 1 ? "border-pink-400/30 bg-pink-500/10" : "border-white/10 bg-white/5"}`}>
-                    <div className="flex items-center gap-3">
-                      <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${(s.done || (mode !== "list" && step === i + 1)) ? "bg-pink-400/20 text-pink-300" : "bg-white/10 text-slate-300"}`}>
-                        {s.done ? <CheckCircle2 className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">{`${i + 1}. ${s.title}`}</p>
-                        <p className="text-xs text-slate-300 truncate">{s.subtitle}</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </aside>
-            <div className="flex flex-col min-h-0 min-w-0 flex-1">
-          <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-            <ScrollArea className="flex-1 h-full">
-            <div className="p-6 space-y-6">
+            <div className="space-y-6">
               {mode === "list" ? (
                 /* LIST MODE */
                 <div className="space-y-6">
@@ -602,7 +579,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                       </div>
                       <Button
                         onClick={handleNewClick}
-                        className="bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-700 hover:to-rose-600 text-white"
+                        className="bg-slate-900 text-white hover:bg-slate-800"
                       >
                         <Plus className="h-4 w-4 mr-2" />
                         Novo Plano Tarifário
@@ -623,7 +600,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
 
                   {isLoading ? (
                     <div className="flex items-center justify-center py-12">
-                      <Loader2 className="h-8 w-8 animate-spin text-pink-500" />
+                      <Loader2 className="h-8 w-8 animate-spin text-slate-500" />
                     </div>
                   ) : ratePlans.length === 0 ? (
                     <div className="text-center py-12 border-2 border-dashed rounded-xl">
@@ -697,7 +674,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                                   </td>
                                   <td className="p-3 text-center">
                                     <Badge 
-                                      className={plan.status === "active" ? "bg-emerald-500" : "bg-red-500"}
+                                      className={plan.status === "active" ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50" : "bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-100"}
                                     >
                                       {plan.status === "active" ? "Ativo" : "Inativo"}
                                     </Badge>
@@ -715,7 +692,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                                       <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                        className="h-8 w-8 p-0 text-slate-500 hover:text-red-600 hover:bg-slate-100"
                                         onClick={(e) => handleDeleteClick(plan, e)}
                                         disabled={isDeleting}
                                       >
@@ -763,9 +740,9 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                       {/* Property Types */}
                       <div className="space-y-4">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                          <Hotel className="h-5 w-5 text-pink-400" />
+                          <Hotel className="h-5 w-5 text-slate-500" />
                           Tipos de Propriedade
-                          <Badge className="ml-2 bg-pink-500/20 text-pink-400 border-0">
+                          <Badge className="ml-2 bg-slate-100 text-slate-600 border-0 hover:bg-slate-100">
                             Selecione um ou mais
                           </Badge>
                         </Label>
@@ -776,17 +753,17 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                               onClick={() => togglePropertyType(type.id)}
                               className={`p-4 rounded-xl border-2 transition-all ${
                                 formData.selectedPropertyTypes.includes(type.id)
-                                  ? "border-pink-500 bg-pink-500/10"
-                                  : "border-border hover:border-pink-300 bg-card"
+                                  ? "border-slate-900 bg-slate-50"
+                                  : "border-slate-200 hover:border-slate-300 bg-white"
                               }`}
                             >
-                              <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${type.color} flex items-center justify-center mx-auto mb-3`}>
-                                <type.icon className="h-6 w-6 text-white" />
+                              <div className={`w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3 ${formData.selectedPropertyTypes.includes(type.id) ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700"}`}>
+                                <type.icon className="h-6 w-6" />
                               </div>
                               <p className="font-medium text-foreground text-center">{type.label}</p>
                               {formData.selectedPropertyTypes.includes(type.id) && (
                                 <div className="flex justify-center mt-2">
-                                  <Check className="h-5 w-5 text-pink-400" />
+                                  <Check className="h-5 w-5 text-slate-900" />
                                 </div>
                               )}
                             </button>
@@ -797,9 +774,9 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                       {/* Stay Types */}
                       <div className="space-y-4">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                          <Calendar className="h-5 w-5 text-cyan-400" />
+                          <Calendar className="h-5 w-5 text-slate-500" />
                           Tipos de Estadia
-                          <Badge className="ml-2 bg-cyan-500/20 text-cyan-400 border-0">
+                          <Badge className="ml-2 bg-slate-100 text-slate-600 border-0 hover:bg-slate-100">
                             Selecione um ou mais
                           </Badge>
                         </Label>
@@ -810,17 +787,17 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                               onClick={() => toggleStayType(type.id)}
                               className={`p-4 rounded-xl border-2 transition-all ${
                                 formData.selectedStayTypes.includes(type.id)
-                                  ? "border-cyan-500 bg-cyan-500/10"
-                                  : "border-border hover:border-cyan-300 bg-card"
+                                  ? "border-slate-900 bg-slate-50"
+                                  : "border-slate-200 hover:border-slate-300 bg-white"
                               }`}
                             >
-                              <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${type.color} flex items-center justify-center mx-auto mb-3`}>
-                                <type.icon className="h-6 w-6 text-white" />
+                              <div className={`w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3 ${formData.selectedStayTypes.includes(type.id) ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700"}`}>
+                                <type.icon className="h-6 w-6" />
                               </div>
                               <p className="font-medium text-foreground text-center">{type.label}</p>
                               {formData.selectedStayTypes.includes(type.id) && (
                                 <div className="flex justify-center mt-2">
-                                  <Check className="h-5 w-5 text-cyan-400" />
+                                  <Check className="h-5 w-5 text-slate-900" />
                                 </div>
                               )}
                             </button>
@@ -838,13 +815,13 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                               onClick={() => setFormData(prev => ({ ...prev, planType: type.id }))}
                               className={`p-4 rounded-xl border-2 transition-all ${
                                 formData.planType === type.id
-                                  ? "border-white/40 bg-white/10"
-                                  : "border-border hover:border-pink-300 bg-card"
+                                  ? "border-slate-900 bg-slate-50"
+                                  : "border-slate-200 hover:border-slate-300 bg-white"
                               }`}
                             >
                               <Badge className={`${type.color} mb-2`}>{type.label}</Badge>
                               {formData.planType === type.id && (
-                                <Check className="h-4 w-4 text-emerald-400 mx-auto" />
+                                <Check className="h-4 w-4 text-slate-900 mx-auto" />
                               )}
                             </button>
                           ))}
@@ -891,9 +868,9 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                       </div>
 
                       {/* Discount and Validity */}
-                      <div className="p-5 rounded-2xl border bg-gradient-to-r from-pink-500/5 to-rose-500/5">
+                      <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2 mb-4">
-                          <Percent className="h-5 w-5 text-pink-400" />
+                          <Percent className="h-5 w-5 text-slate-500" />
                           Desconto e Validade
                         </Label>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -967,7 +944,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                       {/* Inclusions */}
                       <div className="space-y-4">
                         <Label className="text-lg font-semibold text-foreground flex items-center gap-2">
-                          <Sparkles className="h-5 w-5 text-amber-400" />
+                          <Sparkles className="h-5 w-5 text-slate-500" />
                           Inclusões do Plano
                         </Label>
                         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -977,12 +954,12 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                               onClick={() => toggleInclusion(item.id)}
                               className={`p-4 rounded-xl border-2 transition-all ${
                                 formData.selectedInclusions.includes(item.id)
-                                  ? "border-amber-500 bg-amber-500/10"
-                                  : "border-border hover:border-amber-300 bg-card"
+                                  ? "border-slate-900 bg-slate-50"
+                                  : "border-slate-200 hover:border-slate-300 bg-white"
                               }`}
                             >
                               <item.icon className={`h-6 w-6 mx-auto mb-2 ${
-                                formData.selectedInclusions.includes(item.id) ? "text-amber-400" : "text-muted-foreground"
+                                formData.selectedInclusions.includes(item.id) ? "text-slate-900" : "text-slate-400"
                               }`} />
                               <p className="text-xs font-medium text-center">{item.label}</p>
                             </button>
@@ -991,11 +968,11 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                       </div>
 
                       {/* Status */}
-                      <div className="p-5 rounded-2xl border bg-gradient-to-r from-emerald-500/5 to-green-500/5">
+                      <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-emerald-500/20">
-                              <Check className="h-5 w-5 text-emerald-400" />
+                            <div className="p-2 rounded-lg bg-slate-100">
+                              <Check className="h-5 w-5 text-slate-700" />
                             </div>
                             <div>
                               <p className="font-medium text-foreground">Plano Ativo</p>
@@ -1010,9 +987,9 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                       </div>
 
                       {/* Summary */}
-                      <div className="p-5 rounded-2xl border bg-gradient-to-r from-pink-500/5 to-rose-500/5">
+                      <div className="p-5 rounded-2xl border border-slate-200 bg-white">
                         <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-                          <Sparkles className="h-5 w-5 text-pink-400" />
+                          <Sparkles className="h-5 w-5 text-slate-500" />
                           Resumo do Plano
                         </h4>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -1021,7 +998,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                             <p className="text-xs text-muted-foreground">Nome</p>
                           </div>
                           <div className="text-center p-3 rounded-lg bg-card border">
-                            <p className="text-2xl font-bold text-pink-400">{formData.discount || "0"}%</p>
+                            <p className="text-2xl font-bold text-slate-900">{formData.discount || "0"}%</p>
                             <p className="text-xs text-muted-foreground">Desconto</p>
                           </div>
                           <div className="text-center p-3 rounded-lg bg-card border">
@@ -1029,7 +1006,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                             <p className="text-xs text-muted-foreground">Inclusões</p>
                           </div>
                           <div className="text-center p-3 rounded-lg bg-card border">
-                            <Badge className={formData.isActive ? "bg-emerald-500" : "bg-red-500"}>
+                            <Badge className={formData.isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50" : "bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-100"}>
                               {formData.isActive ? "Ativo" : "Inativo"}
                             </Badge>
                             <p className="text-xs text-muted-foreground mt-1">Status</p>
@@ -1041,11 +1018,6 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
                 </>
               )}
             </div>
-            </ScrollArea>
-          </div>
-
-          </div>
-          </div>
         </LateralSheet>
 
       {/* Delete Confirmation Dialog */}
@@ -1070,7 +1042,7 @@ export function RatePlanModal({ open, onOpenChange, modeWhenOpen = "list", initi
             <AlertDialogAction
               onClick={handleConfirmDelete}
               disabled={isDeleting}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              className="bg-slate-900 text-white hover:bg-slate-800"
             >
               {isDeleting ? (
                 <>

@@ -150,6 +150,7 @@ export class GuestOrderController {
         FROM products p
         LEFT JOIN product_categories c ON c.id = p.category_id
         WHERE p.status = 'active'
+          AND p.deleted_at IS NULL
           AND p.sale_price IS NOT NULL
           AND p.sale_price > 0
         ORDER BY c.name ASC, p.name ASC
@@ -295,7 +296,7 @@ export class GuestOrderController {
             WHERE ii.deleted_at IS NULL AND ii.product_id = p.id AND ii.property_id = ?
           ), 0) AS stockQuantity
         FROM products p
-        WHERE p.status = 'active' AND p.id IN (${placeholders})
+        WHERE p.status = 'active' AND p.deleted_at IS NULL AND p.id IN (${placeholders})
       `,
         [resolvedPropertyId, ...ids],
       );
@@ -563,7 +564,7 @@ export class GuestOrderController {
             WHERE ii.deleted_at IS NULL AND ii.product_id = p.id AND ii.property_id = ?
           ), 0) AS stockQuantity
         FROM products p
-        WHERE p.status = 'active' AND p.id IN (${placeholders})
+        WHERE p.status = 'active' AND p.deleted_at IS NULL AND p.id IN (${placeholders})
       `,
         [resolvedPropertyId, ...ids],
       );

@@ -16,7 +16,6 @@ import {
   Plus,
   QrCode,
   ShoppingBag,
-  Sparkles,
   Upload,
   UserRound,
   UtensilsCrossed,
@@ -417,6 +416,16 @@ export default function GuestOrder() {
       paymentOptions.integrationName ||
       paymentOptions.provider
     : null;
+  const paymentCaption =
+    mode === "member"
+      ? unitLabel
+        ? `Unidade ${unitLabel}`
+        : "Conta da hospedagem"
+      : !guestPayReady
+        ? "Pagamento offline"
+        : providerLabel && !payMethodLabel.toLowerCase().includes(providerLabel.toLowerCase())
+          ? `${payMethodLabel} · ${providerLabel}`
+          : payMethodLabel;
   const qtyOf = (id: number) => cart.find((c) => c.product.id === id)?.quantity || 0;
 
   const maxQtyFor = (product: MenuProduct) => {
@@ -1277,92 +1286,75 @@ export default function GuestOrder() {
 
   return (
     <div
-      className="min-h-screen text-slate-900"
-      style={{
-        fontFamily: "'DM Sans', sans-serif",
-        background:
-          "radial-gradient(1200px 600px at 10% -10%, #1aa6a0 0%, transparent 55%), radial-gradient(900px 500px at 100% 0%, #f4b86055 0%, transparent 50%), linear-gradient(180deg, #073a40 0%, #0b4a52 28%, #f3f6f4 28%)",
-      }}
+      className="min-h-screen bg-[#f3f6f4] text-slate-900"
+      style={{ fontFamily: "'DM Sans', sans-serif" }}
     >
-      <header className="relative px-5 pt-8 pb-10 text-white overflow-hidden">
-        <div className="relative max-w-lg mx-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setAccessMode("choose");
-              clearCartAndSession();
-            }}
-            className="text-xs text-teal-100/70 mb-3 hover:text-white"
-          >
-            ← Trocar modo de acesso
-          </button>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-teal-100/80 mb-2">
-            {mode === "member" ? "Conta da hospedagem" : "Pedido convidado"}
-          </p>
-          <h1
-            className="text-4xl sm:text-5xl font-extrabold leading-none tracking-tight"
-            style={{ fontFamily: "Syne, sans-serif" }}
-          >
-            UniStays
-          </h1>
-          <p className="mt-3 text-teal-50/90 text-sm max-w-sm">
-            {mode === "member"
-              ? `Consumo vinculado à unidade ${unitLabel || "da sua estadia"}.`
-              : guestPayReady
-                ? `Peça bebidas e alimentos — pague com ${payMethodLabel}${providerLabel ? ` (${providerLabel})` : ""}.`
-                : "Peça itens do cardápio — configure a Integração de Pagamentos para liberar o checkout."}
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur px-3 py-1.5 text-sm font-medium border border-white/20">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              {propertyName}
+      <header className="sticky top-0 z-30 bg-[#073a40] px-4 pb-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] text-white shadow-md shadow-teal-950/20">
+        <div className="mx-auto max-w-lg">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setAccessMode("choose");
+                clearCartAndSession();
+              }}
+              className="shrink-0 text-xs font-medium text-teal-100/80 hover:text-white"
+            >
+              ← Modo
+            </button>
+            <p className="min-w-0 truncate text-right text-xs text-teal-50/90">{propertyName}</p>
+          </div>
+          <div className="mt-1.5 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h1
+                className="text-xl font-extrabold leading-none tracking-tight"
+                style={{ fontFamily: "Syne, sans-serif" }}
+              >
+                Cardápio
+              </h1>
+              <p className="mt-1 truncate text-[11px] text-teal-100/80">
+                {mode === "member" ? "Consumo na conta da estadia" : "Pedido convidado"}
+              </p>
+            </div>
+            <span
+              className={cn(
+                "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                mode === "guest" && !guestPayReady
+                  ? "bg-amber-400 text-[#073a40]"
+                  : "bg-white/15 text-white",
+              )}
+            >
+              {paymentCaption}
+              {mode === "guest" && paymentOptions?.pixMode === "static" ? " estático" : ""}
             </span>
-            {mode === "member" && unitLabel && (
-              <span className="inline-flex items-center rounded-full bg-amber-400 text-[#073a40] px-3 py-1.5 text-sm font-bold">
-                Unidade {unitLabel}
-              </span>
-            )}
-            {mode === "guest" && guestPayReady && (
-              <span className="inline-flex items-center rounded-full bg-white/20 px-3 py-1.5 text-sm font-medium">
-                Convidado · {payMethodLabel}
-                {paymentOptions?.pixMode === "static" ? " estático" : ""}
-              </span>
-            )}
-            {mode === "guest" && !guestPayReady && (
-              <span className="inline-flex items-center rounded-full bg-amber-400/90 text-[#073a40] px-3 py-1.5 text-sm font-bold">
-                Pagamento offline
-              </span>
-            )}
           </div>
         </div>
       </header>
 
-      <main className="relative max-w-lg mx-auto px-4 -mt-2 pb-36">
+      <main className="relative mx-auto max-w-lg px-3 pb-32 pt-3">
         {mode === "guest" && (
-          <div className="rounded-2xl bg-white shadow-lg shadow-teal-900/10 border border-teal-900/5 p-4 mb-4">
-            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Seu nome
-            </label>
+          <div className="mb-3">
+            <label className="sr-only">Seu nome</label>
             <input
               value={guestName}
               onChange={(e) => setGuestName(e.target.value)}
-              placeholder="Como chamamos no delivery?"
-              className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+              placeholder="Seu nome para o pedido"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
             />
           </div>
         )}
 
         {mode === "member" && stay && (
-          <div className="rounded-2xl bg-white shadow-lg border border-teal-900/5 p-4 mb-4 text-sm">
+          <div className="mb-3 rounded-xl border border-teal-900/5 bg-white px-3 py-2.5 text-sm">
             <p className="font-semibold text-slate-800">{stay.guestName}</p>
-            <p className="text-slate-500 mt-0.5">
+            <p className="mt-0.5 text-xs text-slate-500">
               Reserva {stay.reservationNumber}
               {stay.unitNumber ? ` · Unidade ${stay.unitNumber}` : ""}
             </p>
           </div>
         )}
 
-        <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
+        <div className="sticky top-[5.6rem] z-20 -mx-3 mb-3 flex gap-2 overflow-x-auto bg-[#f3f6f4]/95 px-3 py-1.5 backdrop-blur">
           {(
             [
               { id: "all" as Bucket, label: "Todos", icon: ShoppingBag },
@@ -1377,10 +1369,10 @@ export default function GuestOrder() {
                 key={tab.id}
                 onClick={() => setBucket(tab.id)}
                 className={cn(
-                  "shrink-0 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition",
+                  "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition",
                   active
                     ? "bg-[#073a40] text-white shadow-md"
-                    : "bg-white text-slate-600 border border-slate-200 hover:border-teal-400",
+                    : "border border-slate-200 bg-white text-slate-600 hover:border-teal-400",
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -1390,9 +1382,9 @@ export default function GuestOrder() {
           })}
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {filtered.length === 0 ? (
-            <div className="rounded-2xl bg-white p-8 text-center text-slate-500 border">
+            <div className="rounded-2xl border bg-white p-8 text-center text-slate-500">
               Nenhum produto disponível nesta categoria.
             </div>
           ) : (
@@ -1401,10 +1393,10 @@ export default function GuestOrder() {
               return (
                 <article
                   key={p.id}
-                  className="rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden flex gap-0 animate-in fade-in slide-in-from-bottom-2"
+                  className="flex gap-0 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm animate-in fade-in slide-in-from-bottom-2"
                   style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
                 >
-                  <div className="m-3 w-20 h-20 shrink-0 rounded-xl bg-gradient-to-br from-teal-50 to-amber-50 flex items-center justify-center overflow-hidden self-center">
+                  <div className="m-2.5 flex h-16 w-16 shrink-0 items-center justify-center self-center overflow-hidden rounded-xl bg-gradient-to-br from-teal-50 to-amber-50">
                     {p.image ? (
                       <img
                         src={p.image}
@@ -1418,12 +1410,12 @@ export default function GuestOrder() {
                       <UtensilsCrossed className="h-8 w-8 text-amber-600/40" />
                     )}
                   </div>
-                  <div className="flex-1 p-3.5 flex flex-col min-w-0">
+                  <div className="flex min-w-0 flex-1 flex-col py-2.5 pr-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="font-semibold text-slate-900 leading-snug truncate">{p.name}</h3>
+                        <h3 className="line-clamp-2 font-semibold leading-snug text-slate-900">{p.name}</h3>
                         {p.categoryName && (
-                          <p className="text-[11px] text-slate-400 mt-0.5 uppercase tracking-wide">
+                          <p className="mt-0.5 text-[11px] uppercase tracking-wide text-slate-400">
                             {p.categoryName}
                           </p>
                         )}
@@ -1431,9 +1423,9 @@ export default function GuestOrder() {
                       <p className="shrink-0 font-bold text-[#0b4a52]">{money(p.price)}</p>
                     </div>
                     {p.description && (
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{p.description}</p>
+                      <p className="mt-1 line-clamp-1 text-xs text-slate-500">{p.description}</p>
                     )}
-                    <div className="mt-auto pt-3 flex items-center justify-between gap-2">
+                    <div className="mt-auto flex items-center justify-between gap-2 pt-2">
                       <p
                         className={cn(
                           "text-[11px] font-semibold",
@@ -1455,7 +1447,7 @@ export default function GuestOrder() {
                           type="button"
                           disabled={!canAddMore(p, 0)}
                           onClick={() => addProduct(p)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0b4a52] text-white text-sm font-semibold px-3.5 py-1.5 hover:bg-[#073a40] transition disabled:opacity-40 disabled:pointer-events-none disabled:bg-slate-400"
+                          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0b4a52] px-3.5 text-sm font-semibold text-white transition hover:bg-[#073a40] disabled:pointer-events-none disabled:bg-slate-400 disabled:opacity-40"
                         >
                           <Plus className="h-4 w-4" />{" "}
                           {maxQtyFor(p) <= 0 ? "Indisponível" : "Adicionar"}
@@ -1465,7 +1457,7 @@ export default function GuestOrder() {
                           <button
                             type="button"
                             onClick={() => setQty(p.id, qty - 1, p)}
-                            className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm"
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm"
                           >
                             <Minus className="h-4 w-4" />
                           </button>
@@ -1474,7 +1466,7 @@ export default function GuestOrder() {
                             type="button"
                             disabled={!canAddMore(p, qty)}
                             onClick={() => setQty(p.id, qty + 1, p)}
-                            className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none disabled:bg-slate-400"
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0b4a52] text-white disabled:pointer-events-none disabled:bg-slate-400 disabled:opacity-40"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -1490,10 +1482,10 @@ export default function GuestOrder() {
       </main>
 
       {cartCount > 0 && !pixOpen && !tracking && (
-        <div className="fixed bottom-0 inset-x-0 z-40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="fixed bottom-0 inset-x-0 z-40 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setCartOpen(true)}
-            className="mx-auto max-w-lg w-full flex items-center justify-between rounded-2xl bg-[#073a40] text-white px-5 py-4 shadow-2xl shadow-teal-900/40"
+            className="mx-auto flex h-14 w-full max-w-lg items-center justify-between rounded-2xl bg-[#073a40] px-5 text-white shadow-2xl shadow-teal-900/40"
           >
             <span className="inline-flex items-center gap-2 font-semibold">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-[#073a40] text-sm font-bold">
@@ -1524,7 +1516,7 @@ export default function GuestOrder() {
                 return (
                 <li key={l.product.id} className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-medium truncate">{l.product.name}</p>
+                    <p className="line-clamp-2 font-medium leading-snug">{l.product.name}</p>
                     <p className="text-xs text-slate-500">
                       {money(l.product.price)} · un.
                       {l.product.trackInventory !== false ? ` · estoque ${max}` : ""}
@@ -1534,16 +1526,16 @@ export default function GuestOrder() {
                     <button
                       type="button"
                       onClick={() => setQty(l.product.id, l.quantity - 1, l.product)}
-                      className="h-8 w-8 rounded-full border flex items-center justify-center"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border"
                     >
-                      <Minus className="h-3.5 w-3.5" />
+                      <Minus className="h-4 w-4" />
                     </button>
-                    <span className="w-6 text-center font-bold">{l.quantity}</span>
+                    <span className="w-7 text-center font-bold">{l.quantity}</span>
                     <button
                       type="button"
                       disabled={!canAddMore(l.product, l.quantity)}
                       onClick={() => setQty(l.product.id, l.quantity + 1, l.product)}
-                      className="h-8 w-8 rounded-full bg-[#0b4a52] text-white flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none disabled:bg-slate-400"
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0b4a52] text-white disabled:pointer-events-none disabled:bg-slate-400 disabled:opacity-40"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -1591,9 +1583,9 @@ export default function GuestOrder() {
                               <span className="block text-sm font-semibold text-slate-900">{m.name}</span>
                               <span className="block text-xs text-slate-500">
                                 {m.mode === "immediate"
-                                  ? `QR dinâmico · ${providerLabel || "gateway"}`
+                                  ? "QR dinâmico"
                                   : m.mode === "static"
-                                    ? `Chave cadastrada · ${providerLabel || "manual"}`
+                                    ? "Chave cadastrada"
                                     : providerLabel || "Integração ativa"}
                               </span>
                             </span>

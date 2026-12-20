@@ -118,9 +118,9 @@ export class InventoryItemController {
       const params: (string | number)[] = [];
 
       if (search && typeof search === 'string') {
-        query += ` AND (i.name LIKE ? OR i.sku LIKE ? OR i.category LIKE ?)`;
+        query += ` AND (i.name LIKE ? OR i.sku LIKE ? OR i.category LIKE ? OR prod.sku LIKE ? OR prod.name LIKE ?)`;
         const term = `%${search}%`;
-        params.push(term, term, term);
+        params.push(term, term, term, term, term);
       }
       if (propertyId) {
         query += ` AND i.property_id = ?`;
@@ -202,7 +202,7 @@ export class InventoryItemController {
            FROM products prod
            LEFT JOIN product_categories pc ON prod.category_id = pc.id
            LEFT JOIN measurement_units mu ON prod.primary_unit_id = mu.id
-           WHERE prod.id = ?`,
+           WHERE prod.id = ? AND prod.deleted_at IS NULL`,
           [data.productId]
         );
         if (!productRows || productRows.length === 0) {
@@ -261,14 +261,17 @@ export class InventoryItemController {
         ]
       );
 
-      const [inserted] = await queryRunner.query(
-        'SELECT id FROM inventory_items WHERE uuid = ?',
+      const insertedRows = await queryRunner.query(
+        'SELECT id FROM inventory_items WHERE uuid = ? LIMIT 1',
         [uuid]
       );
       await queryRunner.release();
 
-      const row = inserted as InventoryItemRow & { id: number };
-      const withProperty = await this.loadOneWithProperty(row.id);
+      const insertedId = Number(insertedRows?.[0]?.id) || 0;
+      if (!insertedId) {
+        throw new AppError('Falha ao criar item de estoque', 500);
+      }
+      const withProperty = await this.loadOneWithProperty(insertedId);
       res.status(201).json({ success: true, data: mapRow(withProperty) });
     } catch (error) {
       next(error);

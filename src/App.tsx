@@ -21,6 +21,7 @@ import Financial from "./pages/Financial";
 import CRM from "./pages/CRM";
 import Integrations from "./pages/Integrations";
 import Registrations from "./pages/Registrations";
+import ProductsMobile from "./pages/ProductsMobile";
 import Properties from "./pages/Properties";
 import AIAutomation from "./pages/AIAutomation";
 import Settings from "./pages/Settings";
@@ -213,6 +214,7 @@ const App = () => (
               <Route path="/crm" element={<ProtectedRoute><CRM /></ProtectedRoute>} />
               <Route path="/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
               <Route path="/registrations" element={<ProtectedRoute><Registrations /></ProtectedRoute>} />
+              <Route path="/registrations/produtos-mobile" element={<ProtectedRoute><ProductsMobile /></ProtectedRoute>} />
               <Route path="/properties" element={<ProtectedRoute><Properties /></ProtectedRoute>} />
               <Route path="/ai" element={<ProtectedRoute><AIAutomation /></ProtectedRoute>} />
               <Route path="/ai-automation" element={<ProtectedRoute><AIAutomation /></ProtectedRoute>} />

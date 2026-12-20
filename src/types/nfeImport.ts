@@ -1,4 +1,4 @@
-export type NFeImportSource = "pdf" | "xml";
+export type NFeImportSource = "pdf" | "xml" | "image";
 
 export interface ParsedNFeItem {
   lineNumber: number;

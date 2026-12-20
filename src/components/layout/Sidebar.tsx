@@ -10,8 +10,15 @@ import { api } from "@/lib/api";
 // Icons used in fixed UI elements
 const { Layers, ChevronLeft, ChevronRight, ChevronDown, Bell, HelpCircle, LogOut } = LucideIcons;
 
-export function Sidebar() {
+export function Sidebar({
+  mobileOpen = false,
+  onMobileClose,
+}: {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}) {
   const [collapsed, setCollapsed] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
@@ -163,15 +170,48 @@ export function Sidebar() {
   }, []);
 
   useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
     localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
-    document.documentElement.style.setProperty(SIDEBAR_WIDTH_VAR, collapsed ? '5rem' : '16rem');
-  }, [collapsed]);
+    document.documentElement.style.setProperty(
+      SIDEBAR_WIDTH_VAR,
+      isMobile ? "0px" : collapsed ? "5rem" : "16rem",
+    );
+  }, [collapsed, isMobile]);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    onMobileClose?.();
+    // Fecha o menu só ao trocar de rota no celular.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, isMobile]);
+
+  const compact = collapsed && !isMobile;
 
   return (
+    <>
+      {isMobile && mobileOpen ? (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          aria-label="Fechar menu"
+          onClick={onMobileClose}
+        />
+      ) : null}
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 h-screen bg-[#0f234d] border-r border-white/10 transition-all duration-300 flex flex-col text-white",
-        collapsed ? "w-20" : "w-64"
+        "fixed left-0 top-0 z-50 h-screen bg-[#0f234d] border-r border-white/10 transition-all duration-300 flex flex-col text-white",
+        isMobile
+          ? cn("w-72", mobileOpen ? "translate-x-0" : "-translate-x-full")
+          : collapsed
+            ? "w-20"
+            : "w-64",
       )}
     >
       {/* Header */}
@@ -179,7 +219,7 @@ export function Sidebar() {
         <div
           className={cn(
             "flex items-center gap-3 transition-all duration-300",
-            collapsed && "opacity-0 w-0 overflow-hidden pointer-events-none"
+            compact && "opacity-0 w-0 overflow-hidden pointer-events-none"
           )}
         >
           <div className="w-9 h-9 rounded-xl bg-gradient-primary flex items-center justify-center shadow-glow">
@@ -194,9 +234,12 @@ export function Sidebar() {
           variant="ghost"
           size="icon-sm"
           className="text-blue-100/80 hover:text-white hover:bg-white/10"
-          onClick={() => setCollapsed(!collapsed)}
+            onClick={() => {
+            if (isMobile) onMobileClose?.();
+            else setCollapsed(!collapsed);
+          }}
         >
-          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          {isMobile || !compact ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
         </Button>
       </div>
 
@@ -209,7 +252,7 @@ export function Sidebar() {
               className={cn(
                 "px-3 mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground transition-opacity",
                 "text-blue-100/60",
-                collapsed && "opacity-0"
+                compact && "opacity-0"
               )}
             >
               {section.title}
@@ -241,10 +284,10 @@ export function Sidebar() {
                       )}
                     >
                       <item.icon className={cn("w-5 h-5 shrink-0", isActive && "text-[#0f234d]")} />
-                      <span className={cn("flex-1 transition-opacity", collapsed && "opacity-0 w-0")}>
+                      <span className={cn("flex-1 transition-opacity", compact && "opacity-0 w-0")}>
                         {item.label}
                       </span>
-                      {item.badge && !collapsed && (
+                      {item.badge && !compact && (
                         <span className={cn(
                           "px-2 py-0.5 text-xs font-medium rounded-full",
                           isActive ? "bg-[#0f234d]/10 text-[#0f234d]" : "bg-white/20 text-white"
@@ -272,11 +315,11 @@ export function Sidebar() {
               onClick={scrollMenuDown}
               className={cn(
                 "absolute bottom-3 left-1/2 z-10 -translate-x-1/2 flex items-center gap-2 rounded-xl border border-white/15 bg-[#0a1a3a]/95 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white/90 shadow-lg backdrop-blur-sm transition-colors hover:bg-white/10 hover:text-white",
-                collapsed && "px-2"
+                compact && "px-2"
               )}
               aria-label="Ver mais itens do menu"
             >
-              {!collapsed && <span>Mais módulos</span>}
+              {!compact && <span>Mais módulos</span>}
               <ChevronDown className="h-4 w-4 shrink-0 text-blue-300" />
             </button>
           </>
@@ -309,5 +352,6 @@ export function Sidebar() {
         </div>
       </div>
     </aside>
+    </>
   );
 }

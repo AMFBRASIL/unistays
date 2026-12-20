@@ -192,7 +192,8 @@ class ApiClient {
         };
       }
 
-      if (data.success && data.data) {
+      // Aceita data: null (ex.: stock-config sem registro) sem devolver o envelope inteiro
+      if (data.success && Object.prototype.hasOwnProperty.call(data, 'data')) {
         return {
           success: true,
           data: data.data,
@@ -1374,6 +1375,28 @@ class ApiClient {
 
   async getProductById(id: number): Promise<ApiResponse<unknown>> {
     return this.request(`/products/${id}`);
+  }
+
+  async parseProductInvoice(data: {
+    imageDataUrl?: string;
+    text?: string;
+    hint?: string;
+  }): Promise<ApiResponse<unknown>> {
+    return this.request('/products/parse-invoice', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async lookupProductImage(code: string): Promise<ApiResponse<{
+    found: boolean;
+    imageUrl: string | null;
+    source: string | null;
+    productName: string | null;
+    code: string;
+  }>> {
+    const params = new URLSearchParams({ code });
+    return this.request(`/products/lookup-image?${params.toString()}`);
   }
 
   async createProduct(data: {

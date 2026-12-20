@@ -75,10 +75,10 @@ interface ApiExtra {
 
 /** Categorias da tabela extras: amenities, services, experiences, transport */
 const categoryConfig: Record<string, { label: string; icon: React.ElementType; color: string; bgColor: string }> = {
-  experiences: { label: "Experiência", icon: Sparkles, color: "text-violet-600", bgColor: "from-violet-500 to-purple-600" },
-  amenities: { label: "Amenidade", icon: Gift, color: "text-pink-600", bgColor: "from-pink-500 to-rose-600" },
-  services: { label: "Serviço", icon: Shirt, color: "text-blue-600", bgColor: "from-blue-500 to-cyan-600" },
-  transport: { label: "Transporte", icon: Car, color: "text-emerald-600", bgColor: "from-emerald-500 to-teal-600" },
+  experiences: { label: "Experiência", icon: Sparkles, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
+  amenities: { label: "Amenidade", icon: Gift, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
+  services: { label: "Serviço", icon: Shirt, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
+  transport: { label: "Transporte", icon: Car, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
 };
 
 const statusConfig: Record<string, { label: string; color: string; icon: React.ElementType }> = {
@@ -237,16 +237,16 @@ export function ExtrasListModal({ open, onOpenChange }: ExtrasListModalProps) {
               <p className="text-xl font-bold text-foreground">{stats.total}</p>
               <p className="text-xs text-muted-foreground">Total</p>
             </div>
-            <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5">
-              <p className="text-xl font-bold text-emerald-600">{stats.active}</p>
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <p className="text-xl font-semibold text-slate-900">{stats.active}</p>
               <p className="text-xs text-muted-foreground">Ativos</p>
             </div>
-            <div className="p-3 rounded-xl border border-blue-500/30 bg-blue-500/5">
-              <p className="text-xl font-bold text-blue-600">{filteredExtras.length}</p>
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <p className="text-xl font-semibold text-slate-900">{filteredExtras.length}</p>
               <p className="text-xs text-muted-foreground">Exibidos</p>
             </div>
-            <div className="p-3 rounded-xl border border-violet-500/30 bg-violet-500/5">
-              <p className="text-xl font-bold text-violet-600">{new Set(extras.map((e) => e.category)).size}</p>
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <p className="text-xl font-semibold text-slate-900">{new Set(extras.map((e) => e.category)).size}</p>
               <p className="text-xs text-muted-foreground">Categorias</p>
             </div>
           </div>

@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { LateralSheet } from "@/components/registrations/LateralSheet";
+import {
+  LateralSheet,
+  LateralSheetStepNav,
+  LateralSheetSummary,
+} from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -38,6 +39,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 /** Dados de extra da API (tabela extras) */
 export interface ExtraFormData {
@@ -87,10 +89,10 @@ const steps = [
 
 /** Categorias da tabela extras (amenities, services, experiences, transport) */
 const categoryOptions = [
-  { value: "experiences", label: "Experiência", icon: Sparkles, color: "from-violet-500 to-purple-600", bgColor: "bg-violet-50", borderColor: "border-violet-300", description: "Momentos especiais e experiências únicas", image: "https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?w=400" },
-  { value: "amenities", label: "Amenidade", icon: Gift, color: "from-pink-500 to-rose-600", bgColor: "bg-pink-50", borderColor: "border-pink-300", description: "Itens de conforto e bem-estar", image: "https://images.unsplash.com/photo-1547595628-c61a29f496f0?w=400" },
-  { value: "services", label: "Serviço", icon: Shirt, color: "from-blue-500 to-cyan-600", bgColor: "bg-blue-50", borderColor: "border-blue-300", description: "Serviços adicionais sob demanda", image: "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=400" },
-  { value: "transport", label: "Transporte", icon: Car, color: "from-emerald-500 to-teal-600", bgColor: "bg-emerald-50", borderColor: "border-emerald-300", description: "Transfers e mobilidade", image: "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=400" },
+  { value: "experiences", label: "Experiência", icon: Sparkles, description: "Momentos especiais e experiências únicas", image: "https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?w=400" },
+  { value: "amenities", label: "Amenidade", icon: Gift, description: "Itens de conforto e bem-estar", image: "https://images.unsplash.com/photo-1547595628-c61a29f496f0?w=400" },
+  { value: "services", label: "Serviço", icon: Shirt, description: "Serviços adicionais sob demanda", image: "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=400" },
+  { value: "transport", label: "Transporte", icon: Car, description: "Transfers e mobilidade", image: "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=400" },
 ];
 
 type PricingTypeValue = "fixed" | "per_day" | "per_person" | "percentage";
@@ -322,27 +324,33 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
             <div className="grid grid-cols-2 gap-4">
               {properties.map((property) => {
                 const isSelected = formData.propertyId === String(property.id);
-                const colors = ["from-blue-500 to-indigo-600", "from-emerald-500 to-teal-600", "from-violet-500 to-purple-600", "from-amber-500 to-orange-600"];
-                const color = colors[properties.indexOf(property) % colors.length];
                 return (
                   <button
                     key={property.id}
                     type="button"
                     onClick={() => setFormData({ ...formData, propertyId: String(property.id) })}
-                    className={`relative overflow-hidden rounded-xl border-2 transition-all text-left group ${
-                      isSelected ? "border-primary ring-2 ring-offset-2 ring-primary/50" : "border-border hover:border-primary/50 hover:shadow-md"
-                    }`}
+                    className={cn(
+                      "relative overflow-hidden rounded-xl border text-left transition-all",
+                      isSelected
+                        ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
+                        : "border-slate-200 bg-white hover:border-slate-400"
+                    )}
                   >
-                    <div className={`h-28 relative overflow-hidden bg-gradient-to-br ${color}`}>
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" />
+                    <div className="flex items-center gap-3 p-4">
+                      <div
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
+                          isSelected ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-800"
+                        )}
+                      >
+                        <Package className="h-5 w-5" />
+                      </div>
+                      <h4 className="min-w-0 flex-1 truncate font-semibold text-slate-900">{property.name}</h4>
                       {isSelected && (
-                        <div className="absolute top-2 right-2 h-6 w-6 rounded-full bg-white flex items-center justify-center shadow-lg">
-                          <Check className="h-4 w-4 text-emerald-600" />
+                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900">
+                          <Check className="h-4 w-4 text-white" />
                         </div>
                       )}
-                      <div className="absolute bottom-2 left-2 right-2">
-                        <h4 className="font-bold text-white text-lg drop-shadow-lg">{property.name}</h4>
-                      </div>
                     </div>
                   </button>
                 );
@@ -371,9 +379,12 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                     key={category.value}
                     type="button"
                     onClick={() => setFormData({ ...formData, category: category.value })}
-                    className={`relative overflow-hidden rounded-xl border-2 transition-all text-left group ${
-                      isSelected ? `${category.borderColor} ${category.bgColor} ring-2 ring-offset-2 ring-primary/50` : "border-border hover:border-primary/50 hover:shadow-md"
-                    }`}
+                    className={cn(
+                      "group relative overflow-hidden rounded-xl border text-left transition-all",
+                      isSelected
+                        ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
+                        : "border-slate-200 bg-white hover:border-slate-400"
+                    )}
                   >
                     {/* Image Background */}
                     <div className="h-24 relative overflow-hidden">
@@ -382,17 +393,17 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                         alt={category.label}
                         className="w-full h-full object-cover transition-transform group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                      
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900/70 to-transparent" />
+
                       {/* Category Icon Badge */}
-                      <div className={`absolute top-2 left-2 p-2 rounded-lg bg-gradient-to-r ${category.color} shadow-lg`}>
+                      <div className="absolute top-2 left-2 rounded-lg bg-slate-900/80 p-2">
                         <CategoryIcon className="h-4 w-4 text-white" />
                       </div>
 
                       {/* Selected Check */}
                       {isSelected && (
-                        <div className="absolute top-2 right-2 h-6 w-6 rounded-full bg-white flex items-center justify-center shadow-lg">
-                          <Check className="h-4 w-4 text-emerald-600" />
+                        <div className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow">
+                          <Check className="h-4 w-4 text-slate-900" />
                         </div>
                       )}
                     </div>
@@ -523,18 +534,18 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
 
               {/* Highlights */}
               <div className="grid grid-cols-2 gap-4">
-                <div className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                <div className={`p-4 rounded-xl border cursor-pointer transition-all ${
                   formData.popular
-                    ? "border-amber-400 bg-amber-50"
-                    : "border-border hover:border-amber-300"
+                    ? "border-slate-900 bg-slate-50"
+                    : "border-slate-200 bg-white hover:border-slate-400"
                 }`}
                   onClick={() => setFormData({ ...formData, popular: !formData.popular })}
                 >
                   <div className="flex items-center gap-3">
                     <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${
-                      formData.popular ? "bg-amber-500" : "bg-muted"
+                      formData.popular ? "bg-slate-900" : "bg-slate-100"
                     }`}>
-                      <Star className={`h-5 w-5 ${formData.popular ? "text-white" : "text-muted-foreground"}`} />
+                      <Star className={`h-5 w-5 ${formData.popular ? "text-white" : "text-slate-800"}`} />
                     </div>
                     <div>
                       <p className="font-medium text-foreground">Popular</p>
@@ -543,18 +554,18 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                   </div>
                 </div>
 
-                <div className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                <div className={`p-4 rounded-xl border cursor-pointer transition-all ${
                   formData.featured
-                    ? "border-violet-400 bg-violet-50"
-                    : "border-border hover:border-violet-300"
+                    ? "border-slate-900 bg-slate-50"
+                    : "border-slate-200 bg-white hover:border-slate-400"
                 }`}
                   onClick={() => setFormData({ ...formData, featured: !formData.featured })}
                 >
                   <div className="flex items-center gap-3">
                     <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${
-                      formData.featured ? "bg-violet-500" : "bg-muted"
+                      formData.featured ? "bg-slate-900" : "bg-slate-100"
                     }`}>
-                      <Sparkles className={`h-5 w-5 ${formData.featured ? "text-white" : "text-muted-foreground"}`} />
+                      <Sparkles className={`h-5 w-5 ${formData.featured ? "text-white" : "text-slate-800"}`} />
                     </div>
                     <div>
                       <p className="font-medium text-foreground">Destaque</p>
@@ -590,17 +601,17 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                       <button
                         key={type.value}
                         onClick={() => setFormData({ ...formData, pricingType: type.value })}
-                        className={`p-4 rounded-xl border-2 text-left transition-all ${
+                        className={`p-4 rounded-xl border text-left transition-all ${
                           isSelected
-                            ? "border-primary bg-primary/5"
-                            : "border-border hover:border-primary/50"
+                            ? "border-slate-900 bg-slate-50"
+                            : "border-slate-200 bg-white hover:border-slate-400"
                         }`}
                       >
                         <div className="flex items-center gap-3">
                           <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${
-                            isSelected ? "bg-primary text-primary-foreground" : "bg-muted"
+                            isSelected ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-800"
                           }`}>
-                            <TypeIcon className={`h-5 w-5 ${!isSelected && "text-muted-foreground"}`} />
+                            <TypeIcon className="h-5 w-5" />
                           </div>
                           <div>
                             <p className="font-medium text-foreground">{type.label}</p>
@@ -615,9 +626,9 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
 
               {/* Price / Percentage Input */}
               {formData.pricingType === "percentage" ? (
-                <div className="p-5 rounded-xl bg-gradient-to-r from-violet-50 to-purple-50 border border-violet-200">
+                <div className="p-5 rounded-xl bg-slate-50 border border-slate-200">
                   <Label htmlFor="percentage" className="text-sm font-medium flex items-center gap-2">
-                    <Percent className="h-4 w-4 text-violet-600" />
+                    <Percent className="h-4 w-4 text-slate-600" />
                     Percentual (%)
                   </Label>
                   <div className="mt-2 relative">
@@ -629,7 +640,7 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                       step={0.5}
                       value={formData.percentage || ""}
                       onChange={(e) => setFormData({ ...formData, percentage: parseFloat(e.target.value) || 0 })}
-                      className="pl-10 bg-background border-violet-200 text-lg font-bold"
+                      className="pl-10 bg-white border-slate-200 text-lg font-semibold"
                       placeholder="0"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-medium">%</span>
@@ -637,9 +648,9 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                   <p className="text-xs text-muted-foreground mt-2">Percentual sobre a tarifa base</p>
                 </div>
               ) : (
-                <div className="p-5 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200">
+                <div className="p-5 rounded-xl bg-slate-50 border border-slate-200">
                   <Label htmlFor="price" className="text-sm font-medium flex items-center gap-2">
-                    <DollarSign className="h-4 w-4 text-emerald-600" />
+                    <DollarSign className="h-4 w-4 text-slate-600" />
                     Valor (R$)
                   </Label>
                   <div className="mt-2 relative">
@@ -653,7 +664,7 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                         const masked = formatCurrencyBRL(e.target.value);
                         setFormData({ ...formData, price: parseCurrencyToNumber(masked) });
                       }}
-                      className="pl-10 bg-background border-emerald-200 text-lg font-bold"
+                      className="pl-10 bg-white border-slate-200 text-lg font-semibold"
                       placeholder="0,00"
                     />
                   </div>
@@ -703,8 +714,8 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
               <div className="p-4 rounded-xl border border-border bg-card">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${formData.status ? "bg-emerald-500" : "bg-muted"}`}>
-                      <Package className={`h-5 w-5 ${formData.status ? "text-white" : "text-muted-foreground"}`} />
+                    <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${formData.status ? "bg-slate-900" : "bg-slate-100"}`}>
+                      <Package className={`h-5 w-5 ${formData.status ? "text-white" : "text-slate-800"}`} />
                     </div>
                     <div>
                       <p className="font-medium text-foreground">Status do Extra</p>
@@ -741,8 +752,8 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
                 <div className="space-y-3">
                   <div className="p-4 rounded-xl border border-border bg-card flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-lg bg-blue-100 flex items-center justify-center">
-                        <Image className="h-5 w-5 text-blue-600" />
+                      <div className="h-10 w-10 rounded-lg bg-slate-100 flex items-center justify-center">
+                        <Image className="h-5 w-5 text-slate-800" />
                       </div>
                       <div>
                         <p className="font-medium text-foreground">Motor de Reservas</p>
@@ -757,8 +768,8 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
 
                   <div className="p-4 rounded-xl border border-border bg-card flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-lg bg-violet-100 flex items-center justify-center">
-                        <DollarSign className="h-5 w-5 text-violet-600" />
+                      <div className="h-10 w-10 rounded-lg bg-slate-100 flex items-center justify-center">
+                        <DollarSign className="h-5 w-5 text-slate-800" />
                       </div>
                       <div>
                         <p className="font-medium text-foreground">PDV / Ponto de Venda</p>
@@ -773,8 +784,8 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
 
                   <div className="p-4 rounded-xl border border-border bg-card flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-lg bg-amber-100 flex items-center justify-center">
-                        <Users className="h-5 w-5 text-amber-600" />
+                      <div className="h-10 w-10 rounded-lg bg-slate-100 flex items-center justify-center">
+                        <Users className="h-5 w-5 text-slate-800" />
                       </div>
                       <div>
                         <p className="font-medium text-foreground">Recepção</p>
@@ -820,207 +831,126 @@ export function ExtraModal({ open, onOpenChange, initialData, onSuccess, extra: 
     }
   };
 
+  const stepNavSteps = steps.map((s) => ({
+    id: s.id,
+    title: s.title,
+    description: `Etapa ${s.id} de ${steps.length}`,
+    icon: s.icon,
+  }));
+
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <LateralSheetStepNav
+        steps={stepNavSteps}
+        currentIndex={currentStep - 1}
+        onStepClick={(i) => setCurrentStep(i + 1)}
+      />
+      <div className="mt-auto">
+        <LateralSheetSummary
+          rows={[
+            { label: "Propriedade", value: selectedProperty?.name || "—" },
+            { label: "Extra", value: formData.name || "—" },
+            { label: "Categoria", value: selectedCategory?.label || "—" },
+            {
+              label: "Valor",
+              value:
+                formData.pricingType === "percentage"
+                  ? (formData.percentage ?? 0) > 0
+                    ? `${formData.percentage}%`
+                    : "—"
+                  : formData.price > 0
+                    ? formatCurrency(formData.price)
+                    : "—",
+              emphasis: formData.pricingType === "percentage" ? (formData.percentage ?? 0) > 0 : formData.price > 0,
+            },
+          ]}
+        />
+      </div>
+    </div>
+  );
+
+  const mobileNav = (
+    <div className="flex gap-1.5 overflow-x-auto px-3 py-3">
+      {steps.map((s) => {
+        const active = currentStep === s.id;
+        const done = currentStep > s.id;
+        const Icon = s.icon;
+        return (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => setCurrentStep(s.id)}
+            className={cn(
+              "flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-medium transition",
+              active ? "bg-slate-900 text-white" : done ? "bg-slate-100 text-slate-700" : "bg-slate-100 text-slate-500"
+            )}
+          >
+            {done && !active ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+            {s.title}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const footer = (
+    <div className="flex items-center justify-between gap-2 sm:gap-3">
+      <Button
+        variant="outline"
+        onClick={handleBack}
+        disabled={currentStep === 1}
+        className="h-12 min-w-[96px] gap-2 border-slate-200 sm:h-10"
+      >
+        <ChevronLeft className="h-4 w-4" />
+        Voltar
+      </Button>
+
+      {currentStep < steps.length ? (
+        <Button
+          onClick={handleNext}
+          disabled={
+            (currentStep === 1 && !formData.propertyId) ||
+            (currentStep === 2 && !formData.category) ||
+            (currentStep === 3 && (!formData.name?.trim() || !formData.code?.trim()))
+          }
+          className="h-12 flex-1 gap-2 bg-slate-900 text-white hover:bg-slate-800 sm:h-10 sm:flex-none"
+        >
+          Próximo
+          <ChevronRight className="h-4 w-4" />
+        </Button>
+      ) : (
+        <Button
+          onClick={handleSubmit}
+          disabled={saving}
+          className="h-12 flex-1 gap-2 bg-slate-900 text-white hover:bg-slate-800 sm:h-10 sm:flex-none"
+        >
+          {saving ? "Salvando..." : (
+            <>
+              <Check className="h-4 w-4" />
+              Salvar Extra
+            </>
+          )}
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <LateralSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Extra"
-      subtitle="Cadastro e edição de extras"
+      title={isEditing || legacyExtra ? "Editar Extra" : "Novo Extra"}
+      subtitle={`${steps[currentStep - 1].title} — serviço adicional`}
       badge="Cadastros"
       badgeIcon={Sparkles}
-      contentClassName="px-6 py-5"
+      progress={progress}
+      headerMeta={`Etapa ${currentStep} de ${steps.length} — ${Math.round(progress)}%`}
+      sidebar={sidebar}
+      mobileNav={mobileNav}
+      footer={footer}
+      contentClassName="px-4 py-5 sm:px-8"
     >
-      <div className="flex h-full">
-          {/* Left Sidebar */}
-          <div className="w-72 bg-gradient-to-b from-indigo-50 to-violet-50 border-r border-border flex flex-col">
-            {/* Header */}
-            <div className="p-6 border-b border-indigo-100">
-              <div className="flex items-center gap-3">
-                <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg">
-                  <Package className="h-6 w-6 text-white" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-foreground">
-                    {isEditing || legacyExtra ? "Editar Extra" : "Novo Extra"}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    Serviço adicional
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Progress */}
-            <div className="px-6 py-4">
-              <div className="flex items-center justify-between text-sm mb-2">
-                <span className="text-muted-foreground">Progresso</span>
-                <span className="font-medium text-indigo-600">{Math.round(progress)}%</span>
-              </div>
-              <Progress value={progress} className="h-2 bg-indigo-100" />
-            </div>
-
-            {/* Steps */}
-            <div className="flex-1 px-4 py-2">
-              <nav className="space-y-1">
-                {steps.map((step, index) => {
-                  const StepIcon = step.icon;
-                  const isActive = currentStep === step.id;
-                  const isCompleted = currentStep > step.id;
-
-                  return (
-                    <button
-                      key={step.id}
-                      onClick={() => setCurrentStep(step.id)}
-                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left ${
-                        isActive
-                          ? "bg-white shadow-md border border-indigo-200"
-                          : isCompleted
-                          ? "bg-indigo-100/50 hover:bg-indigo-100"
-                          : "hover:bg-white/50"
-                      }`}
-                    >
-                      <div
-                        className={`h-10 w-10 rounded-lg flex items-center justify-center transition-all ${
-                          isActive
-                            ? "bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg"
-                            : isCompleted
-                            ? "bg-emerald-500 text-white"
-                            : "bg-white border border-border text-muted-foreground"
-                        }`}
-                      >
-                        {isCompleted ? (
-                          <Check className="h-5 w-5" />
-                        ) : (
-                          <StepIcon className="h-5 w-5" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p
-                          className={`font-medium truncate ${
-                            isActive
-                              ? "text-foreground"
-                              : isCompleted
-                              ? "text-emerald-700"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          {step.title}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Etapa {step.id} de {steps.length}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-
-            {/* Preview Card */}
-            {(selectedProperty || selectedCategory) && (
-              <div className="p-4 mx-4 mb-4 rounded-xl bg-white border border-indigo-200 shadow-sm">
-                {selectedProperty && (
-                  <div className="flex items-center gap-2 mb-3 pb-3 border-b border-border">
-                    <div className="h-8 w-8 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-600 flex items-center justify-center">
-                      <Package className="h-4 w-4 text-white" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">{selectedProperty.name}</p>
-                    </div>
-                  </div>
-                )}
-                {selectedCategory && (
-                  <>
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className={`h-10 w-10 rounded-lg bg-gradient-to-r ${selectedCategory.color} flex items-center justify-center`}>
-                        <selectedCategory.icon className="h-5 w-5 text-white" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-foreground truncate">{formData.name || "Nome do Extra"}</p>
-                        <Badge variant="secondary" className="text-xs">{selectedCategory.label}</Badge>
-                      </div>
-                    </div>
-                    {(formData.price > 0 || (formData.pricingType === "percentage" && (formData.percentage ?? 0) > 0)) && (
-                      <div className="pt-2 border-t border-border">
-                        <p className="text-lg font-bold text-foreground">
-                          {formData.pricingType === "percentage" ? `${formData.percentage}%` : formatCurrency(formData.price)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {formData.pricingType === "fixed" && "Preço fixo"}
-                          {formData.pricingType === "per_day" && "Por noite"}
-                          {formData.pricingType === "per_person" && "Por pessoa"}
-                          {formData.pricingType === "percentage" && "Percentual"}
-                        </p>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Right Content */}
-          <div className="flex-1 flex flex-col min-w-0">
-            {/* Step Indicator */}
-            <div className="px-8 py-4 border-b border-border bg-muted/30">
-              <div className="flex items-center gap-2 text-sm">
-                <Badge variant="secondary" className="bg-indigo-100 text-indigo-700">
-                  Etapa {currentStep} de {steps.length}
-                </Badge>
-                <span className="text-muted-foreground">•</span>
-                <span className="text-muted-foreground">{steps[currentStep - 1].title}</span>
-              </div>
-            </div>
-
-            {/* Content Area */}
-            <ScrollArea className="flex-1">
-              <div className="p-8">
-                {renderStepContent()}
-              </div>
-            </ScrollArea>
-
-            {/* Footer */}
-            <div className="px-8 py-4 border-t border-border bg-muted/30 flex items-center justify-between">
-              <Button
-                variant="outline"
-                onClick={handleBack}
-                disabled={currentStep === 1}
-                className="gap-2"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Voltar
-              </Button>
-
-              {currentStep < steps.length ? (
-                <Button
-                  onClick={handleNext}
-                  disabled={
-                    (currentStep === 1 && !formData.propertyId) ||
-                    (currentStep === 2 && !formData.category) ||
-                    (currentStep === 3 && (!formData.name?.trim() || !formData.code?.trim()))
-                  }
-                  className="gap-2 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700"
-                >
-                  Próximo
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button
-                  onClick={handleSubmit}
-                  disabled={saving}
-                  className="gap-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700"
-                >
-                  {saving ? "Salvando..." : (
-                    <>
-                      <Check className="h-4 w-4" />
-                      Salvar Extra
-                    </>
-                  )}
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </LateralSheet>
+      <div className="mx-auto max-w-3xl pb-6">{renderStepContent()}</div>
+    </LateralSheet>
   );
 }

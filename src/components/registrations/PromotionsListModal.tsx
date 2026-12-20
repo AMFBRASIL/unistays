@@ -95,12 +95,12 @@ const dbTypeToDisplayKey: Record<string, string> = {
 };
 
 const typeConfig: Record<string, { label: string; icon: React.ElementType; color: string; bgColor: string }> = {
-  discount: { label: "Desconto %", icon: Percent, color: "text-pink-600", bgColor: "from-pink-500 to-pink-600" },
-  fixed: { label: "Valor Fixo", icon: Tag, color: "text-violet-600", bgColor: "from-violet-500 to-violet-600" },
-  flash: { label: "Flash Sale", icon: Zap, color: "text-amber-600", bgColor: "from-amber-500 to-amber-600" },
-  earlybird: { label: "Early Bird", icon: Clock, color: "text-cyan-600", bgColor: "from-cyan-500 to-cyan-600" },
-  lastminute: { label: "Last Minute", icon: TrendingUp, color: "text-red-600", bgColor: "from-red-500 to-red-600" },
-  gift: { label: "Brinde", icon: Gift, color: "text-emerald-600", bgColor: "from-emerald-500 to-emerald-600" },
+  discount: { label: "Desconto %", icon: Percent, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  fixed: { label: "Valor Fixo", icon: Tag, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  flash: { label: "Flash Sale", icon: Zap, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  earlybird: { label: "Early Bird", icon: Clock, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  lastminute: { label: "Last Minute", icon: TrendingUp, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
+  gift: { label: "Brinde", icon: Gift, color: "text-slate-700", bgColor: "from-slate-600 to-slate-800" },
 };
 
 const statusConfig: Record<string, { label: string; color: string }> = {

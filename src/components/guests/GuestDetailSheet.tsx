@@ -99,10 +99,10 @@ interface Props {
 }
 
 const tierConfig = {
-  bronze: { label: "Bronze", icon: "🥉", className: "bg-amber-500/20 text-amber-100 border-amber-400/30" },
-  silver: { label: "Prata", icon: "🥈", className: "bg-slate-400/20 text-slate-100 border-slate-300/30" },
-  gold: { label: "Ouro", icon: "🥇", className: "bg-yellow-500/20 text-yellow-100 border-yellow-400/30" },
-  platinum: { label: "Platina", icon: "💎", className: "bg-violet-500/20 text-violet-100 border-violet-400/30" },
+  bronze: { label: "Bronze", className: "bg-white/15 text-white border-white/20" },
+  silver: { label: "Prata", className: "bg-white/15 text-white border-white/20" },
+  gold: { label: "Ouro", className: "bg-white/15 text-white border-white/20" },
+  platinum: { label: "Platina", className: "bg-white/15 text-white border-white/20" },
 };
 
 const statusLabel: Record<string, string> = {
@@ -466,7 +466,7 @@ export function GuestDetailSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-xl p-0 flex flex-col gap-0 overflow-hidden [&>button]:z-20 [&>button]:text-white [&>button]:hover:bg-white/10"
+        className="w-full sm:max-w-5xl p-0 flex flex-col gap-0 overflow-hidden border-l border-slate-200 bg-white h-[100dvh] max-h-[100dvh] [&>button]:z-20 [&>button]:text-white [&>button]:hover:bg-white/10"
       >
         {awaitingGuest ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8">
@@ -509,25 +509,24 @@ export function GuestDetailSheet({
                         {initials}
                       </div>
                     )}
-                    <span className="absolute -bottom-1 -right-1 text-lg">
-                      {tierConfig[displayGuest.tier]?.icon}
-                    </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <SheetTitle className="text-2xl font-bold text-white truncate">{displayGuest.name}</SheetTitle>
-                    <SheetDescription className="text-white/75 text-sm mt-0.5 truncate">
+                    <SheetTitle className="text-xl font-semibold tracking-tight text-white sm:text-2xl truncate">
+                      {displayGuest.name}
+                    </SheetTitle>
+                    <SheetDescription className="text-sky-200/90 text-sm mt-0.5 truncate">
                       {displayGuest.email || "Sem e-mail"}
-                      {displayGuest.city ? ` • ${displayGuest.city}` : ""}
+                      {displayGuest.city ? ` · ${displayGuest.city}` : ""}
                     </SheetDescription>
                     <div className="flex flex-wrap gap-1.5 mt-2">
                       <Badge className={cn("border", tierConfig[displayGuest.tier]?.className)}>
-                        {tierConfig[displayGuest.tier]?.icon} {tierConfig[displayGuest.tier]?.label}
+                        {tierConfig[displayGuest.tier]?.label}
                       </Badge>
                       {displayGuest.type === "legal" && (
                         <Badge className="bg-white/15 text-white border-0">PJ</Badge>
                       )}
                       {displayGuest.nextStay && (
-                        <Badge className="bg-emerald-500/20 text-emerald-100 border-0">
+                        <Badge className="bg-white/15 text-white border-0">
                           Próx. {fmtDate(displayGuest.nextStay)}
                         </Badge>
                       )}
@@ -535,27 +534,27 @@ export function GuestDetailSheet({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 mt-5">
+                <div className="grid grid-cols-2 gap-2 mt-5 sm:grid-cols-4">
                   {[
                     { label: "Estadias", value: completedStays },
                     { label: "Gasto", value: brl(displayGuest.totalSpent) },
                     { label: "Ticket", value: avgTicket ? brl(avgTicket) : "—" },
                     { label: "Pontos", value: loyaltyPoints.toLocaleString("pt-BR") },
                   ].map((s) => (
-                    <div key={s.label} className="rounded-xl bg-white/10 border border-white/10 px-2.5 py-2">
-                      <p className="text-[10px] text-white/65">{s.label}</p>
-                      <p className="font-bold text-sm mt-0.5 truncate">{s.value}</p>
+                    <div key={s.label} className="rounded-xl bg-white/10 border border-white/10 px-3 py-2.5">
+                      <p className="text-[10px] uppercase tracking-wider text-white/60">{s.label}</p>
+                      <p className="font-semibold text-sm mt-0.5 truncate text-white">{s.value}</p>
                     </div>
                   ))}
                 </div>
               </div>
             </div>
 
-            <div className="flex gap-2 px-4 py-3 border-b border-border bg-muted/30 overflow-x-auto">
+            <div className="flex gap-2 px-4 py-3 border-b border-slate-200 bg-slate-50 overflow-x-auto sm:px-6">
               <Button
                 size="sm"
                 variant="outline"
-                className="gap-1.5 shrink-0"
+                className="gap-1.5 shrink-0 border-slate-200"
                 disabled={!phoneForWa}
                 onClick={() => window.open(`https://wa.me/55${phoneForWa}`, "_blank")}
               >
@@ -584,15 +583,15 @@ export function GuestDetailSheet({
               </Button>
             </div>
 
-            <Tabs defaultValue="financeiro" className="flex-1 flex flex-col min-h-0">
-              <TabsList className="mx-4 mt-3 grid grid-cols-4">
+            <Tabs defaultValue="financeiro" className="flex min-h-0 flex-1 flex-col">
+              <TabsList className="mx-4 mt-3 grid grid-cols-4 sm:mx-6">
                 <TabsTrigger value="financeiro">Financeiro</TabsTrigger>
                 <TabsTrigger value="perfil">Perfil</TabsTrigger>
                 <TabsTrigger value="reservas">Reservas</TabsTrigger>
                 <TabsTrigger value="fidelidade">Fidelidade</TabsTrigger>
               </TabsList>
 
-              <div className="flex-1 overflow-y-auto px-4 py-4">
+              <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
                 {(loading || loadingReservations) && (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -614,17 +613,17 @@ export function GuestDetailSheet({
                     </div>
                     <Progress value={paidPercent} className="h-2 mt-4" />
                     <div className="grid grid-cols-3 gap-2 mt-4">
-                      <div className="rounded-xl bg-emerald-500/5 border border-emerald-500/20 p-3">
-                        <p className="text-[11px] text-muted-foreground">Recebido</p>
-                        <p className="font-bold text-emerald-600 text-sm mt-1">{brl(financial.totalPaid)}</p>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <p className="text-[11px] text-slate-500">Recebido</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-900">{brl(financial.totalPaid)}</p>
                       </div>
-                      <div className="rounded-xl bg-amber-500/5 border border-amber-500/20 p-3">
-                        <p className="text-[11px] text-muted-foreground">Pendente</p>
-                        <p className="font-bold text-amber-600 text-sm mt-1">{brl(financial.pending)}</p>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <p className="text-[11px] text-slate-500">Pendente</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-900">{brl(financial.pending)}</p>
                       </div>
-                      <div className="rounded-xl bg-muted/40 border border-border p-3">
-                        <p className="text-[11px] text-muted-foreground">Ticket médio</p>
-                        <p className="font-bold text-sm mt-1">{avgTicket ? brl(avgTicket) : "—"}</p>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <p className="text-[11px] text-slate-500">Ticket médio</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-900">{avgTicket ? brl(avgTicket) : "—"}</p>
                       </div>
                     </div>
                   </section>
@@ -649,15 +648,13 @@ export function GuestDetailSheet({
                     <Separator />
                     <div className="flex justify-between font-semibold">
                       <span>Saldo em aberto</span>
-                      <span className={financial.pending > 0 ? "text-amber-600" : "text-emerald-600"}>
-                        {brl(financial.pending)}
-                      </span>
+                      <span className="text-slate-900">{brl(financial.pending)}</span>
                     </div>
                   </section>
 
                   {financial.current && (
-                    <section className="rounded-2xl border border-blue-500/30 bg-blue-500/5 p-4">
-                      <p className="text-xs font-semibold text-blue-600 mb-1">Hospedagem atual</p>
+                    <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Hospedagem atual</p>
                       <p className="font-semibold">
                         {financial.current.property?.name || "Propriedade"} • Unidade{" "}
                         {financial.current.unit?.number || "—"}
@@ -670,8 +667,8 @@ export function GuestDetailSheet({
                   )}
 
                   {financial.upcoming[0] && (
-                    <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex items-center gap-3">
-                      <Calendar className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <section className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                      <Calendar className="h-5 w-5 shrink-0 text-slate-600" />
                       <div>
                         <p className="text-sm font-semibold">Próxima reserva</p>
                         <p className="text-xs text-muted-foreground">
@@ -684,160 +681,342 @@ export function GuestDetailSheet({
                 </TabsContent>
 
                 <TabsContent value="perfil" className="mt-0 space-y-4">
-                  <section className="rounded-2xl border border-border p-4 space-y-3 text-sm">
-                    <h3 className="font-semibold flex items-center gap-2">
-                      <Phone className="w-4 h-4 text-primary" />
-                      Contato
-                    </h3>
-                    <InfoRow icon={Mail} label="E-mail" value={displayGuest.email || "—"} onCopy={displayGuest.email ? () => copy(displayGuest.email) : undefined} />
-                    <InfoRow icon={Phone} label="Telefone" value={displayGuest.phone || "—"} />
-                    <InfoRow icon={MessageCircle} label="WhatsApp" value={displayGuest.whatsapp || displayGuest.phone || "—"} />
-                    <InfoRow
-                      icon={CreditCard}
-                      label={
-                        displayGuest.documentType
-                          ? documentTypeLabel[displayGuest.documentType] || displayGuest.documentType.toUpperCase()
-                          : "Documento"
-                      }
-                      value={displayGuest.document || "—"}
-                      onCopy={displayGuest.document ? () => copy(displayGuest.document) : undefined}
-                    />
-                    <InfoRow icon={Users} label="Nacionalidade" value={displayGuest.nationality || "—"} />
-                    <InfoRow icon={Calendar} label="Nascimento" value={fmtDate(displayGuest.birthDate)} />
-                    <InfoRow
-                      icon={Users}
-                      label="Gênero"
-                      value={displayGuest.gender ? genderLabel[displayGuest.gender] || displayGuest.gender : "—"}
-                    />
-                    <InfoRow icon={Briefcase} label="Ocupação" value={displayGuest.occupation || "—"} />
-                    <InfoRow icon={Calendar} label="Última estadia" value={fmtDate(displayGuest.lastStay)} />
-                    <InfoRow icon={Calendar} label="Próxima estadia" value={fmtDate(displayGuest.nextStay)} />
+                  <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
+                        <Phone className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900">Identificação e contato</h3>
+                        <p className="text-[11px] text-slate-500">Dados cadastrais do hóspede</p>
+                      </div>
+                    </div>
+                    <div className="grid gap-3 p-4 sm:grid-cols-2">
+                      <ProfileField
+                        icon={Mail}
+                        label="E-mail"
+                        value={displayGuest.email || "—"}
+                        onCopy={displayGuest.email ? () => copy(displayGuest.email) : undefined}
+                      />
+                      <ProfileField icon={Phone} label="Telefone" value={displayGuest.phone || "—"} />
+                      <ProfileField
+                        icon={MessageCircle}
+                        label="WhatsApp"
+                        value={displayGuest.whatsapp || displayGuest.phone || "—"}
+                      />
+                      <ProfileField
+                        icon={CreditCard}
+                        label={
+                          displayGuest.documentType
+                            ? documentTypeLabel[displayGuest.documentType] ||
+                              displayGuest.documentType.toUpperCase()
+                            : "Documento"
+                        }
+                        value={displayGuest.document || "—"}
+                        onCopy={displayGuest.document ? () => copy(displayGuest.document) : undefined}
+                      />
+                      <ProfileField icon={Users} label="Nacionalidade" value={displayGuest.nationality || "—"} />
+                      <ProfileField icon={Calendar} label="Nascimento" value={fmtDate(displayGuest.birthDate)} />
+                      <ProfileField
+                        icon={Users}
+                        label="Gênero"
+                        value={
+                          displayGuest.gender
+                            ? genderLabel[displayGuest.gender] || displayGuest.gender
+                            : "—"
+                        }
+                      />
+                      <ProfileField icon={Briefcase} label="Ocupação" value={displayGuest.occupation || "—"} />
+                      <ProfileField icon={Calendar} label="Última estadia" value={fmtDate(displayGuest.lastStay)} />
+                      <ProfileField icon={Calendar} label="Próxima estadia" value={fmtDate(displayGuest.nextStay)} />
+                    </div>
                   </section>
 
-                  <section className="rounded-2xl border border-border p-4 space-y-3 text-sm">
-                    <h3 className="font-semibold flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-primary" />
-                      Endereço
-                    </h3>
-                    <p className="text-muted-foreground">{fullAddress || "Não informado"}</p>
+                  <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                        <MapPin className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900">Endereço</h3>
+                        <p className="text-[11px] text-slate-500">Localização cadastrada</p>
+                      </div>
+                    </div>
+                    <div className="p-4">
+                      {fullAddress ? (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                          <p className="text-sm font-medium leading-relaxed text-slate-800">{fullAddress}</p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {displayGuest.city ? (
+                              <Badge variant="secondary" className="border-0 bg-white text-slate-700 ring-1 ring-slate-200">
+                                {displayGuest.city}
+                                {displayGuest.state ? `/${displayGuest.state}` : ""}
+                              </Badge>
+                            ) : null}
+                            {displayGuest.zipCode ? (
+                              <Badge variant="secondary" className="border-0 bg-white text-slate-700 ring-1 ring-slate-200">
+                                CEP {displayGuest.zipCode}
+                              </Badge>
+                            ) : null}
+                            {displayGuest.country ? (
+                              <Badge variant="secondary" className="border-0 bg-white text-slate-700 ring-1 ring-slate-200">
+                                {displayGuest.country}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                          Endereço não informado
+                        </p>
+                      )}
+                    </div>
                   </section>
 
                   {(displayGuest.companyName || displayGuest.cnpj) && (
-                    <section className="rounded-2xl border border-border p-4 space-y-3 text-sm">
-                      <h3 className="font-semibold flex items-center gap-2">
-                        <Building2 className="w-4 h-4 text-primary" />
-                        Empresa
-                      </h3>
-                      <InfoRow label="Razão social" value={displayGuest.companyName || "—"} />
-                      <InfoRow label="Nome fantasia" value={displayGuest.tradeName || "—"} />
-                      <InfoRow label="CNPJ" value={displayGuest.cnpj || "—"} />
-                      <InfoRow label="Contato" value={displayGuest.contactName || "—"} />
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                          <Building2 className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-900">Empresa</h3>
+                          <p className="text-[11px] text-slate-500">Dados corporativos</p>
+                        </div>
+                      </div>
+                      <div className="grid gap-3 p-4 sm:grid-cols-2">
+                        <ProfileField label="Razão social" value={displayGuest.companyName || "—"} />
+                        <ProfileField label="Nome fantasia" value={displayGuest.tradeName || "—"} />
+                        <ProfileField label="CNPJ" value={displayGuest.cnpj || "—"} />
+                        <ProfileField label="Contato" value={displayGuest.contactName || "—"} />
+                      </div>
                     </section>
                   )}
 
                   {(displayGuest.emergencyContactName || displayGuest.emergencyContactPhone) && (
-                    <section className="rounded-2xl border border-border p-4 space-y-3 text-sm">
-                      <h3 className="font-semibold flex items-center gap-2">
-                        <Shield className="w-4 h-4 text-primary" />
-                        Contato de emergência
-                      </h3>
-                      <InfoRow label="Nome" value={displayGuest.emergencyContactName || "—"} />
-                      <InfoRow label="Telefone" value={displayGuest.emergencyContactPhone || "—"} />
-                      <InfoRow label="Parentesco" value={displayGuest.emergencyRelation || "—"} />
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                          <Shield className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-900">Emergência</h3>
+                          <p className="text-[11px] text-slate-500">Contato de confiança</p>
+                        </div>
+                      </div>
+                      <div className="grid gap-3 p-4 sm:grid-cols-3">
+                        <ProfileField label="Nome" value={displayGuest.emergencyContactName || "—"} />
+                        <ProfileField label="Telefone" value={displayGuest.emergencyContactPhone || "—"} />
+                        <ProfileField label="Parentesco" value={displayGuest.emergencyRelation || "—"} />
+                      </div>
                     </section>
                   )}
 
-                  <section className="rounded-2xl border border-border p-4">
-                    <h3 className="font-semibold flex items-center gap-2 mb-3">
-                      <Heart className="w-4 h-4 text-pink-500" />
-                      Preferências e tags
-                    </h3>
-                    <div className="flex flex-wrap gap-2 mb-3">
-                      {displayGuest.preferences.length ? (
-                        displayGuest.preferences.map((pref) => (
-                          <Badge key={pref} variant="secondary">
-                            {pref}
-                          </Badge>
-                        ))
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Sem preferências cadastradas.</p>
-                      )}
+                  <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                        <Heart className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900">Preferências e tags</h3>
+                        <p className="text-[11px] text-slate-500">Personalização da hospedagem</p>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {displayGuest.tags.map((tag) => (
-                        <Badge key={tag} className="bg-primary/10 text-primary hover:bg-primary/15">
-                          {tag}
-                        </Badge>
-                      ))}
+                    <div className="space-y-4 p-4">
+                      <div>
+                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Preferências
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {displayGuest.preferences.length ? (
+                            displayGuest.preferences.map((pref) => (
+                              <span
+                                key={pref}
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700"
+                              >
+                                {pref}
+                              </span>
+                            ))
+                          ) : (
+                            <p className="text-sm text-slate-500">Sem preferências cadastradas.</p>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Tags
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {displayGuest.tags.length ? (
+                            displayGuest.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white"
+                              >
+                                {tag}
+                              </span>
+                            ))
+                          ) : (
+                            <p className="text-sm text-slate-500">Nenhuma tag.</p>
+                          )}
+                        </div>
+                      </div>
+                      {displayGuest.notes ? (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Observações
+                          </p>
+                          <p className="text-sm leading-relaxed text-slate-700">{displayGuest.notes}</p>
+                        </div>
+                      ) : null}
                     </div>
-                    {displayGuest.notes && (
-                      <p className="text-sm text-muted-foreground mt-3 pt-3 border-t">{displayGuest.notes}</p>
-                    )}
                   </section>
                 </TabsContent>
 
-                <TabsContent value="reservas" className="mt-0 space-y-3">
+                <TabsContent value="reservas" className="mt-0 space-y-4">
                   {loadingReservations ? (
-                    <div className="flex items-center justify-center py-10 gap-2 text-muted-foreground">
-                      <Loader2 className="w-5 h-5 animate-spin" />
+                    <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-slate-500">
+                      <Loader2 className="h-5 w-5 animate-spin" />
                       Carregando reservas…
                     </div>
                   ) : !reservations.length ? (
-                    <p className="text-sm text-muted-foreground py-8 text-center rounded-xl border border-dashed">
-                      Nenhuma reserva encontrada para este hóspede.
-                    </p>
+                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-14 text-center">
+                      <Calendar className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+                      <p className="font-medium text-slate-800">Nenhuma reserva</p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Este hóspede ainda não possui reservas registradas.
+                      </p>
+                      <Button
+                        size="sm"
+                        className="mt-5 gap-1.5 bg-slate-900 text-white hover:bg-slate-800"
+                        onClick={() => onNewReservation?.(displayGuest)}
+                      >
+                        <Plus className="h-4 w-4" />
+                        Nova reserva
+                      </Button>
+                    </div>
                   ) : (
-                    reservations
-                      .slice()
-                      .sort(
-                        (a, b) =>
-                          new Date(b.checkIn || b.createdAt).getTime() -
-                          new Date(a.checkIn || a.createdAt).getTime(),
-                      )
-                      .map((res) => {
-                        const total = Number(res.totalAmount) || 0;
-                        const paid = Number(res.paidAmount) || 0;
-                        return (
-                          <div key={res.id} className="rounded-xl border border-border p-4">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2 mb-1">
-                                  <span className="font-mono text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">
-                                    {res.reservationNumber || res.id}
-                                  </span>
-                                  <Badge variant="secondary" className="text-[10px]">
-                                    {statusLabel[String(res.status)] || res.status}
-                                  </Badge>
-                                </div>
-                                <p className="text-sm font-medium truncate">
-                                  {res.property?.name || "Propriedade"} • Unidade {res.unit?.number || "—"}
-                                </p>
-                                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                                  <Calendar className="w-3.5 h-3.5" />
-                                  {fmtDate(res.checkIn)} → {fmtDate(res.checkOut)}
-                                </p>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <p className="font-bold text-sm">{brl(total)}</p>
-                                <p className="text-[10px] text-muted-foreground">Pago {brl(paid)}</p>
-                              </div>
-                            </div>
+                    <>
+                      <div className="grid grid-cols-3 gap-3">
+                        {[
+                          { label: "Total", value: String(reservations.length) },
+                          {
+                            label: "Volume",
+                            value: brl(
+                              reservations.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0),
+                            ),
+                          },
+                          {
+                            label: "Recebido",
+                            value: brl(
+                              reservations.reduce((s, r) => s + (Number(r.paidAmount) || 0), 0),
+                            ),
+                          },
+                        ].map((stat) => (
+                          <div
+                            key={stat.label}
+                            className="rounded-xl border border-slate-200 bg-white px-3 py-3 shadow-sm"
+                          >
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              {stat.label}
+                            </p>
+                            <p className="mt-1 truncate text-sm font-semibold text-slate-900">{stat.value}</p>
                           </div>
-                        );
-                      })
+                        ))}
+                      </div>
+
+                      <div className="space-y-3">
+                        {reservations
+                          .slice()
+                          .sort(
+                            (a, b) =>
+                              new Date(b.checkIn || b.createdAt).getTime() -
+                              new Date(a.checkIn || a.createdAt).getTime(),
+                          )
+                          .map((res) => {
+                            const total = Number(res.totalAmount) || 0;
+                            const paid = Number(res.paidAmount) || 0;
+                            const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+                            const nights = (() => {
+                              const a = toDateKey(res.checkIn);
+                              const b = toDateKey(res.checkOut);
+                              if (!a || !b) return null;
+                              const ms =
+                                new Date(`${b}T12:00:00`).getTime() -
+                                new Date(`${a}T12:00:00`).getTime();
+                              const n = Math.round(ms / 86400000);
+                              return n > 0 ? n : null;
+                            })();
+                            const st = String(res.status || "");
+                            return (
+                              <article
+                                key={res.id}
+                                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-slate-300"
+                              >
+                                <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-3">
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                                        {res.reservationNumber || `#${res.id}`}
+                                      </span>
+                                      <Badge
+                                        variant="secondary"
+                                        className="border-0 bg-white text-[10px] font-medium text-slate-700 ring-1 ring-slate-200"
+                                      >
+                                        {statusLabel[st] || st || "—"}
+                                      </Badge>
+                                    </div>
+                                    <p className="mt-1.5 truncate text-sm font-semibold text-slate-900">
+                                      {res.property?.name || "Propriedade"}
+                                    </p>
+                                    <p className="text-xs text-slate-500">
+                                      Unidade {res.unit?.number || "—"}
+                                      {nights != null ? ` · ${nights} noite${nights === 1 ? "" : "s"}` : ""}
+                                    </p>
+                                  </div>
+                                  <div className="shrink-0 text-right">
+                                    <p className="text-sm font-semibold text-slate-900">{brl(total)}</p>
+                                    <p className="text-[11px] text-slate-500">{pct}% pago</p>
+                                  </div>
+                                </div>
+                                <div className="space-y-3 px-4 py-3">
+                                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                                    <span>
+                                      {fmtDate(res.checkIn)} → {fmtDate(res.checkOut)}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <div className="mb-1 flex justify-between text-[10px] text-slate-500">
+                                      <span>Pago {brl(paid)}</span>
+                                      <span>Restante {brl(Math.max(0, total - paid))}</span>
+                                    </div>
+                                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                                      <div
+                                        className="h-full rounded-full bg-slate-900 transition-all"
+                                        style={{ width: `${pct}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </article>
+                            );
+                          })}
+                      </div>
+                    </>
                   )}
                 </TabsContent>
 
                 <TabsContent value="fidelidade" className="mt-0 space-y-4">
-                  <section className="rounded-2xl border border-violet-500/20 bg-violet-500/5 p-5">
+                  <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs text-muted-foreground">Saldo de pontos</p>
-                        <p className="text-3xl font-bold text-violet-600 mt-1">
+                        <p className="text-xs text-slate-500">Saldo de pontos</p>
+                        <p className="mt-1 text-3xl font-semibold text-slate-900">
                           {loyaltyPoints.toLocaleString("pt-BR")}
                         </p>
                       </div>
-                      <Coins className="w-10 h-10 text-violet-500/40" />
+                      <Coins className="h-10 w-10 text-slate-300" />
                     </div>
                     <div className="flex flex-wrap gap-2 mt-4">
                       <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onAddPoints?.(displayGuest)}>
@@ -860,7 +1039,7 @@ export function GuestDetailSheet({
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Tier atual</span>
                       <span className="font-medium">
-                        {tierConfig[displayGuest.tier]?.icon} {tierConfig[displayGuest.tier]?.label}
+                        {tierConfig[displayGuest.tier]?.label}
                       </span>
                     </div>
                     <div className="flex justify-between">
@@ -880,17 +1059,26 @@ export function GuestDetailSheet({
               </div>
             </Tabs>
 
-            <div className="border-t border-border p-4 flex flex-wrap gap-2 bg-background">
-              <Button variant="destructive" size="sm" className="gap-1.5" onClick={() => onRemove?.(displayGuest)}>
-                <Trash2 className="w-4 h-4" />
+            <div className="flex flex-wrap gap-2 border-t border-slate-200 bg-white p-4 sm:px-6">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 border-slate-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={() => onRemove?.(displayGuest)}
+              >
+                <Trash2 className="h-4 w-4" />
                 Remover
               </Button>
               <div className="flex-1" />
-              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" size="sm" className="border-slate-200" onClick={() => onOpenChange(false)}>
                 Fechar
               </Button>
-              <Button size="sm" className="gap-1.5" onClick={() => onNewReservation?.(displayGuest)}>
-                <Plus className="w-4 h-4" />
+              <Button
+                size="sm"
+                className="gap-1.5 bg-slate-900 text-white hover:bg-slate-800"
+                onClick={() => onNewReservation?.(displayGuest)}
+              >
+                <Plus className="h-4 w-4" />
                 Nova reserva
               </Button>
             </div>
@@ -901,7 +1089,7 @@ export function GuestDetailSheet({
   );
 }
 
-function InfoRow({
+function ProfileField({
   icon: Icon,
   label,
   value,
@@ -913,19 +1101,26 @@ function InfoRow({
   onCopy?: () => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-          {Icon ? <Icon className="w-3.5 h-3.5" /> : null}
-          {label}
-        </p>
-        <p className="font-medium mt-0.5 break-words">{value}</p>
+    <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            {Icon ? <Icon className="h-3.5 w-3.5" /> : null}
+            {label}
+          </p>
+          <p className="mt-1 break-words text-sm font-medium text-slate-900">{value}</p>
+        </div>
+        {onCopy ? (
+          <button
+            type="button"
+            onClick={onCopy}
+            className="mt-0.5 shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-white hover:text-slate-700"
+            aria-label={`Copiar ${label}`}
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
       </div>
-      {onCopy && (
-        <button type="button" onClick={onCopy} className="text-muted-foreground hover:text-foreground shrink-0 mt-1">
-          <Copy className="w-3.5 h-3.5" />
-        </button>
-      )}
     </div>
   );
 }

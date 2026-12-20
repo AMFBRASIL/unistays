@@ -109,6 +109,8 @@ const ensureDataSourceInitialized = async () => {
     await ensureArrivalsDeparturesPage();
     const { ensureGuestOrderSchema } = await import('@/services/ensureGuestOrderSchema');
     await ensureGuestOrderSchema();
+    const { ensureProductSchema } = await import('@/services/ensureProductSchema');
+    await ensureProductSchema();
     const { ensurePoolBarPage } = await import('@/services/ensurePoolBarPage');
     await ensurePoolBarPage();
     const { ensurePaymentIntegrationSchema } = await import('@/services/payments/ensurePaymentIntegrationSchema');
@@ -182,7 +184,15 @@ if (env.NODE_ENV !== 'production') {
 }
 
 // Servir arquivos estáticos de upload
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    // Permite exibir fotos do catálogo quando o frontend está em outra origem (ex.: :8080 → :3020)
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  },
+  express.static(path.join(process.cwd(), 'uploads')),
+);
 
 // Health Check
 app.get('/health', (req, res) => {

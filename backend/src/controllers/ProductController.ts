@@ -3,6 +3,9 @@ import { AppDataSource } from '@/config/database';
 import { AuthRequest } from '@/middlewares/auth.middleware';
 import { AppError } from '@/middlewares/error.middleware';
 import { CreateProductInput, UpdateProductInput } from '@/validators/product.validator';
+import { IAService } from '@/services/IAService';
+import { ensureProductSchema } from '@/services/ensureProductSchema';
+import { lookupProductImage, normalizeProductCode } from '@/services/productImageLookup';
 import { v4 as uuidv4 } from 'uuid';
 
 interface ProductResponse {
@@ -35,6 +38,7 @@ interface ProductResponse {
 export class ProductController {
   async getAll(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
     try {
+      await ensureProductSchema();
       const { search, status, categoryId, productGroupId, propertyId } = req.query;
       const queryRunner = AppDataSource.createQueryRunner();
 
@@ -82,7 +86,7 @@ export class ProductController {
         FROM products p
         LEFT JOIN measurement_units uom ON p.primary_unit_id = uom.id
         LEFT JOIN product_categories pc ON p.category_id = pc.id
-        WHERE 1=1
+        WHERE p.deleted_at IS NULL
       `;
 
       const params: any[] = [];
@@ -169,6 +173,7 @@ export class ProductController {
 
   async getById(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
     try {
+      await ensureProductSchema();
       const { id } = req.params;
       const queryRunner = AppDataSource.createQueryRunner();
 
@@ -215,7 +220,7 @@ export class ProductController {
         FROM products p
         LEFT JOIN measurement_units uom ON p.primary_unit_id = uom.id
         LEFT JOIN product_categories pc ON p.category_id = pc.id
-        WHERE p.id = ?`,
+        WHERE p.id = ? AND p.deleted_at IS NULL`,
         [id]
       );
 
@@ -283,12 +288,13 @@ export class ProductController {
     await queryRunner.startTransaction();
 
     try {
+      await ensureProductSchema();
       const data: CreateProductInput = req.body;
       const uuid = uuidv4();
 
       // Verificar se SKU já existe (tabela usa sku, não code)
       const existing = await queryRunner.query(
-        `SELECT id FROM products WHERE sku = ?`,
+        `SELECT id FROM products WHERE sku = ? AND deleted_at IS NULL`,
         [data.code]
       );
 
@@ -376,12 +382,91 @@ export class ProductController {
         ]
       );
 
+      const idRows = await queryRunner.query(`SELECT id FROM products WHERE uuid = ? LIMIT 1`, [uuid]);
+      const insertId = Number(idRows?.[0]?.id) || 0;
+
+      // Estoque da listagem = SUM(inventory_items.current_stock) — cria o vínculo na própria criação
+      let stockQuantity = 0;
+      const trackStock = data.trackStock !== false;
+      if (trackStock && insertId) {
+        let propertyId = data.propertyId != null ? Number(data.propertyId) : 0;
+        if (!propertyId) {
+          const propRows = await queryRunner.query(
+            `SELECT id FROM properties WHERE deleted_at IS NULL ORDER BY id ASC LIMIT 1`
+          );
+          propertyId = Number(propRows?.[0]?.id) || 0;
+        }
+
+        if (propertyId) {
+          const unitRows = await queryRunner.query(
+            `SELECT COALESCE(symbol, code, 'un') as unit_symbol FROM measurement_units WHERE id = ? LIMIT 1`,
+            [primaryUnitId]
+          );
+          const unitSymbol = String(unitRows?.[0]?.unit_symbol || 'un');
+          const catRows = await queryRunner.query(
+            `SELECT name FROM product_categories WHERE id = ? LIMIT 1`,
+            [categoryId]
+          );
+          const categoryName = (catRows?.[0]?.name as string) || null;
+          stockQuantity = Math.max(0, Number(data.stockQuantity) || 0);
+          const minStock = Math.max(0, Number(data.minStock) || 0);
+          const invUuid = uuidv4();
+
+          await queryRunner.query(
+            `INSERT INTO inventory_items (
+              uuid, property_id, product_id, name, category, sku, barcode, brand, description, model, image_url,
+              unit, current_stock, min_stock, max_stock, reorder_point,
+              cost_price, selling_price, supplier, location, shelf_position, notes,
+              temperature_control, humidity_control, track_batch, track_serial, expiration_alert, expiration_days
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              invUuid,
+              propertyId,
+              insertId,
+              data.name,
+              categoryName,
+              data.code,
+              data.barcode || null,
+              null,
+              data.description || null,
+              null,
+              imageUrl,
+              unitSymbol,
+              stockQuantity,
+              minStock,
+              null,
+              minStock,
+              data.costPrice ?? 0,
+              data.salePrice ?? 0,
+              null,
+              null,
+              null,
+              null,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+            ]
+          );
+        }
+      }
+
       await queryRunner.commitTransaction();
       await queryRunner.release();
 
       res.status(201).json({
         success: true,
         message: 'Produto criado com sucesso',
+        data: {
+          id: insertId || undefined,
+          uuid,
+          code: data.code,
+          name: data.name,
+          stockQuantity,
+          minStock: data.minStock ?? 0,
+        },
       });
     } catch (error: any) {
       await queryRunner.rollbackTransaction();
@@ -396,12 +481,13 @@ export class ProductController {
     await queryRunner.startTransaction();
 
     try {
+      await ensureProductSchema();
       const { id } = req.params;
       const data: UpdateProductInput = req.body;
 
       // Verificar se produto existe
       const existing = await queryRunner.query(
-        `SELECT id FROM products WHERE id = ?`,
+        `SELECT id FROM products WHERE id = ? AND deleted_at IS NULL`,
         [id]
       );
 
@@ -412,7 +498,7 @@ export class ProductController {
       // Verificar SKU único se estiver sendo alterado (tabela usa sku, não code)
       if (data.code) {
         const codeCheck = await queryRunner.query(
-          `SELECT id FROM products WHERE sku = ? AND id != ?`,
+          `SELECT id FROM products WHERE sku = ? AND id != ? AND deleted_at IS NULL`,
           [data.code, id]
         );
 
@@ -551,27 +637,45 @@ export class ProductController {
   }
 
   async delete(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+    await ensureProductSchema();
     const queryRunner = AppDataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
       const { id } = req.params;
+      const productId = Number(id);
 
-      // Verificar se produto existe
       const existing = await queryRunner.query(
-        `SELECT id FROM products WHERE id = ?`,
-        [id]
+        `SELECT id, sku FROM products WHERE id = ? AND deleted_at IS NULL`,
+        [productId]
       );
 
       if (existing.length === 0) {
         throw new AppError('Produto não encontrado', 404);
       }
 
-      // Soft delete
+      // Mantém histórico (contagens, pedidos, movimentos) e tira o produto do catálogo.
+      // Libera SKU/código de barras únicos para um novo cadastro.
+      const archivedSku = `del-${productId}`.slice(0, 50);
       await queryRunner.query(
-        `DELETE FROM products WHERE id = ?`,
-        [id]
+        `UPDATE products
+            SET deleted_at = NOW(),
+                status = 'inactive',
+                sku = ?,
+                barcode = NULL,
+                updated_at = NOW()
+          WHERE id = ?`,
+        [archivedSku, productId]
+      );
+
+      await queryRunner.query(
+        `UPDATE inventory_items
+            SET deleted_at = NOW(),
+                updated_at = NOW()
+          WHERE product_id = ?
+            AND deleted_at IS NULL`,
+        [productId]
       );
 
       await queryRunner.commitTransaction();
@@ -584,6 +688,107 @@ export class ProductController {
     } catch (error: any) {
       await queryRunner.rollbackTransaction();
       await queryRunner.release();
+      next(error);
+    }
+  }
+
+  /**
+   * POST /products/parse-invoice
+   * Lê foto/scan da NF com visão (quando IA OpenAI estiver configurada).
+   */
+  async parseInvoice(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as {
+        imageDataUrl?: string;
+        text?: string;
+        hint?: string;
+      };
+
+      let image: { base64: string; mimeType: string } | null = null;
+      if (body.imageDataUrl && body.imageDataUrl.includes(',')) {
+        const [meta, data] = body.imageDataUrl.split(',', 2);
+        const mime = meta.match(/data:(.*?);base64/)?.[1] || 'image/jpeg';
+        image = { base64: data, mimeType: mime };
+      }
+
+      const prompt = `Você está lendo uma nota fiscal brasileira (NF-e, DANFE ou cupom).
+${body.hint || ''}
+Texto auxiliar (se houver):
+${(body.text || '').slice(0, 4000)}
+
+Extraia TODOS os itens de produto e responda APENAS JSON válido (sem markdown):
+{
+  "accessKey": string|null,
+  "number": string|null,
+  "series": string|null,
+  "issueDate": string|null,
+  "emitterName": string,
+  "emitterDocument": string|null,
+  "totalValue": number,
+  "items": [
+    {
+      "lineNumber": number,
+      "code": string,
+      "ean": string|null,
+      "description": string,
+      "ncm": string|null,
+      "cfop": string|null,
+      "unit": string,
+      "quantity": number,
+      "unitPrice": number,
+      "totalPrice": number
+    }
+  ],
+  "warnings": string[]
+}
+Regras: description é o nome do produto na nota; unitPrice é o valor unitário; não invente itens que não estejam visíveis.`;
+
+      const vision = image
+        ? await IAService.sendVisionPrompt(
+            prompt,
+            image,
+            {
+              temperature: 0.1,
+              maxTokens: 2500,
+              systemPrompt:
+                'Você extrai itens de notas fiscais brasileiras. Responda somente JSON.',
+            },
+          )
+        : await IAService.sendPrompt(prompt, {
+            temperature: 0.1,
+            maxTokens: 2500,
+            systemPrompt:
+              'Você extrai itens de notas fiscais brasileiras. Responda somente JSON.',
+          });
+
+      const raw = vision.content.replace(/```json|```/g, '').trim();
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        throw new AppError('A IA não retornou um JSON válido da nota.', 502);
+      }
+
+      res.json({ success: true, data: parsed });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /products/lookup-image?code=
+   * Busca foto no catálogo local e, se houver GTIN, em bases públicas de produtos.
+   */
+  async lookupImage(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const code = normalizeProductCode(String(req.query.code || ''));
+      if (!code) {
+        throw new AppError('Informe o código do produto para buscar a imagem.', 400);
+      }
+
+      const result = await lookupProductImage(code, req);
+      res.json({ success: true, data: result });
+    } catch (error) {
       next(error);
     }
   }

@@ -73,11 +73,11 @@ interface ApiSeason {
 }
 
 const typeConfig: Record<string, { label: string; icon: React.ElementType; color: string; bgColor: string }> = {
-  high: { label: "Alta", icon: Sun, color: "text-amber-600", bgColor: "from-amber-500 to-orange-600" },
-  medium: { label: "Regular", icon: Leaf, color: "text-emerald-600", bgColor: "from-emerald-500 to-teal-600" },
-  low: { label: "Baixa", icon: Snowflake, color: "text-blue-600", bgColor: "from-blue-500 to-cyan-600" },
-  holiday: { label: "Feriado", icon: PartyPopper, color: "text-rose-600", bgColor: "from-rose-500 to-pink-600" },
-  special: { label: "Especial", icon: Flower2, color: "text-violet-600", bgColor: "from-violet-500 to-purple-600" },
+  high: { label: "Alta", icon: Sun, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
+  medium: { label: "Regular", icon: Leaf, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
+  low: { label: "Baixa", icon: Snowflake, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
+  holiday: { label: "Feriado", icon: PartyPopper, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
+  special: { label: "Especial", icon: Flower2, color: "text-slate-700", bgColor: "from-slate-700 to-slate-900" },
 };
 
 const statusConfig: Record<string, { label: string; color: string; icon: React.ElementType }> = {
@@ -231,22 +231,22 @@ export function SeasonsListModal({ open, onOpenChange }: SeasonsListModalProps) 
               <p className="text-xl font-bold text-foreground">{stats.total}</p>
               <p className="text-xs text-muted-foreground">Total</p>
             </div>
-            <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5">
-              <p className="text-xl font-bold text-emerald-600">{stats.active}</p>
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <p className="text-xl font-semibold text-slate-900">{stats.active}</p>
               <p className="text-xs text-muted-foreground">Ativas</p>
             </div>
-            <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5">
-              <p className="text-xl font-bold text-amber-600">{stats.highSeasons}</p>
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <p className="text-xl font-semibold text-slate-900">{stats.highSeasons}</p>
               <p className="text-xs text-muted-foreground">Alta/Feriados</p>
             </div>
-            <div className="p-3 rounded-xl border border-blue-500/30 bg-blue-500/5">
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
               <div className="flex items-center gap-1">
                 {stats.avgAdjustment >= 0 ? (
-                  <TrendingUp className="h-4 w-4 text-blue-600" />
+                  <TrendingUp className="h-4 w-4 text-slate-600" />
                 ) : (
-                  <TrendingDown className="h-4 w-4 text-blue-600" />
+                  <TrendingDown className="h-4 w-4 text-slate-600" />
                 )}
-                <p className="text-xl font-bold text-blue-600">{stats.avgAdjustment}%</p>
+                <p className="text-xl font-semibold text-slate-900">{stats.avgAdjustment}%</p>
               </div>
               <p className="text-xs text-muted-foreground">Ajuste Médio</p>
             </div>

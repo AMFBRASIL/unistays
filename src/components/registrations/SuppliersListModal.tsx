@@ -211,12 +211,12 @@ export function SuppliersListModal({ open, onOpenChange }: SuppliersListModalPro
   };
 
   const categoryGradientMap: Record<string, string> = {
-    food: "from-amber-500/90 to-amber-600/90",
-    beverages: "from-cyan-500/90 to-cyan-600/90",
-    cleaning: "from-blue-500/90 to-blue-600/90",
-    maintenance: "from-gray-500/90 to-gray-600/90",
-    laundry: "from-violet-500/90 to-violet-600/90",
-    equipment: "from-emerald-500/90 to-emerald-600/90",
+    food: "from-slate-600/90 to-slate-800/90",
+    beverages: "from-slate-600/90 to-slate-800/90",
+    cleaning: "from-slate-600/90 to-slate-800/90",
+    maintenance: "from-slate-600/90 to-slate-800/90",
+    laundry: "from-slate-600/90 to-slate-800/90",
+    equipment: "from-slate-600/90 to-slate-800/90",
   };
 
   const getCategoryInfo = (supplier: ApiSupplier) => {
@@ -298,18 +298,18 @@ export function SuppliersListModal({ open, onOpenChange }: SuppliersListModalPro
               <p className="text-xl font-bold text-foreground">{stats.total}</p>
               <p className="text-xs text-muted-foreground">Total</p>
             </div>
-            <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5">
-              <p className="text-xl font-bold text-emerald-600">{stats.active}</p>
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <p className="text-xl font-semibold text-slate-900">{stats.active}</p>
               <p className="text-xs text-muted-foreground">Ativos</p>
             </div>
-            <div className="p-3 rounded-xl border border-blue-500/30 bg-blue-500/5">
-              <p className="text-xl font-bold text-blue-600">—</p>
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <p className="text-xl font-semibold text-slate-900">—</p>
               <p className="text-xs text-muted-foreground">Pedidos</p>
             </div>
-            <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5">
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
               <div className="flex items-center gap-1">
-                <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
-                <p className="text-xl font-bold text-amber-600">—</p>
+                <Star className="h-4 w-4 text-slate-600 fill-slate-400" />
+                <p className="text-xl font-semibold text-slate-900">—</p>
               </div>
               <p className="text-xs text-muted-foreground">Avaliação Média</p>
             </div>
@@ -377,7 +377,7 @@ export function SuppliersListModal({ open, onOpenChange }: SuppliersListModalPro
                     const categoryInfo = getCategoryInfo(supplier);
                     const statusInfo = statusConfig[supplier.status] || statusConfig.inactive;
                     const CategoryIcon = categoryInfo.icon;
-                    const gradientClass = (supplier.category && categoryGradientMap[supplier.category.code]) || "from-orange-500/90 to-amber-600/90";
+                    const gradientClass = (supplier.category && categoryGradientMap[supplier.category.code]) || "from-slate-600/90 to-slate-800/90";
 
                     return (
                       <div

@@ -103,7 +103,7 @@ export class SetupProgressService {
 
     items['inv-1'] =
       (await scalar(`SELECT COUNT(*) AS c FROM product_categories WHERE is_active = 1`)) > 0;
-    items['inv-2'] = (await scalar(`SELECT COUNT(*) AS c FROM products WHERE status = 'active'`)) > 0;
+    items['inv-2'] = (await scalar(`SELECT COUNT(*) AS c FROM products WHERE status = 'active' AND deleted_at IS NULL`)) > 0;
 
     const stockByProperty = await scalar(
       `SELECT COUNT(*) AS c FROM stock_config WHERE property_id IS NOT NULL`

@@ -1,13 +1,11 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { LateralSheet } from "@/components/registrations/LateralSheet";
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -35,7 +33,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Save,
-  X,
   CheckCircle2,
   Loader2,
 } from "lucide-react";
@@ -167,8 +164,6 @@ const configSteps = [
   { id: "contact", title: "Contato", description: "Dados de contato", icon: Mail },
   { id: "commercial", title: "Comercial", description: "Condições comerciais", icon: Clock },
 ];
-const PLACEHOLDER_IMAGE = "https://images.unsplash.com/photo-1517048676732-d65bc937f952?w=400";
-
 export function SupplierModal({ open, onOpenChange, initialData, onSuccess, categories: categoriesProp = [] }: SupplierModalProps) {
   const [currentStep, setCurrentStep] = useState(0);
   const [categories, setCategories] = useState<ApiSupplierCategory[]>(categoriesProp);
@@ -393,10 +388,10 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
         return (
           <div className="space-y-6">
             {/* Propriedade: cards grandes selecionáveis */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-slate-500/5 to-zinc-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-slate-500 to-zinc-500">
-                  <Building2 className="h-5 w-5 text-white" />
+                <div className="p-2 rounded-lg bg-slate-100">
+                  <Building2 className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Propriedade</h3>
@@ -418,11 +413,11 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
                         className={cn(
                           "rounded-xl border-2 overflow-hidden transition-all text-left min-h-[140px]",
                           selected
-                            ? "border-primary ring-2 ring-primary/20 bg-primary/5"
-                            : "border-border hover:border-primary/50 bg-background"
+                            ? "border-slate-900 bg-slate-50"
+                            : "border-slate-200 hover:border-slate-300 bg-white"
                         )}
                       >
-                        <div className="h-28 flex items-center justify-center bg-gradient-to-br from-slate-100 to-zinc-100 dark:from-slate-800 dark:to-zinc-800">
+                        <div className="h-28 flex items-center justify-center bg-slate-100">
                           {image ? (
                             <img
                               src={image}
@@ -430,13 +425,13 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <Building2 className={cn("h-12 w-12", selected ? "text-primary" : "text-muted-foreground")} />
+                            <Building2 className={cn("h-12 w-12", selected ? "text-slate-900" : "text-slate-400")} />
                           )}
                         </div>
                         <div className="p-4">
                           <div className="flex items-center gap-2">
                             <p className="font-semibold text-foreground">{p.name || `Propriedade ${p.id}`}</p>
-                            {selected && <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />}
+                            {selected && <CheckCircle2 className="h-5 w-5 text-slate-900 shrink-0" />}
                           </div>
                           {p.address && (
                             <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{p.address}</p>
@@ -449,10 +444,10 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
               )}
             </div>
 
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-orange-500/5 to-amber-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-orange-500 to-amber-500">
-                  <Package className="h-5 w-5 text-white" />
+                <div className="p-2 rounded-lg bg-slate-100">
+                  <Package className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Categoria do Fornecedor</h3>
@@ -467,7 +462,6 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
                 {displayCategories.map((cat) => {
                   const fallback = categoryFallbacks.find((f) => f.id === cat.code);
                   const Icon = fallback?.icon ?? Package;
-                  const color = fallback?.color ?? "from-gray-500 to-gray-600";
                   const selected = formData.categoryId === String(cat.id);
                   return (
                     <button
@@ -476,14 +470,14 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
                       onClick={() => setFormData((prev) => ({ ...prev, categoryId: String(cat.id) }))}
                       className={cn(
                         "p-4 rounded-xl border-2 transition-all",
-                        selected ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 bg-background"
+                        selected ? "border-slate-900 bg-slate-50" : "border-slate-200 hover:border-slate-300 bg-white"
                       )}
                     >
-                      <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${color} flex items-center justify-center mx-auto mb-3`}>
-                        <Icon className="h-6 w-6 text-white" />
+                      <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3", selected ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700")}>
+                        <Icon className="h-6 w-6" />
                       </div>
                       <p className="font-medium text-center">{cat.name}</p>
-                      {selected && <CheckCircle2 className="h-5 w-5 text-primary mx-auto mt-2" />}
+                      {selected && <CheckCircle2 className="h-5 w-5 text-slate-900 mx-auto mt-2" />}
                     </button>
                   );
                 })}
@@ -492,10 +486,10 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
             </div>
 
             {/* Basic Info */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-blue-500/5 to-cyan-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500">
-                  <Building2 className="h-5 w-5 text-white" />
+                <div className="p-2 rounded-lg bg-slate-100">
+                  <Building2 className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Dados da Empresa</h3>
@@ -527,7 +521,7 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                 <div className="space-y-2">
                   <Label htmlFor="cnpj" className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-orange-500" />
+                    <FileText className="h-4 w-4 text-slate-500" />
                     CNPJ
                   </Label>
                   <Input
@@ -556,10 +550,10 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
         return (
           <div className="space-y-6">
             {/* Address */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-violet-500/5 to-purple-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-violet-500 to-purple-500">
-                  <MapPin className="h-5 w-5 text-white" />
+                <div className="p-2 rounded-lg bg-slate-100">
+                  <MapPin className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Endereço</h3>
@@ -643,10 +637,10 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
         return (
           <div className="space-y-6">
             {/* Contact Info */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-blue-500/5 to-cyan-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500">
-                  <Mail className="h-5 w-5 text-white" />
+                <div className="p-2 rounded-lg bg-slate-100">
+                  <Mail className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Contato do Fornecedor</h3>
@@ -667,7 +661,7 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="phone" className="flex items-center gap-2">
-                    <Phone className="h-4 w-4 text-blue-500" />
+                    <Phone className="h-4 w-4 text-slate-500" />
                     Telefone
                   </Label>
                   <Input
@@ -690,7 +684,7 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="website" className="flex items-center gap-2">
-                    <Globe className="h-4 w-4 text-blue-500" />
+                    <Globe className="h-4 w-4 text-slate-500" />
                     Website
                   </Label>
                   <Input
@@ -704,10 +698,10 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
             </div>
 
             {/* Contact Person */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-emerald-500/5 to-green-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-emerald-500 to-green-500">
-                  <User className="h-5 w-5 text-white" />
+                <div className="p-2 rounded-lg bg-slate-100">
+                  <User className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Representante / Vendedor</h3>
@@ -754,10 +748,10 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
         return (
           <div className="space-y-6">
             {/* Commercial Terms */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-amber-500/5 to-orange-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-amber-500 to-orange-500">
-                  <Clock className="h-5 w-5 text-white" />
+                <div className="p-2 rounded-lg bg-slate-100">
+                  <Clock className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Condições Comerciais</h3>
@@ -821,11 +815,11 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
             </div>
 
             {/* Status */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-emerald-500/5 to-green-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-emerald-500/20">
-                    <Check className="h-5 w-5 text-emerald-500" />
+                  <div className="p-2 rounded-lg bg-slate-100">
+                    <Check className="h-5 w-5 text-slate-700" />
                   </div>
                   <div>
                     <p className="font-medium">Fornecedor Ativo</p>
@@ -840,9 +834,9 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
             </div>
 
             {/* Summary */}
-            <div className="p-5 rounded-2xl border bg-gradient-to-r from-orange-500/5 to-red-500/5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-white">
               <h4 className="font-semibold mb-4 flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-orange-500" />
+                <Sparkles className="h-5 w-5 text-slate-500" />
                 Resumo do Cadastro
               </h4>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -861,7 +855,7 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
                   <p className="text-xs text-muted-foreground">Prazo Entrega</p>
                 </div>
                 <div className="text-center p-3 rounded-lg bg-background border">
-                  <Badge className={formData.isActive ? "bg-emerald-500" : "bg-red-500"}>
+                  <Badge className={formData.isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50" : "bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-100"}>
                     {formData.isActive ? "Ativo" : "Inativo"}
                   </Badge>
                   <p className="text-xs text-muted-foreground mt-1">Status</p>
@@ -876,6 +870,64 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
     }
   };
 
+  const formSidebar = (
+    <>
+      <LateralSheetStepNav
+        steps={configSteps}
+        currentIndex={currentStep}
+        onStepClick={setCurrentStep}
+      />
+      <LateralSheetSummary
+        rows={[
+          { label: "Fornecedor", value: formData.tradeName || formData.name || "—" },
+          { label: "Categoria", value: selectedCategory?.name || "—" },
+          { label: "Status", value: formData.isActive ? "Ativo" : "Inativo", emphasis: true },
+        ]}
+      />
+    </>
+  );
+
+  const footer = (
+    <div className="flex items-center justify-between gap-3">
+      <Button
+        variant="outline"
+        onClick={isFirstStep ? handleClose : handlePrevious}
+      >
+        <ChevronLeft className="h-4 w-4 mr-2" />
+        {isFirstStep ? "Cancelar" : "Anterior"}
+      </Button>
+
+      {isLastStep ? (
+        <Button
+          onClick={handleSubmit}
+          disabled={submitting}
+          className="min-w-[180px] bg-slate-900 text-white hover:bg-slate-800"
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Salvando...
+            </>
+          ) : (
+            <>
+              <Save className="h-4 w-4 mr-2" />
+              {isEdit ? "Salvar Alterações" : "Cadastrar Fornecedor"}
+            </>
+          )}
+        </Button>
+      ) : (
+        <Button
+          onClick={handleNext}
+          disabled={currentStep === 0 && !formData.categoryId}
+          className="min-w-[140px] bg-slate-900 text-white hover:bg-slate-800"
+        >
+          Próximo
+          <ChevronRight className="h-4 w-4 ml-2" />
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <LateralSheet
       open={open}
@@ -884,170 +936,13 @@ export function SupplierModal({ open, onOpenChange, initialData, onSuccess, cate
       subtitle="Cadastro e edição de fornecedores"
       badge="Cadastros"
       badgeIcon={Truck}
-      contentClassName="px-6 py-5"
+      progress={progressPercent}
+      headerMeta={`Etapa ${currentStep + 1} de ${configSteps.length} — ${Math.round(progressPercent)}%`}
+      sidebar={formSidebar}
+      footer={footer}
+      contentClassName="px-4 py-5 sm:px-8 sm:py-6"
     >
-      <div className="h-full min-h-0 grid md:grid-cols-[300px_1fr]">
-          <aside className="hidden md:flex flex-col border-r border-border/80 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
-            <div className="relative p-5 border-b border-white/10">
-              <div className="absolute inset-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${PLACEHOLDER_IMAGE})` }} />
-              <div className="absolute inset-0 bg-gradient-to-br from-orange-900/70 to-slate-950/80" />
-              <div className="relative">
-                <p className="text-xs uppercase tracking-wider text-orange-200/90">Supplier Wizard</p>
-                <h3 className="mt-1 text-lg font-semibold">Fluxo por etapas</h3>
-                <p className="text-xs text-slate-300 mt-1">Cadastro completo e robusto de fornecedores.</p>
-              </div>
-            </div>
-            <div className="p-5 border-b border-white/10">
-              <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-                <span>Progresso do fluxo</span>
-                <span>{Math.round(progressPercent)}%</span>
-              </div>
-              <Progress value={progressPercent} className="h-2 bg-white/10 [&>div]:bg-gradient-to-r [&>div]:from-orange-400 [&>div]:to-red-500" />
-            </div>
-            <div className="p-4 space-y-2">
-              {configSteps.map((step, index) => {
-                const Icon = step.icon;
-                const done = index < currentStep;
-                const active = index === currentStep;
-                return (
-                  <button
-                    key={step.id}
-                    onClick={() => setCurrentStep(index)}
-                    className={cn(
-                      "w-full rounded-xl border px-3 py-3 text-left transition-colors",
-                      active ? "border-orange-400/40 bg-orange-500/15" : done ? "border-orange-400/30 bg-orange-500/10" : "border-white/10 bg-white/5"
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center", done ? "bg-orange-400/20 text-orange-300" : "bg-white/10 text-slate-300")}>
-                        {done ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">{`${index + 1}. ${step.title}`}</p>
-                        <p className="text-xs text-slate-300 truncate">{step.description}</p>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-          <div className="flex flex-col min-h-0 min-w-0">
-        {/* Header */}
-        <div className="relative px-6 py-5 border-b bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-red-500/10 flex-shrink-0">
-          <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
-            <svg viewBox="0 0 200 200" className="w-full h-full text-orange-500">
-              <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-              <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-            </svg>
-          </div>
-          
-          <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-            <Truck className="h-24 w-24 text-orange-500" />
-          </div>
-
-          {/* Progress Bar */}
-          <div className="mt-4 space-y-2">
-            <Progress value={progressPercent} className="h-2" />
-            <div className="flex justify-between">
-              {configSteps.map((step, index) => {
-                const Icon = step.icon;
-                const isCompleted = index < currentStep;
-                const isCurrent = index === currentStep;
-                
-                return (
-                  <button
-                    key={step.id}
-                    onClick={() => setCurrentStep(index)}
-                    className={cn(
-                      "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all text-xs font-medium",
-                      isCompleted && "text-emerald-600 bg-emerald-500/10",
-                      isCurrent && "text-primary bg-primary/10",
-                      !isCompleted && !isCurrent && "text-muted-foreground hover:bg-accent/50"
-                    )}
-                  >
-                    {isCompleted ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                    ) : (
-                      <Icon className={cn("h-4 w-4", isCurrent ? "text-orange-500" : "")} />
-                    )}
-                    <span className="hidden md:inline">{step.title}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Content - área rolável no meio do modal */}
-        <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-          <ScrollArea className="flex-1 h-full">
-            <div className="p-6 pb-10">
-              {renderStepContent()}
-            </div>
-          </ScrollArea>
-        </div>
-
-        {/* Footer with Navigation */}
-        <div className="flex items-center justify-between gap-3 p-6 border-t bg-muted/30 flex-shrink-0">
-          <Button 
-            variant="outline" 
-            onClick={isFirstStep ? handleClose : handlePrevious}
-          >
-            <ChevronLeft className="h-4 w-4 mr-2" />
-            {isFirstStep ? "Cancelar" : "Anterior"}
-          </Button>
-
-          <div className="flex items-center gap-2">
-            {configSteps.map((_, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "w-2 h-2 rounded-full transition-all",
-                  index === currentStep ? "bg-primary w-6" : index < currentStep ? "bg-emerald-500" : "bg-muted-foreground/30"
-                )}
-              />
-            ))}
-          </div>
-
-          <div className="flex gap-3">
-            <Button variant="ghost" onClick={handleClose}>
-              <X className="h-4 w-4 mr-2" />
-              Cancelar
-            </Button>
-            
-            {isLastStep ? (
-              <Button 
-                onClick={handleSubmit}
-                disabled={submitting}
-                className="min-w-[180px] bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Salvando...
-                  </>
-                ) : (
-                  <>
-                    <Save className="h-4 w-4 mr-2" />
-                    {isEdit ? "Salvar Alterações" : "Cadastrar Fornecedor"}
-                  </>
-                )}
-              </Button>
-            ) : (
-              <Button 
-                onClick={handleNext}
-                disabled={currentStep === 0 && !formData.categoryId}
-                className="min-w-[140px] bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600"
-              >
-                Próximo
-                <ChevronRight className="h-4 w-4 ml-2" />
-              </Button>
-            )}
-          </div>
-        </div>
-        </div>
-        </div>
-      </LateralSheet>
+      {renderStepContent()}
+    </LateralSheet>
   );
 }
