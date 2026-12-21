@@ -229,6 +229,7 @@ export default function GuestOrder() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [preview, setPreview] = useState<{ name: string; src: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pixOpen, setPixOpen] = useState(false);
   const [pix, setPix] = useState<(PixPayload & { orderUuid: string; orderNumber: string }) | null>(null);
@@ -442,6 +443,20 @@ export default function GuestOrder() {
     setCart([]);
     clearOrderSessionCart(routeKey);
   };
+
+  useEffect(() => {
+    if (!preview) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreview(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [preview]);
 
   const menuCategories = useMemo(() => {
     if (categories.length) return categories.filter((category) => category.count > 0);
@@ -1469,18 +1484,36 @@ export default function GuestOrder() {
                   className="flex gap-0 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm animate-in fade-in slide-in-from-bottom-2"
                   style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
                 >
-                  <div className="m-2.5 flex h-16 w-16 shrink-0 items-center justify-center self-center overflow-hidden rounded-xl bg-gradient-to-br from-teal-50 to-amber-50">
-                    <ProductThumb
-                      src={p.image}
-                      fallback={
-                        p.bucket === "bebidas" ? (
-                          <Beer className="h-8 w-8 text-teal-600/40" />
-                        ) : (
-                          <UtensilsCrossed className="h-8 w-8 text-amber-600/40" />
-                        )
-                      }
-                    />
-                  </div>
+                  {(() => {
+                    const previewSrc = resolveMenuImage(p.image);
+                    const thumb = (
+                      <ProductThumb
+                        src={p.image}
+                        fallback={
+                          p.bucket === "bebidas" ? (
+                            <Beer className="h-8 w-8 text-teal-600/40" />
+                          ) : (
+                            <UtensilsCrossed className="h-8 w-8 text-amber-600/40" />
+                          )
+                        }
+                      />
+                    );
+                    const frameClass =
+                      "m-2.5 flex h-16 w-16 shrink-0 items-center justify-center self-center overflow-hidden rounded-xl bg-gradient-to-br from-teal-50 to-amber-50";
+                    if (!previewSrc) {
+                      return <div className={frameClass}>{thumb}</div>;
+                    }
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setPreview({ name: p.name, src: previewSrc })}
+                        aria-label={`Ampliar foto de ${p.name}`}
+                        className={`${frameClass} relative active:scale-[0.98]`}
+                      >
+                        {thumb}
+                      </button>
+                    );
+                  })()}
                   <div className="flex min-w-0 flex-1 flex-col py-2.5 pr-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -1838,6 +1871,49 @@ export default function GuestOrder() {
               </>
             )}
           </div>
+        </div>
+      )}
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-[60] flex flex-col bg-black/90 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Foto de ${preview.name}`}
+        >
+          <button
+            type="button"
+            className="absolute inset-0"
+            onClick={() => setPreview(null)}
+            aria-label="Fechar foto ampliada"
+          />
+          <div className="relative z-10 flex items-center justify-between gap-3 text-white">
+            <p className="min-w-0 truncate text-sm font-semibold">{preview.name}</p>
+            <button
+              type="button"
+              onClick={() => setPreview(null)}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-sm font-semibold text-slate-900 shadow-lg"
+            >
+              <X className="h-4 w-4" />
+              Fechar
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPreview(null)}
+            className="relative z-10 mt-3 flex min-h-0 flex-1 items-center justify-center"
+            aria-label="Fechar foto ampliada"
+          >
+            <img
+              src={preview.src}
+              alt={preview.name}
+              referrerPolicy="no-referrer"
+              className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl"
+            />
+          </button>
+          <p className="relative z-10 mt-3 text-center text-xs text-white/70">
+            Toque na foto, fora dela ou em Fechar para voltar ao cardápio.
+          </p>
         </div>
       )}
     </div>
