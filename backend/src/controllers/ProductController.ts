@@ -27,6 +27,8 @@ interface ProductResponse {
   stockQuantity: number;
   minStock: number;
   trackStock: boolean;
+  isFeatured: boolean;
+  isPromotion: boolean;
   supplierId: number | null;
   supplier?: { id: number; name: string } | null;
   images: string[] | null;
@@ -46,7 +48,17 @@ export class ProductController {
         SELECT 
           p.id,
           p.uuid,
-          NULL as propertyId,
+          COALESCE(
+            p.property_id,
+            (
+              SELECT ii.property_id
+              FROM inventory_items ii
+              WHERE ii.deleted_at IS NULL
+                AND ii.product_id = p.id
+              ORDER BY ii.id ASC
+              LIMIT 1
+            )
+          ) as propertyId,
           p.sku as code,
           p.name,
           p.barcode,
@@ -66,6 +78,8 @@ export class ProductController {
           ), 0) as stockQuantity,
           p.min_stock_global as minStock,
           IFNULL(p.track_inventory, 1) as trackStock,
+          IFNULL(p.is_featured, 0) as isFeatured,
+          IFNULL(p.is_promotion, 0) as isPromotion,
           NULL as supplierId,
           p.image_url as images,
           p.status,
@@ -115,7 +129,7 @@ export class ProductController {
       if (propertyId) {
       }
 
-      query += ` ORDER BY p.name ASC`;
+      query += ` ORDER BY IFNULL(p.is_featured, 0) DESC, p.name ASC`;
 
       const results = await queryRunner.query(query, params);
       await queryRunner.release();
@@ -123,7 +137,7 @@ export class ProductController {
       const products: ProductResponse[] = results.map((row: any) => ({
         id: row.id,
         uuid: row.uuid,
-        propertyId: row.propertyId,
+        propertyId: row.propertyId != null ? Number(row.propertyId) : null,
         code: row.code,
         name: row.name,
         barcode: row.barcode,
@@ -147,6 +161,8 @@ export class ProductController {
         stockQuantity: Number(row.stockQuantity),
         minStock: Number(row.minStock),
         trackStock: row.trackStock === 1 || row.trackStock === true,
+        isFeatured: row.isFeatured === 1 || row.isFeatured === true,
+        isPromotion: row.isPromotion === 1 || row.isPromotion === true,
         supplierId: row.supplierId,
         supplier: row.supplier_id_rel ? {
           id: row.supplier_id_rel,
@@ -181,7 +197,17 @@ export class ProductController {
         `SELECT 
           p.id,
           p.uuid,
-          NULL as propertyId,
+          COALESCE(
+            p.property_id,
+            (
+              SELECT ii.property_id
+              FROM inventory_items ii
+              WHERE ii.deleted_at IS NULL
+                AND ii.product_id = p.id
+              ORDER BY ii.id ASC
+              LIMIT 1
+            )
+          ) as propertyId,
           p.sku as code,
           p.name,
           p.barcode,
@@ -200,6 +226,8 @@ export class ProductController {
           ), 0) as stockQuantity,
           p.min_stock_global as minStock,
           IFNULL(p.track_inventory, 1) as trackStock,
+          IFNULL(p.is_featured, 0) as isFeatured,
+          IFNULL(p.is_promotion, 0) as isPromotion,
           NULL as supplierId,
           p.image_url as images,
           p.status,
@@ -234,7 +262,7 @@ export class ProductController {
       const product: ProductResponse = {
         id: row.id,
         uuid: row.uuid,
-        propertyId: row.propertyId,
+        propertyId: row.propertyId != null ? Number(row.propertyId) : null,
         code: row.code,
         name: row.name,
         barcode: row.barcode,
@@ -258,6 +286,8 @@ export class ProductController {
         stockQuantity: Number(row.stockQuantity),
         minStock: Number(row.minStock),
         trackStock: row.trackStock === 1 || row.trackStock === true,
+        isFeatured: row.isFeatured === 1 || row.isFeatured === true,
+        isPromotion: row.isPromotion === 1 || row.isPromotion === true,
         supplierId: row.supplierId,
         supplier: row.supplier_id_rel ? {
           id: row.supplier_id_rel,
@@ -343,11 +373,27 @@ export class ProductController {
         }
       }
 
-      // Schema 001: products tem sku (não code), primary_unit_id (não unit_id), sem property_id/category/product_group_id/supplier_id/images
+      // Schema 001: products tem sku (não code), primary_unit_id (não unit_id)
       const categoryId = data.categoryId ?? null;
       const primaryUnitId = data.unitId ?? 1;
       if (!categoryId) {
         throw new AppError('Categoria de produto (categoryId) é obrigatória', 400);
+      }
+
+      let propertyId = data.propertyId != null ? Number(data.propertyId) : 0;
+      if (propertyId) {
+        const propCheck = await queryRunner.query(
+          `SELECT id FROM properties WHERE id = ? AND deleted_at IS NULL`,
+          [propertyId],
+        );
+        if (propCheck.length === 0) {
+          throw new AppError('Propriedade não encontrada', 404);
+        }
+      } else {
+        const propRows = await queryRunner.query(
+          `SELECT id FROM properties WHERE deleted_at IS NULL ORDER BY id ASC LIMIT 1`,
+        );
+        propertyId = Number(propRows?.[0]?.id) || 0;
       }
 
       const imageUrl = data.images && data.images.length > 0 ? data.images[0] : null;
@@ -355,11 +401,11 @@ export class ProductController {
       await queryRunner.query(
         `INSERT INTO products (
           uuid, sku, barcode, name, short_name, description,
-          category_id, brand_id, primary_unit_id, secondary_unit_id,
+          category_id, property_id, brand_id, primary_unit_id, secondary_unit_id,
           cost_price, sale_price,
           track_inventory, min_stock_global, max_stock_global, reorder_point,
-          image_url, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          image_url, status, is_featured, is_promotion
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           uuid,
           data.code,
@@ -368,6 +414,7 @@ export class ProductController {
           (data.name || '').slice(0, 100),
           data.description || null,
           categoryId,
+          propertyId || null,
           null,
           primaryUnitId,
           null,
@@ -379,6 +426,8 @@ export class ProductController {
           data.minStock ?? 0,
           imageUrl,
           (data.status || 'active') as string,
+          data.isFeatured === true ? 1 : 0,
+          data.isPromotion === true ? 1 : 0,
         ]
       );
 
@@ -389,7 +438,6 @@ export class ProductController {
       let stockQuantity = 0;
       const trackStock = data.trackStock !== false;
       if (trackStock && insertId) {
-        let propertyId = data.propertyId != null ? Number(data.propertyId) : 0;
         if (!propertyId) {
           const propRows = await queryRunner.query(
             `SELECT id FROM properties WHERE deleted_at IS NULL ORDER BY id ASC LIMIT 1`
@@ -603,6 +651,27 @@ export class ProductController {
       if (data.trackStock !== undefined) {
         updateFields.push('track_inventory = ?');
         updateValues.push(data.trackStock ? 1 : 0);
+      }
+      if (data.isFeatured !== undefined) {
+        updateFields.push('is_featured = ?');
+        updateValues.push(data.isFeatured ? 1 : 0);
+      }
+      if (data.isPromotion !== undefined) {
+        updateFields.push('is_promotion = ?');
+        updateValues.push(data.isPromotion ? 1 : 0);
+      }
+      if (data.propertyId !== undefined) {
+        if (data.propertyId !== null) {
+          const propCheck = await queryRunner.query(
+            `SELECT id FROM properties WHERE id = ? AND deleted_at IS NULL`,
+            [data.propertyId],
+          );
+          if (propCheck.length === 0) {
+            throw new AppError('Propriedade não encontrada', 404);
+          }
+        }
+        updateFields.push('property_id = ?');
+        updateValues.push(data.propertyId || null);
       }
       if (data.images !== undefined) {
         const imageUrl = Array.isArray(data.images) && data.images.length > 0 ? data.images[0] : null;

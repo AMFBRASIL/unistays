@@ -27,6 +27,8 @@ import {
   Plus,
   Search,
   Smartphone,
+  Sparkles,
+  Tag,
   Trash2,
   Wand2,
   X,
@@ -46,6 +48,8 @@ type ProductRow = {
   stockQuantity: number;
   minStock: number;
   trackStock?: boolean;
+  isFeatured?: boolean;
+  isPromotion?: boolean;
   status: string;
   images: string[] | null;
   propertyId?: number | null;
@@ -89,6 +93,8 @@ function emptyForm() {
     costPrice: "",
     salePrice: "",
     trackStock: true,
+    isFeatured: false,
+    isPromotion: false,
     minStock: "5",
     initialStock: "0",
     propertyId: "",
@@ -152,9 +158,11 @@ export default function ProductsMobile() {
           stockQuantity: Number(p.stockQuantity ?? 0),
           minStock: Number(p.minStock ?? 0),
           trackStock: p.trackStock !== false,
+          isFeatured: p.isFeatured === true || p.isFeatured === 1,
+          isPromotion: p.isPromotion === true || p.isPromotion === 1,
           status: (p.status as string) ?? "active",
           images: (p.images as string[] | null) ?? null,
-          propertyId: (p.propertyId as number) ?? null,
+          propertyId: p.propertyId != null ? Number(p.propertyId) : null,
         })),
       );
     } catch {
@@ -218,22 +226,28 @@ export default function ProductsMobile() {
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return products.filter((product) => {
-      const status = deriveStatus(product);
-      const matchesSearch =
-        !q ||
-        product.name.toLowerCase().includes(q) ||
-        product.code.toLowerCase().includes(q) ||
-        (product.barcode || "").toLowerCase().includes(q);
-      const matchesCategory =
-        filterCategory === "all" || String(product.categoryId) === filterCategory;
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "low" && status === "low") ||
-        (statusFilter === "out" && status === "out") ||
-        (statusFilter === "inactive" && status === "inactive");
-      return matchesSearch && matchesCategory && matchesStatus;
-    });
+    return products
+      .filter((product) => {
+        const status = deriveStatus(product);
+        const matchesSearch =
+          !q ||
+          product.name.toLowerCase().includes(q) ||
+          product.code.toLowerCase().includes(q) ||
+          (product.barcode || "").toLowerCase().includes(q);
+        const matchesCategory =
+          filterCategory === "all" || String(product.categoryId) === filterCategory;
+        const matchesStatus =
+          statusFilter === "all" ||
+          (statusFilter === "low" && status === "low") ||
+          (statusFilter === "out" && status === "out") ||
+          (statusFilter === "inactive" && status === "inactive");
+        return matchesSearch && matchesCategory && matchesStatus;
+      })
+      .sort((a, b) => {
+        const featuredDelta = Number(!!b.isFeatured) - Number(!!a.isFeatured);
+        if (featuredDelta !== 0) return featuredDelta;
+        return a.name.localeCompare(b.name, "pt-BR");
+      });
   }, [products, searchTerm, filterCategory, statusFilter]);
 
   const resetForm = () => {
@@ -268,6 +282,8 @@ export default function ProductsMobile() {
       costPrice: product.costPrice != null ? maskBRL(String(Math.round(product.costPrice * 100))) : "",
       salePrice: product.salePrice != null ? maskBRL(String(Math.round(product.salePrice * 100))) : "",
       trackStock: product.trackStock !== false,
+      isFeatured: product.isFeatured === true,
+      isPromotion: product.isPromotion === true,
       minStock: String(product.minStock ?? 0),
       initialStock: String(product.stockQuantity ?? 0),
       propertyId: product.propertyId ? String(product.propertyId) : properties[0] ? String(properties[0].id) : "",
@@ -279,10 +295,11 @@ export default function ProductsMobile() {
     setInventoryItemId(null);
     setView("form");
 
-    const propId = product.propertyId || properties[0]?.id;
-    if (!propId) return;
     try {
-      const inv = await api.getInventoryItems({ propertyId: propId, search: product.code });
+      const inv = await api.getInventoryItems({
+        ...(product.propertyId ? { propertyId: product.propertyId } : {}),
+        search: product.code,
+      });
       const items = (inv?.data as { items?: unknown[] })?.items ?? [];
       const match = (Array.isArray(items) ? items : []).find((it: Record<string, unknown>) => {
         return Number(it.productId) === product.id || String(it.sku || "") === product.code;
@@ -291,7 +308,7 @@ export default function ProductsMobile() {
         setInventoryItemId(Number(match.id));
         setFormData((p) => ({
           ...p,
-          propertyId: String(match.propertyId || propId),
+          propertyId: String(match.propertyId || product.propertyId || properties[0]?.id || ""),
           initialStock: String(match.currentStock ?? product.stockQuantity ?? 0),
           minStock: String(match.minStock ?? product.minStock ?? 0),
         }));
@@ -369,6 +386,10 @@ export default function ProductsMobile() {
       toast.error("Informe o preço de venda");
       return;
     }
+    if (properties.length > 0 && !formData.propertyId) {
+      toast.error("Selecione a propriedade");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -388,6 +409,8 @@ export default function ProductsMobile() {
         stockQuantity: stockQty,
         minStock,
         trackStock: formData.trackStock,
+        isFeatured: formData.isFeatured,
+        isPromotion: formData.isPromotion,
         status: (formData.isActive ? "active" : "inactive") as "active" | "inactive",
         images: uploadedImageUrl ? [uploadedImageUrl] : null,
         propertyId: formData.propertyId ? Number(formData.propertyId) : null,
@@ -419,7 +442,7 @@ export default function ProductsMobile() {
         try {
           let invId = inventoryItemId;
           if (!invId) {
-            const invList = await api.getInventoryItems({ propertyId: propId, search: sku });
+            const invList = await api.getInventoryItems({ search: sku });
             const items = (invList?.data as { items?: unknown[] })?.items ?? [];
             const match = (Array.isArray(items) ? items : []).find(
               (it: Record<string, unknown>) =>
@@ -427,14 +450,15 @@ export default function ProductsMobile() {
             ) as Record<string, unknown> | undefined;
             invId = Number(match?.id) || null;
           }
-          if (invId && isEdit) {
+          if (invId) {
             await api.updateInventoryItem(invId, {
+              propertyId: propId,
               currentStock: stockQty,
               minStock,
               costPrice,
               sellingPrice: salePrice,
             });
-          } else if (!invId) {
+          } else {
             await api.createInventoryItem({
               productId,
               propertyId: propId,
@@ -632,7 +656,25 @@ export default function ProductsMobile() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
-                            <h2 className="line-clamp-2 text-sm font-semibold leading-snug">{product.name}</h2>
+                            <div className="min-w-0">
+                              <h2 className="line-clamp-2 text-sm font-semibold leading-snug">{product.name}</h2>
+                              {(product.isFeatured || product.isPromotion) ? (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {product.isFeatured ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                      <Sparkles className="h-3 w-3" />
+                                      Destaque
+                                    </span>
+                                  ) : null}
+                                  {product.isPromotion ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                      <Tag className="h-3 w-3" />
+                                      Promoção
+                                    </span>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                            </div>
                             <span
                               className={cn(
                                 "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
@@ -986,23 +1028,67 @@ export default function ProductsMobile() {
                       className={fieldClass}
                     />
                   </label>
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Propriedade</span>
-                    <select
-                      value={formData.propertyId}
-                      onChange={(e) => setFormData((p) => ({ ...p, propertyId: e.target.value }))}
-                      className={fieldClass}
-                    >
-                      <option value="">Selecione</option>
-                      {properties.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                 </>
               ) : null}
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Propriedade</span>
+                <select
+                  value={formData.propertyId}
+                  onChange={(e) => setFormData((p) => ({ ...p, propertyId: e.target.value }))}
+                  className={fieldClass}
+                >
+                  <option value="">Selecione</option>
+                  {properties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex items-center justify-between pt-1">
+                <div>
+                  <p className="text-sm font-semibold">Em destaque</p>
+                  <p className="text-xs text-slate-500">Aparece primeiro na listagem</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFormData((p) => ({ ...p, isFeatured: !p.isFeatured }))}
+                  className={cn(
+                    "relative h-8 w-14 rounded-full transition",
+                    formData.isFeatured ? "bg-amber-500" : "bg-slate-300",
+                  )}
+                  aria-pressed={formData.isFeatured}
+                >
+                  <span
+                    className={cn(
+                      "absolute top-1 h-6 w-6 rounded-full bg-white transition",
+                      formData.isFeatured ? "left-7" : "left-1",
+                    )}
+                  />
+                </button>
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <div>
+                  <p className="text-sm font-semibold">Promoção</p>
+                  <p className="text-xs text-slate-500">Exibe selo de promoção na listagem</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFormData((p) => ({ ...p, isPromotion: !p.isPromotion }))}
+                  className={cn(
+                    "relative h-8 w-14 rounded-full transition",
+                    formData.isPromotion ? "bg-rose-500" : "bg-slate-300",
+                  )}
+                  aria-pressed={formData.isPromotion}
+                >
+                  <span
+                    className={cn(
+                      "absolute top-1 h-6 w-6 rounded-full bg-white transition",
+                      formData.isPromotion ? "left-7" : "left-1",
+                    )}
+                  />
+                </button>
+              </div>
               <div className="flex items-center justify-between pt-1">
                 <p className="text-sm font-semibold">Produto ativo</p>
                 <button

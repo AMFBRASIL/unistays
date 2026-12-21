@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { api } from "@/lib/api";
+import { api, API_BASE_URL } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useGuestAuth } from "@/contexts/GuestAuthContext";
@@ -33,6 +33,8 @@ type MenuProduct = {
   image?: string | null;
   categoryId?: number | null;
   categoryName?: string | null;
+  isFeatured?: boolean;
+  isPromotion?: boolean;
   bucket: "bebidas" | "alimentos" | "outros";
   stockQuantity: number;
   trackInventory?: boolean;
@@ -64,25 +66,37 @@ function resolveMenuImage(src?: string | null): string | null {
   return value;
 }
 
+function menuImageUrl(src: string | null | undefined, size: "thumb" | "preview"): string | null {
+  const resolved = resolveMenuImage(src);
+  if (!resolved) return null;
+  if (resolved.startsWith("data:")) return resolved;
+  return `${API_BASE_URL}/public-orders/image?size=${size}&src=${encodeURIComponent(resolved)}`;
+}
+
 function ProductThumb({
   src,
+  fallbackSrc,
   fallback,
 }: {
   src?: string | null;
+  fallbackSrc?: string | null;
   fallback: ReactNode;
 }) {
-  const resolved = resolveMenuImage(src);
+  const resolved = String(src || "").trim() || null;
+  const backup = String(fallbackSrc || "").trim() || null;
+  const [current, setCurrent] = useState(resolved);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    setCurrent(resolved);
     setFailed(false);
   }, [resolved]);
 
-  if (!resolved || failed) return <>{fallback}</>;
+  if (!current || failed) return <>{fallback}</>;
 
   return (
     <img
-      src={resolved}
+      src={current}
       alt=""
       width={64}
       height={64}
@@ -90,7 +104,13 @@ function ProductThumb({
       decoding="async"
       referrerPolicy="no-referrer"
       className="h-full w-full object-cover object-center"
-      onError={() => setFailed(true)}
+      onError={() => {
+        if (backup && current !== backup) {
+          setCurrent(backup);
+          return;
+        }
+        setFailed(true);
+      }}
     />
   );
 }
@@ -229,7 +249,7 @@ export default function GuestOrder() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  const [preview, setPreview] = useState<{ name: string; src: string } | null>(null);
+  const [preview, setPreview] = useState<{ name: string; src: string; original: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pixOpen, setPixOpen] = useState(false);
   const [pix, setPix] = useState<(PixPayload & { orderUuid: string; orderNumber: string }) | null>(null);
@@ -479,8 +499,11 @@ export default function GuestOrder() {
   }, [categoryFilter, menuCategories]);
 
   const filtered = useMemo(() => {
-    if (categoryFilter === "all") return products;
-    return products.filter((product) => categoryLabel(product) === categoryFilter);
+    const list =
+      categoryFilter === "all"
+        ? products
+        : products.filter((product) => categoryLabel(product) === categoryFilter);
+    return [...list].sort((a, b) => Number(!!b.isFeatured) - Number(!!a.isFeatured));
   }, [products, categoryFilter]);
 
   const cartCount = cart.reduce((s, l) => s + l.quantity, 0);
@@ -1485,10 +1508,12 @@ export default function GuestOrder() {
                   style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
                 >
                   {(() => {
-                    const previewSrc = resolveMenuImage(p.image);
+                    const originalSrc = resolveMenuImage(p.image);
+                    const previewSrc = menuImageUrl(p.image, "preview") || originalSrc;
                     const thumb = (
                       <ProductThumb
-                        src={p.image}
+                        src={menuImageUrl(p.image, "thumb")}
+                        fallbackSrc={originalSrc}
                         fallback={
                           p.bucket === "bebidas" ? (
                             <Beer className="h-8 w-8 text-teal-600/40" />
@@ -1506,7 +1531,13 @@ export default function GuestOrder() {
                     return (
                       <button
                         type="button"
-                        onClick={() => setPreview({ name: p.name, src: previewSrc })}
+                        onClick={() =>
+                          setPreview({
+                            name: p.name,
+                            src: previewSrc,
+                            original: originalSrc || previewSrc,
+                          })
+                        }
                         aria-label={`Ampliar foto de ${p.name}`}
                         className={`${frameClass} relative active:scale-[0.98]`}
                       >
@@ -1518,6 +1549,20 @@ export default function GuestOrder() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h3 className="line-clamp-2 font-semibold leading-snug text-slate-900">{p.name}</h3>
+                        {(p.isPromotion || p.isFeatured) ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {p.isPromotion ? (
+                              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                Promoção
+                              </span>
+                            ) : null}
+                            {p.isFeatured ? (
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                Destaque
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {p.categoryName && (
                           <p className="mt-0.5 text-[11px] uppercase tracking-wide text-slate-400">
                             {p.categoryName}
@@ -1909,6 +1954,12 @@ export default function GuestOrder() {
               alt={preview.name}
               referrerPolicy="no-referrer"
               className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl"
+              onError={(event) => {
+                const img = event.currentTarget;
+                const original = img.dataset.original || "";
+                if (original && img.src !== original) img.src = original;
+              }}
+              data-original={preview.original || ""}
             />
           </button>
           <p className="relative z-10 mt-3 text-center text-xs text-white/70">

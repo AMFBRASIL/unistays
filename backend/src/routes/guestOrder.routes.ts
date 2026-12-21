@@ -40,6 +40,7 @@ const proofUpload = multer({
 
 // Rotas públicas — cardápio / pedidos via QR (sem login)
 router.get('/menu', (req, res, next) => controller.getMenu(req, res, next));
+router.get('/image', (req, res, next) => controller.getImage(req, res, next));
 router.post('/', (req, res, next) => controller.createOrder(req, res, next));
 
 // Hóspede autenticado — estadia ativa + lançamento na conta do quarto

@@ -1414,6 +1414,8 @@ class ApiClient {
     stockQuantity?: number;
     minStock?: number;
     trackStock?: boolean;
+    isFeatured?: boolean;
+    isPromotion?: boolean;
     supplierId?: number | null;
     images?: string[] | null;
     status?: 'active' | 'inactive';
@@ -1439,6 +1441,8 @@ class ApiClient {
     stockQuantity?: number;
     minStock?: number;
     trackStock?: boolean;
+    isFeatured?: boolean;
+    isPromotion?: boolean;
     supplierId?: number | null;
     images?: string[] | null;
     status?: 'active' | 'inactive';

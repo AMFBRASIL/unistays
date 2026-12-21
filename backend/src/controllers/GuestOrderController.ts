@@ -13,6 +13,7 @@ import { Reservation, ReservationStatus } from '@/entities/Reservation.entity';
 import { ensureGuestOrderSchema } from '@/services/ensureGuestOrderSchema';
 import { IAService } from '@/services/IAService';
 import { StorageService } from '@/services/StorageService';
+import { renderGuestOrderImage, type GuestOrderImageSize } from '@/services/guestOrderImage';
 import type { GuestAuthRequest } from '@/middlewares/guestAuth.middleware';
 
 type OrderItemInput = { productId: number; quantity: number };
@@ -144,6 +145,21 @@ export class GuestOrderController {
     return typeof raw === 'object' ? (raw as Record<string, any>) : {};
   }
 
+  /** GET /public-orders/image?src=&size=thumb|preview — miniatura do cardápio */
+  async getImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const src = String(req.query.src || '').trim();
+      const size: GuestOrderImageSize = String(req.query.size || '') === 'preview' ? 'preview' : 'thumb';
+      const image = await renderGuestOrderImage(src, size, req);
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.send(image);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /** GET /public-orders/menu?slug= | propertyId= */
   async getMenu(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -194,14 +210,16 @@ export class GuestOrderController {
               AND ii.product_id = p.id
               AND ii.property_id = ?
           ), 0) AS stockQuantity,
-          IFNULL(p.track_inventory, 1) AS trackStock
+          IFNULL(p.track_inventory, 1) AS trackStock,
+          IFNULL(p.is_featured, 0) AS isFeatured,
+          IFNULL(p.is_promotion, 0) AS isPromotion
         FROM products p
         LEFT JOIN product_categories c ON c.id = p.category_id
         WHERE p.status = 'active'
           AND p.deleted_at IS NULL
           AND p.sale_price IS NOT NULL
           AND p.sale_price > 0
-        ORDER BY c.name ASC, p.name ASC
+        ORDER BY IFNULL(p.is_featured, 0) DESC, IFNULL(p.is_promotion, 0) DESC, c.name ASC, p.name ASC
       `,
         [propertyId],
       );
@@ -221,6 +239,8 @@ export class GuestOrderController {
             image: resolvePublicImageUrl(row.imageUrl, req),
             categoryId: row.categoryId != null ? Number(row.categoryId) : null,
             categoryName,
+            isFeatured: Number(row.isFeatured) === 1 || row.isFeatured === true,
+            isPromotion: Number(row.isPromotion) === 1 || row.isPromotion === true,
             bucket: classifyBucket(categoryName),
             stockQuantity: stock,
             trackInventory: track,

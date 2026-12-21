@@ -51,6 +51,15 @@ type ExistingProduct = {
 
 type ImageStatus = "idle" | "searching" | "found" | "missing" | "manual";
 
+type ImportFailure = {
+  lineNumber: number;
+  name: string;
+  sku: string;
+  barcode: string;
+  action: "create" | "stock";
+  reason: string;
+};
+
 type ReviewRow = {
   include: boolean;
   lineNumber: number;
@@ -138,9 +147,13 @@ export function ProductNfeImportModal({
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [propertyId, setPropertyId] = useState("");
   const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState<{ created: number; skipped: number; failed: number } | null>(
-    null,
-  );
+  const [importResult, setImportResult] = useState<{
+    created: number;
+    stockAdded: number;
+    skipped: number;
+    failed: number;
+    failures: ImportFailure[];
+  } | null>(null);
   const [trackStock, setTrackStock] = useState(true);
   const [markupBoost, setMarkupBoost] = useState("0");
 
@@ -220,8 +233,10 @@ export function ProductNfeImportModal({
       const sku = suggestSku(item.code, item.ean, index + 1);
       const existing = findExisting(sku, item.ean || "", item.description);
       const suggested = Number((classified.suggestedSalePrice * (1 + boost / 100)).toFixed(2));
+      const qty = Number(item.quantity) || 0;
       return {
-        include: !existing,
+        // Produto já cadastrado: deixa marcado para somar a quantidade no estoque
+        include: true,
         lineNumber: item.lineNumber,
         name: item.description,
         sku,
@@ -229,7 +244,7 @@ export function ProductNfeImportModal({
         ncm: item.ncm || "",
         unit: item.unit,
         unitId: classified.unitId ? String(classified.unitId) : "",
-        quantity: item.quantity,
+        quantity: qty,
         costPrice: item.unitPrice,
         salePrice: suggested,
         suggestedSalePrice: suggested,
@@ -237,7 +252,9 @@ export function ProductNfeImportModal({
         categoryLabel: classified.categoryLabel,
         categoryReason: classified.categoryReason,
         existingId: existing?.id ?? null,
-        existingLabel: existing ? `Já existe: ${existing.name} (${existing.code})` : "",
+        existingLabel: existing
+          ? `Já existe: ${existing.name} (${existing.code}) · +${qty} ao estoque`
+          : "",
         imageUrl: existing?.image || null,
         imageStatus: existing?.image ? "found" : "idle",
         imageSource: existing?.image ? "catalog" : null,
@@ -422,6 +439,83 @@ export function ProductNfeImportModal({
   };
 
   const selectedCount = rows.filter((r) => r.include).length;
+  const stockAddCount = rows.filter((r) => r.include && r.existingId).length;
+  const createCount = rows.filter((r) => r.include && !r.existingId).length;
+
+  const resolveInventoryItemId = async (opts: {
+    productId: number;
+    sku: string;
+    barcode: string;
+    name: string;
+    unitLabel: string;
+    propId: number;
+    costPrice: number;
+    salePrice: number;
+    imageUrl: string | null;
+  }): Promise<{ itemId: number | null; error?: string }> => {
+    const search = opts.sku || opts.barcode || opts.name;
+    const invList = await api.getInventoryItems({
+      propertyId: opts.propId,
+      search: search.slice(0, 80),
+    });
+    if (invList && invList.success === false) {
+      return {
+        itemId: null,
+        error: invList.error?.message || "Falha ao buscar item de estoque",
+      };
+    }
+    const items = (invList?.data as { items?: unknown[] })?.items ?? [];
+    const match = (Array.isArray(items) ? items : []).find((it: Record<string, unknown>) => {
+      return (
+        Number(it.productId) === opts.productId ||
+        (opts.sku && String(it.sku || "").toLowerCase() === opts.sku.toLowerCase()) ||
+        (opts.barcode && String(it.barcode || "").toLowerCase() === opts.barcode.toLowerCase())
+      );
+    }) as Record<string, unknown> | undefined;
+    if (match?.id) return { itemId: Number(match.id) || null };
+
+    const createRes = await api.createInventoryItem({
+      productId: opts.productId,
+      propertyId: opts.propId,
+      name: opts.name.trim(),
+      sku: opts.sku.trim() || null,
+      barcode: opts.barcode.trim() || null,
+      unit: opts.unitLabel || "un",
+      currentStock: 0,
+      minStock: 0,
+      costPrice: opts.costPrice,
+      sellingPrice: opts.salePrice,
+      imageUrl: opts.imageUrl,
+    });
+    if (!createRes.success) {
+      return {
+        itemId: null,
+        error: createRes.error?.message || "Não foi possível criar o item de estoque",
+      };
+    }
+    const created = createRes.data as Record<string, unknown> | undefined;
+    const itemId = Number(created?.id) || null;
+    if (!itemId) {
+      return { itemId: null, error: "Item de estoque criado sem identificador" };
+    }
+    return { itemId };
+  };
+
+  const pushFailure = (
+    list: ImportFailure[],
+    row: ReviewRow,
+    action: ImportFailure["action"],
+    reason: string,
+  ) => {
+    list.push({
+      lineNumber: row.lineNumber,
+      name: row.name,
+      sku: row.sku,
+      barcode: row.barcode,
+      action,
+      reason: reason.trim() || "Erro desconhecido",
+    });
+  };
 
   const runImport = async () => {
     const chosen = rows.filter((r) => r.include);
@@ -429,22 +523,86 @@ export function ProductNfeImportModal({
       toast.error("Selecione ao menos um produto.");
       return;
     }
-    if (chosen.some((r) => !r.categoryId)) {
-      toast.error("Defina a categoria de todos os itens selecionados.");
+    if (chosen.some((r) => !r.existingId && !r.categoryId)) {
+      toast.error("Defina a categoria dos produtos novos selecionados.");
       return;
     }
+    const needsStock =
+      trackStock && chosen.some((r) => r.existingId || (!r.existingId && r.quantity > 0));
+    const propId = Number(propertyId) || properties[0]?.id || 0;
+    if (needsStock && !propId) {
+      toast.error("Selecione a propriedade do estoque.");
+      return;
+    }
+
     setImporting(true);
     setStep(3);
     let created = 0;
+    let stockAdded = 0;
     let skipped = 0;
     let failed = 0;
+    const failures: ImportFailure[] = [];
+    const invoiceRef = [
+      parsed?.number ? `NF ${parsed.number}` : null,
+      parsed?.emitterName || null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
     for (const row of chosen) {
-      if (row.existingId) {
-        skipped += 1;
-        continue;
-      }
       try {
+        if (row.existingId) {
+          if (!trackStock || row.quantity <= 0) {
+            skipped += 1;
+            continue;
+          }
+          const unitLabel =
+            units.find((u) => String(u.id) === row.unitId)?.abbreviation ||
+            row.unit ||
+            "un";
+          const resolved = await resolveInventoryItemId({
+            productId: row.existingId,
+            sku: row.sku.trim(),
+            barcode: row.barcode.trim(),
+            name: row.name,
+            unitLabel,
+            propId,
+            costPrice: row.costPrice,
+            salePrice: row.salePrice,
+            imageUrl: row.imageUrl,
+          });
+          if (!resolved.itemId) {
+            failed += 1;
+            pushFailure(
+              failures,
+              row,
+              "stock",
+              resolved.error || "Não encontrou/criou o item de estoque",
+            );
+            continue;
+          }
+          const moveRes = await api.createInventoryMovement({
+            itemId: resolved.itemId,
+            type: "in",
+            quantity: row.quantity,
+            unitCost: row.costPrice,
+            reason: "Entrada via importação NF-e (produto já cadastrado)",
+            reference: invoiceRef || null,
+            notes: `${row.name}${row.barcode ? ` · EAN ${row.barcode}` : ""}`,
+          });
+          if (moveRes.success) stockAdded += 1;
+          else {
+            failed += 1;
+            pushFailure(
+              failures,
+              row,
+              "stock",
+              moveRes.error?.message || "Falha ao lançar entrada de estoque",
+            );
+          }
+          continue;
+        }
+
         const res = await api.createProduct({
           code: row.sku.trim().slice(0, 50),
           name: row.name.trim(),
@@ -463,23 +621,46 @@ export function ProductNfeImportModal({
           minStock: 0,
           trackStock,
           status: "active",
-          propertyId: propertyId ? Number(propertyId) : null,
+          propertyId: propId || null,
           images: row.imageUrl ? [row.imageUrl] : null,
         });
         if (res.success) created += 1;
-        else failed += 1;
-      } catch {
+        else {
+          failed += 1;
+          pushFailure(
+            failures,
+            row,
+            "create",
+            res.error?.message || "Falha ao cadastrar o produto",
+          );
+        }
+      } catch (err) {
         failed += 1;
+        pushFailure(
+          failures,
+          row,
+          row.existingId ? "stock" : "create",
+          err instanceof Error ? err.message : "Erro inesperado na importação",
+        );
       }
     }
 
-    setImportResult({ created, skipped, failed });
+    setImportResult({ created, stockAdded, skipped, failed, failures });
     setImporting(false);
-    if (created > 0) {
-      toast.success(`${created} produto(s) cadastrado(s) a partir da nota.`);
+    if (created > 0 || stockAdded > 0) {
+      const parts = [
+        created > 0 ? `${created} cadastrado(s)` : null,
+        stockAdded > 0 ? `${stockAdded} com estoque somado` : null,
+        failed > 0 ? `${failed} falha(s)` : null,
+      ].filter(Boolean);
+      toast.success(parts.join(" · "));
       onSuccess?.();
     } else if (failed > 0) {
-      toast.error("Nenhum produto foi cadastrado. Revise os itens.");
+      toast.error("Nenhum item foi atualizado. Revise as falhas listadas.");
+    } else if (skipped > 0) {
+      toast.message("Itens já existentes ignorados", {
+        description: "Ative “Lançar estoque” para somar a quantidade.",
+      });
     }
   };
 
@@ -494,6 +675,11 @@ export function ProductNfeImportModal({
           { label: "Arquivo", value: file?.name || "—" },
           { label: "Itens", value: parsed ? String(parsed.items.length) : "—" },
           { label: "Selecionados", value: String(selectedCount), emphasis: selectedCount > 0 },
+          {
+            label: "Somar estoque",
+            value: String(stockAddCount),
+            emphasis: stockAddCount > 0,
+          },
           { label: "Emitente", value: parsed?.emitterName || "—" },
         ]}
       />
@@ -527,7 +713,11 @@ export function ProductNfeImportModal({
           disabled={!selectedCount || importing}
           onClick={() => void runImport()}
         >
-          Cadastrar {selectedCount}
+          {stockAddCount && !createCount
+            ? `Somar estoque (${stockAddCount})`
+            : stockAddCount
+              ? `Importar ${selectedCount}`
+              : `Cadastrar ${selectedCount}`}
         </Button>
       ) : null}
     </div>
@@ -782,7 +972,9 @@ export function ProductNfeImportModal({
             <div className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3">
               <div>
                 <p className="text-sm font-medium text-slate-800">Lançar estoque</p>
-                <p className="text-xs text-slate-500">Usa a quantidade da NF</p>
+                <p className="text-xs text-slate-500">
+                  Novos produtos entram com a qtd. da NF; itens já cadastrados somam no estoque
+                </p>
               </div>
               <Switch checked={trackStock} onCheckedChange={setTrackStock} />
             </div>
@@ -804,13 +996,23 @@ export function ProductNfeImportModal({
                     </p>
                     <p className="truncate text-sm text-slate-500">Nome na nota: {row.name}</p>
                     {row.existingLabel ? (
-                      <p className="mt-1 text-xs text-amber-700">{row.existingLabel}</p>
+                      <p className="mt-1 text-xs font-medium text-amber-700">{row.existingLabel}</p>
+                    ) : null}
+                    {row.existingId ? (
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Ative para somar {row.quantity} no estoque do produto já cadastrado.
+                      </p>
                     ) : null}
                   </div>
-                  <Switch
-                    checked={row.include}
-                    onCheckedChange={(v) => updateRow(index, { include: v })}
-                  />
+                  <div className="flex flex-col items-end gap-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                      {row.existingId ? "Somar estoque" : "Incluir"}
+                    </span>
+                    <Switch
+                      checked={row.include}
+                      onCheckedChange={(v) => updateRow(index, { include: v })}
+                    />
+                  </div>
                 </div>
 
                 <div className="mb-3 flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center">
@@ -987,22 +1189,84 @@ export function ProductNfeImportModal({
       ) : null}
 
       {step === 3 ? (
-        <div className="mx-auto max-w-lg py-10 text-center">
+        <div className="mx-auto max-w-2xl py-8">
           {importing ? (
-            <div className="flex flex-col items-center gap-3 text-slate-500">
+            <div className="flex flex-col items-center gap-3 py-10 text-center text-slate-500">
               <Loader2 className="h-8 w-8 animate-spin" />
               Cadastrando produtos…
             </div>
           ) : (
             <>
-              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-900 text-white">
-                <Check className="h-7 w-7" />
+              <div className="text-center">
+                <div
+                  className={cn(
+                    "mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl text-white",
+                    (importResult?.failed ?? 0) > 0 ? "bg-amber-600" : "bg-slate-900",
+                  )}
+                >
+                  {(importResult?.failed ?? 0) > 0 ? (
+                    <AlertTriangle className="h-7 w-7" />
+                  ) : (
+                    <Check className="h-7 w-7" />
+                  )}
+                </div>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  {(importResult?.failed ?? 0) > 0
+                    ? "Importação concluída com falhas"
+                    : "Importação concluída"}
+                </h3>
+                <p className="mt-2 text-sm text-slate-500">
+                  {importResult?.created ?? 0} criado(s) · {importResult?.stockAdded ?? 0} estoque
+                  somado(s) · {importResult?.skipped ?? 0} ignorado(s) ·{" "}
+                  {importResult?.failed ?? 0} falha(s)
+                </p>
               </div>
-              <h3 className="text-lg font-semibold text-slate-900">Importação concluída</h3>
-              <p className="mt-2 text-sm text-slate-500">
-                {importResult?.created ?? 0} criado(s) · {importResult?.skipped ?? 0} já existente(s) ·{" "}
-                {importResult?.failed ?? 0} falha(s)
-              </p>
+
+              {(importResult?.failures?.length ?? 0) > 0 ? (
+                <div className="mt-6 space-y-3 text-left">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-800">
+                      Itens para corrigir manualmente
+                    </p>
+                    <Badge variant="secondary" className="bg-amber-50 text-amber-800">
+                      {importResult?.failures.length} item(ns)
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Anote SKU/EAN abaixo, ajuste no cadastro ou estoque e tente de novo só esses
+                    itens se precisar.
+                  </p>
+                  <div className="max-h-[min(52vh,420px)] space-y-2 overflow-y-auto pr-1">
+                    {importResult?.failures.map((f) => (
+                      <article
+                        key={`${f.lineNumber}-${f.sku}-${f.action}`}
+                        className="rounded-xl border border-amber-200 bg-amber-50/60 p-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700/80">
+                              Item {f.lineNumber} ·{" "}
+                              {f.action === "stock" ? "Somar estoque" : "Cadastro"}
+                            </p>
+                            <p className="mt-0.5 text-sm font-medium text-slate-900">{f.name}</p>
+                            <p className="mt-1 text-xs text-slate-600">
+                              SKU {f.sku || "—"}
+                              {f.barcode ? ` · EAN ${f.barcode}` : ""}
+                            </p>
+                          </div>
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 border-amber-300 bg-white text-amber-800"
+                          >
+                            Falhou
+                          </Badge>
+                        </div>
+                        <p className="mt-2 text-sm text-amber-950/90">{f.reason}</p>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </>
           )}
         </div>

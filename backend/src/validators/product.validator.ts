@@ -29,6 +29,8 @@ export const createProductSchema = z.object({
     stockQuantity: z.number().min(0).default(0),
     minStock: z.number().min(0).default(0),
     trackStock: z.boolean().optional().default(true),
+    isFeatured: z.boolean().optional().default(false),
+    isPromotion: z.boolean().optional().default(false),
     supplierId: nullablePositiveInt.optional(),
     images: z.array(z.string()).nullable().optional(), // Array de URLs de imagens
     status: z.enum(['active', 'inactive']).optional().default('active'),
@@ -51,6 +53,8 @@ export const updateProductSchema = z.object({
     stockQuantity: z.number().min(0).optional(),
     minStock: z.number().min(0).optional(),
     trackStock: z.boolean().optional(),
+    isFeatured: z.boolean().optional(),
+    isPromotion: z.boolean().optional(),
     supplierId: nullablePositiveInt.optional(),
     images: z.array(z.string()).nullable().optional(),
     status: z.enum(['active', 'inactive']).optional(),
