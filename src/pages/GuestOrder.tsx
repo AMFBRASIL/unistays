@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,6 @@ import {
   X,
 } from "lucide-react";
 
-type Bucket = "bebidas" | "alimentos" | "outros" | "all";
 type AccessMode = "choose" | "guest" | "member";
 
 type MenuProduct = {
@@ -32,11 +31,69 @@ type MenuProduct = {
   description?: string | null;
   price: number;
   image?: string | null;
+  categoryId?: number | null;
   categoryName?: string | null;
   bucket: "bebidas" | "alimentos" | "outros";
   stockQuantity: number;
   trackInventory?: boolean;
 };
+
+type MenuCategory = {
+  id: number | null;
+  name: string;
+  count: number;
+};
+
+function categoryLabel(product: MenuProduct): string {
+  return String(product.categoryName || "").trim() || "Outros";
+}
+
+function resolveMenuImage(src?: string | null): string | null {
+  const value = String(src || "").trim();
+  if (!value) return null;
+  try {
+    if (/^https?:\/\//i.test(value)) {
+      const parsed = new URL(value);
+      if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+        return `${parsed.pathname}${parsed.search}`;
+      }
+    }
+  } catch {
+    return value;
+  }
+  return value;
+}
+
+function ProductThumb({
+  src,
+  fallback,
+}: {
+  src?: string | null;
+  fallback: ReactNode;
+}) {
+  const resolved = resolveMenuImage(src);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [resolved]);
+
+  if (!resolved || failed) return <>{fallback}</>;
+
+  return (
+    <img
+      src={resolved}
+      alt=""
+      width={64}
+      height={64}
+      loading="eager"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      className="h-full w-full object-cover object-center"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 type CartLine = { product: MenuProduct; quantity: number };
 
@@ -94,7 +151,8 @@ type PersistedCartLine = { productId: number; quantity: number };
 type PersistedSession = {
   guestName?: string;
   cart?: PersistedCartLine[];
-  bucket?: Bucket;
+  category?: string;
+  bucket?: string;
 };
 
 function readOrderSession(routeKey: string): PersistedSession {
@@ -162,11 +220,10 @@ export default function GuestOrder() {
   const [unitNumber, setUnitNumber] = useState(unitFromUrl);
   const [unitLabel, setUnitLabel] = useState(unitFromUrl);
   const [products, setProducts] = useState<MenuProduct[]>([]);
-  const [bucket, setBucket] = useState<Bucket>(() => {
-    const saved = readOrderSession(routeKey).bucket;
-    return saved === "bebidas" || saved === "alimentos" || saved === "outros" || saved === "all"
-      ? saved
-      : "all";
+  const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState(() => {
+    const saved = String(readOrderSession(routeKey).category || "").trim();
+    return saved || "all";
   });
   const [guestName, setGuestName] = useState(() => String(readOrderSession(routeKey).guestName || ""));
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -252,6 +309,13 @@ export default function GuestOrder() {
           );
         }
         setProducts(res.data.products as MenuProduct[]);
+        setCategories(
+          (res.data.categories || []).map((category) => ({
+            id: category.id ?? null,
+            name: String(category.name || "Outros"),
+            count: Number(category.count) || 0,
+          })),
+        );
         const opts = (res.data.paymentOptions || {
           provider: null,
           integrationId: null,
@@ -363,44 +427,46 @@ export default function GuestOrder() {
       writeOrderSession(routeKey, {
         ...readOrderSession(routeKey),
         guestName: guestName.trim() || undefined,
-        bucket,
+        category: categoryFilter,
       });
       return;
     }
     writeOrderSession(routeKey, {
       guestName: guestName.trim() || undefined,
-      bucket,
+      category: categoryFilter,
       cart: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
     });
-  }, [cart, guestName, bucket, routeKey, cartHydrated]);
+  }, [cart, guestName, categoryFilter, routeKey, cartHydrated]);
 
   const clearCartAndSession = () => {
     setCart([]);
     clearOrderSessionCart(routeKey);
   };
 
+  const menuCategories = useMemo(() => {
+    if (categories.length) return categories.filter((category) => category.count > 0);
+    const map = new Map<string, MenuCategory>();
+    for (const product of products) {
+      const name = categoryLabel(product);
+      const existing = map.get(name);
+      if (existing) existing.count += 1;
+      else map.set(name, { id: product.categoryId ?? null, name, count: 1 });
+    }
+    return [...map.values()];
+  }, [categories, products]);
+
+  useEffect(() => {
+    if (categoryFilter === "all") return;
+    if (!menuCategories.length) return;
+    if (!menuCategories.some((category) => category.name === categoryFilter)) {
+      setCategoryFilter("all");
+    }
+  }, [categoryFilter, menuCategories]);
+
   const filtered = useMemo(() => {
-    if (bucket === "all") return products;
-    if (bucket === "bebidas") {
-      return products.filter(
-        (p) =>
-          p.bucket === "bebidas" ||
-          /bebid|drink|bar|cervej|vinho|refri|água|agua|suco|café|cafe/i.test(
-            p.name + (p.categoryName || ""),
-          ),
-      );
-    }
-    if (bucket === "alimentos") {
-      return products.filter(
-        (p) =>
-          p.bucket === "alimentos" ||
-          /aliment|comida|lanche|prato|sobremesa|snack|pizza|hamb|sandu/i.test(
-            p.name + (p.categoryName || ""),
-          ),
-      );
-    }
-    return products.filter((p) => p.bucket === "outros");
-  }, [products, bucket]);
+    if (categoryFilter === "all") return products;
+    return products.filter((product) => categoryLabel(product) === categoryFilter);
+  }, [products, categoryFilter]);
 
   const cartCount = cart.reduce((s, l) => s + l.quantity, 0);
   const cartTotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
@@ -1357,17 +1423,24 @@ export default function GuestOrder() {
         <div className="sticky top-[5.6rem] z-20 -mx-3 mb-3 flex gap-2 overflow-x-auto bg-[#f3f6f4]/95 px-3 py-1.5 backdrop-blur">
           {(
             [
-              { id: "all" as Bucket, label: "Todos", icon: ShoppingBag },
-              { id: "bebidas" as Bucket, label: "Bebidas", icon: Wine },
-              { id: "alimentos" as Bucket, label: "Alimentos", icon: UtensilsCrossed },
-            ] as const
+              { id: "all", label: "Todos", icon: ShoppingBag },
+              ...menuCategories.map((category) => {
+                const name = category.name.toLowerCase();
+                const icon = /bebid|drink|bar|cervej/.test(name)
+                  ? Wine
+                  : /aliment|comida|lanche|espet/.test(name)
+                    ? UtensilsCrossed
+                    : ShoppingBag;
+                return { id: category.name, label: category.name, icon };
+              }),
+            ]
           ).map((tab) => {
             const Icon = tab.icon;
-            const active = bucket === tab.id;
+            const active = categoryFilter === tab.id;
             return (
               <button
                 key={tab.id}
-                onClick={() => setBucket(tab.id)}
+                onClick={() => setCategoryFilter(tab.id)}
                 className={cn(
                   "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition",
                   active
@@ -1397,18 +1470,16 @@ export default function GuestOrder() {
                   style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
                 >
                   <div className="m-2.5 flex h-16 w-16 shrink-0 items-center justify-center self-center overflow-hidden rounded-xl bg-gradient-to-br from-teal-50 to-amber-50">
-                    {p.image ? (
-                      <img
-                        src={p.image}
-                        alt=""
-                        className="h-full w-full object-cover object-center"
-                        loading="lazy"
-                      />
-                    ) : p.bucket === "bebidas" ? (
-                      <Beer className="h-8 w-8 text-teal-600/40" />
-                    ) : (
-                      <UtensilsCrossed className="h-8 w-8 text-amber-600/40" />
-                    )}
+                    <ProductThumb
+                      src={p.image}
+                      fallback={
+                        p.bucket === "bebidas" ? (
+                          <Beer className="h-8 w-8 text-teal-600/40" />
+                        ) : (
+                          <UtensilsCrossed className="h-8 w-8 text-amber-600/40" />
+                        )
+                      }
+                    />
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col py-2.5 pr-3">
                     <div className="flex items-start justify-between gap-2">

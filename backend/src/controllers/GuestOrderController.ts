@@ -38,6 +38,54 @@ function classifyBucket(categoryName: string | null | undefined): 'bebidas' | 'a
   return 'outros';
 }
 
+function firstImageUrl(raw: unknown): string | null {
+  if (raw == null) return null;
+  const value = String(raw).trim();
+  if (!value) return null;
+  if (value.startsWith('[')) {
+    try {
+      const arr = JSON.parse(value);
+      if (Array.isArray(arr) && arr[0]) {
+        const first = String(arr[0]).trim();
+        return first || null;
+      }
+    } catch {
+      /* keep the raw value */
+    }
+  }
+  return value;
+}
+
+/** Absolute URL so the guest phone can load the photo outside the admin origin. */
+function resolvePublicImageUrl(raw: unknown, req: Request): string | null {
+  const value = firstImageUrl(raw);
+  if (!value) return null;
+  if (/^data:/i.test(value)) return value;
+
+  const proto = String(req.get('x-forwarded-proto') || req.protocol || 'https')
+    .split(',')[0]
+    .trim();
+  const host = String(req.get('x-forwarded-host') || req.get('host') || '')
+    .split(',')[0]
+    .trim();
+  const origin = host ? `${proto}://${host}` : '';
+
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const parsed = new URL(value);
+      if ((parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') && origin) {
+        return `${origin}${parsed.pathname}${parsed.search}`;
+      }
+    } catch {
+      return value;
+    }
+    return value;
+  }
+
+  if (!origin) return value.startsWith('/') ? value : `/${value}`;
+  return value.startsWith('/') ? `${origin}${value}` : `${origin}/${value.replace(/^\/+/, '')}`;
+}
+
 export class GuestOrderController {
   private schemaReady = false;
 
@@ -170,18 +218,7 @@ export class GuestOrderController {
             name: String(row.name),
             description: row.description || null,
             price: Number(row.salePrice),
-            image: row.imageUrl
-              ? typeof row.imageUrl === 'string' && row.imageUrl.startsWith('[')
-                ? (() => {
-                    try {
-                      const arr = JSON.parse(row.imageUrl);
-                      return Array.isArray(arr) && arr[0] ? String(arr[0]) : String(row.imageUrl);
-                    } catch {
-                      return String(row.imageUrl);
-                    }
-                  })()
-                : String(row.imageUrl)
-              : null,
+            image: resolvePublicImageUrl(row.imageUrl, req),
             categoryId: row.categoryId != null ? Number(row.categoryId) : null,
             categoryName,
             bucket: classifyBucket(categoryName),
