@@ -10,8 +10,10 @@ import {
   CheckCircle2,
   ChefHat,
   Clock3,
+  Eye,
   Loader2,
   MapPin,
+  Phone,
   RefreshCw,
   Sparkles,
   User,
@@ -20,7 +22,16 @@ import {
   CreditCard,
   Wallet,
   Receipt,
+  StickyNote,
+  X,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 type OrderStatus = "awaiting_proof" | "paid" | "preparing" | "delivered" | "cancelled";
 
@@ -43,6 +54,7 @@ type GuestOrderRow = {
   unitNumber?: string | null;
   propertyId: number;
   propertyName?: string | null;
+  notes?: string | null;
   items: GuestOrderItem[];
   proofUrl?: string | null;
   proofAiStatus?: string;
@@ -51,6 +63,26 @@ type GuestOrderRow = {
   createdAt: string;
   updatedAt: string;
 };
+
+const STATUS_LABEL: Record<string, string> = {
+  awaiting_proof: "Aguardando comprovante",
+  paid: "Liberado",
+  preparing: "Preparando",
+  delivered: "Entregue",
+  cancelled: "Cancelado",
+};
+
+function formatWhen(iso?: string | null) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 const money = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -95,6 +127,7 @@ export default function PoolBar() {
   const [propertyId, setPropertyId] = useState<number | "all">("all");
   const [soundOn, setSoundOn] = useState(true);
   const [nowTick, setNowTick] = useState(0);
+  const [detailsOrder, setDetailsOrder] = useState<GuestOrderRow | null>(null);
   const seenPaidRef = useRef<Set<number>>(new Set());
   const primedRef = useRef(false);
 
@@ -325,6 +358,7 @@ export default function PoolBar() {
                   order={order}
                   busy={statusMutation.isPending}
                   proofMode
+                  onOpenDetails={() => setDetailsOrder(order)}
                   onApproveProof={() =>
                     statusMutation.mutate({ uuid: order.uuid, status: "paid" })
                   }
@@ -350,6 +384,7 @@ export default function PoolBar() {
                   busy={statusMutation.isPending}
                   primaryLabel="Iniciar preparo"
                   primaryIcon={ChefHat}
+                  onOpenDetails={() => setDetailsOrder(order)}
                   onPrimary={() =>
                     statusMutation.mutate({ uuid: order.uuid, status: "preparing" })
                   }
@@ -376,6 +411,7 @@ export default function PoolBar() {
                   busy={statusMutation.isPending}
                   primaryLabel="Marcar entregue"
                   primaryIcon={CheckCircle2}
+                  onOpenDetails={() => setDetailsOrder(order)}
                   onPrimary={() =>
                     statusMutation.mutate({ uuid: order.uuid, status: "delivered" })
                   }
@@ -393,11 +429,25 @@ export default function PoolBar() {
               empty="Nenhuma entrega recente"
             >
               {columns.delivered.map((order) => (
-                <OrderCard key={order.uuid} order={order} busy={false} done />
+                <OrderCard
+                  key={order.uuid}
+                  order={order}
+                  busy={false}
+                  done
+                  onOpenDetails={() => setDetailsOrder(order)}
+                />
               ))}
             </BoardColumn>
           </div>
         )}
+
+        <OrderDetailsModal
+          order={detailsOrder}
+          open={!!detailsOrder}
+          onOpenChange={(open) => {
+            if (!open) setDetailsOrder(null);
+          }}
+        />
       </div>
   );
 }
@@ -467,6 +517,7 @@ function OrderCard({
   onPrimary,
   onCancel,
   onDeliver,
+  onOpenDetails,
   done,
   proofMode,
   onApproveProof,
@@ -479,6 +530,7 @@ function OrderCard({
   onPrimary?: () => void;
   onCancel?: () => void;
   onDeliver?: () => void;
+  onOpenDetails?: () => void;
   done?: boolean;
   proofMode?: boolean;
   onApproveProof?: () => void;
@@ -558,7 +610,7 @@ function OrderCard({
       </div>
 
       <ul className="space-y-1.5 mb-3">
-        {(order.items || []).map((it, idx) => (
+        {(order.items || []).slice(0, 3).map((it, idx) => (
           <li
             key={`${order.uuid}-${idx}`}
             className="flex items-center justify-between gap-2 text-sm rounded-lg bg-black/25 px-2.5 py-1.5"
@@ -570,7 +622,27 @@ function OrderCard({
             <span className="text-slate-400 text-xs shrink-0">{money(it.price * it.quantity)}</span>
           </li>
         ))}
+        {(order.items || []).length > 3 ? (
+          <li className="px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            +{(order.items || []).length - 3} item(ns) — abra os detalhes
+          </li>
+        ) : null}
       </ul>
+
+      {order.notes ? (
+        <p className="mb-3 line-clamp-2 rounded-lg border border-amber-400/20 bg-amber-400/10 px-2.5 py-1.5 text-xs text-amber-100">
+          Obs.: {order.notes}
+        </p>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={onOpenDetails}
+        className="mb-2 w-full min-h-[44px] rounded-xl border border-white/15 bg-white/5 text-sm font-semibold text-slate-100 inline-flex items-center justify-center gap-2 hover:bg-white/10"
+      >
+        <Eye className="h-4 w-4" />
+        Ver detalhes do pedido
+      </button>
 
       {proofMode && (order.proofUrl || order.proofAi?.summary || order.proofAiStatus) ? (
         <div className="mb-3 rounded-xl border border-orange-400/25 bg-orange-500/10 p-2.5 space-y-2">
@@ -664,5 +736,184 @@ function OrderCard({
         </div>
       ) : null}
     </article>
+  );
+}
+
+function OrderDetailsModal({
+  order,
+  open,
+  onOpenChange,
+}: {
+  order: GuestOrderRow | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!order) return null;
+  const items = order.items || [];
+  const itemsTotal = items.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0), 0);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="max-h-[90vh] w-[min(96vw,560px)] max-w-none overflow-hidden border-white/10 bg-[#0f172a] p-0 text-slate-100 shadow-2xl sm:rounded-3xl [&>button]:hidden"
+        style={{ fontFamily: "'IBM Plex Sans', sans-serif" }}
+      >
+        <div className="border-b border-white/10 bg-gradient-to-r from-teal-500/20 to-transparent px-5 py-4">
+          <DialogHeader className="space-y-2 text-left">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.2em] text-teal-200/80">Detalhes do pedido</p>
+                <DialogTitle
+                  className="mt-1 text-2xl font-extrabold tracking-tight text-white"
+                  style={{ fontFamily: "Outfit, sans-serif" }}
+                >
+                  {order.orderNumber}
+                </DialogTitle>
+                <DialogDescription className="mt-1 text-slate-400">
+                  Conferência completa para o preparador, sem cortar item ou observação.
+                </DialogDescription>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10"
+                aria-label="Fechar detalhes"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <span className="rounded-full border border-amber-400/30 bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-amber-100">
+                {STATUS_LABEL[order.status] || order.status}
+              </span>
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                {order.chargeType === "room" ? "Conta do quarto" : "PIX"}
+              </span>
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                {money(order.total)}
+              </span>
+            </div>
+          </DialogHeader>
+        </div>
+
+        <div className="max-h-[calc(90vh-180px)] space-y-4 overflow-y-auto px-5 py-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <DetailTile icon={User} label="Cliente" value={order.guestName || "Convidado"} />
+            <DetailTile
+              icon={Phone}
+              label="Telefone"
+              value={order.guestPhone || "Não informado"}
+            />
+            <DetailTile
+              icon={MapPin}
+              label="Unidade"
+              value={order.unitNumber ? `Un. ${order.unitNumber}` : "Convidado / sem unidade"}
+            />
+            <DetailTile
+              icon={Waves}
+              label="Empreendimento"
+              value={order.propertyName || `Propriedade #${order.propertyId}`}
+            />
+            <DetailTile icon={Clock3} label="Criado em" value={formatWhen(order.createdAt)} />
+            <DetailTile icon={CheckCircle2} label="Pago / liberado" value={formatWhen(order.paidAt)} />
+          </div>
+
+          {order.notes ? (
+            <div className="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-4">
+              <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                <StickyNote className="h-3.5 w-3.5" />
+                Observações do cliente
+              </p>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-amber-50">{order.notes}</p>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-400">
+              Sem observações neste pedido.
+            </div>
+          )}
+
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Itens para preparar</p>
+              <p className="text-xs text-slate-500">{items.length} item(ns)</p>
+            </div>
+            <ul className="space-y-2">
+              {items.map((it, idx) => (
+                <li
+                  key={`${order.uuid}-detail-${idx}`}
+                  className="flex items-start justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 px-3.5 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold leading-snug text-white">
+                      <span className="mr-2 inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-teal-400/15 px-1.5 text-sm font-extrabold text-teal-200">
+                        {it.quantity}×
+                      </span>
+                      {it.name}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">Unitário {money(it.price)}</p>
+                  </div>
+                  <p className="shrink-0 text-sm font-bold text-white">{money(it.price * it.quantity)}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {(order.proofUrl || order.proofAi?.summary) && (
+            <div className="rounded-2xl border border-orange-400/25 bg-orange-500/10 p-4 space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-orange-200">Comprovante</p>
+              {order.proofUrl ? (
+                <a
+                  href={order.proofUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm font-semibold text-orange-100 underline underline-offset-2"
+                >
+                  Abrir comprovante enviado
+                </a>
+              ) : null}
+              {order.proofAi?.summary ? (
+                <p className="text-sm text-slate-200">{String(order.proofAi.summary)}</p>
+              ) : null}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-white/10 bg-black/20 px-5 py-4">
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-slate-400">Total do pedido</p>
+            <p className="text-xl font-extrabold text-white" style={{ fontFamily: "Outfit, sans-serif" }}>
+              {money(order.total || itemsTotal)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="h-11 rounded-xl bg-teal-500 px-5 text-sm font-bold text-slate-950 hover:bg-teal-400"
+          >
+            Fechar
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DetailTile({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: typeof User;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
+      <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-slate-400">
+        <Icon className="h-3.5 w-3.5" />
+        {label}
+      </p>
+      <p className="mt-1 text-sm font-semibold text-white break-words">{value}</p>
+    </div>
   );
 }
