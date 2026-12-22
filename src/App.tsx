@@ -40,6 +40,7 @@ import NightAudit from "./pages/NightAudit";
 import POSIntegration from "./pages/POSIntegration";
 import POSTerminal from "./pages/POSTerminal";
 import PoolBar from "./pages/PoolBar";
+import GuestOrdersAdmin from "./pages/GuestOrdersAdmin";
 import RatePlans from "./pages/RatePlans";
 import CorporateContracts from "./pages/CorporateContracts";
 import LoyaltyProgram from "./pages/LoyaltyProgram";
@@ -237,6 +238,7 @@ const App = () => (
               <Route path="/pos" element={<ProtectedRoute><POSIntegration /></ProtectedRoute>} />
               <Route path="/pos-terminal" element={<ProtectedRoute><POSTerminal /></ProtectedRoute>} />
               <Route path="/pool-bar" element={<ProtectedRoute><PoolBar /></ProtectedRoute>} />
+              <Route path="/guest-orders" element={<ProtectedRoute><GuestOrdersAdmin /></ProtectedRoute>} />
               <Route path="/rate-plans" element={<ProtectedRoute><RatePlans /></ProtectedRoute>} />
               <Route path="/groups" element={<ProtectedRoute><GroupManagement /></ProtectedRoute>} />
               <Route path="/loyalty" element={<ProtectedRoute><LoyaltyProgram /></ProtectedRoute>} />

@@ -113,6 +113,8 @@ const ensureDataSourceInitialized = async () => {
     await ensureProductSchema();
     const { ensurePoolBarPage } = await import('@/services/ensurePoolBarPage');
     await ensurePoolBarPage();
+    const { ensureGuestOrdersAdminPage } = await import('@/services/ensureGuestOrdersAdminPage');
+    await ensureGuestOrdersAdminPage();
     const { ensurePaymentIntegrationSchema } = await import('@/services/payments/ensurePaymentIntegrationSchema');
     await ensurePaymentIntegrationSchema();
     workflowListenersRegistered = true;

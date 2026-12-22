@@ -4368,6 +4368,7 @@ class ApiClient {
     propertyId?: number;
     status?: string;
     days?: number;
+    scope?: 'admin' | 'ops';
   }): Promise<
     ApiResponse<{
       orders: Array<{
@@ -4385,11 +4386,15 @@ class ApiClient {
         reservationId?: number | null;
         notes?: string | null;
         items: Array<{ productId?: number; name: string; price: number; quantity: number }>;
+        proofUrl?: string | null;
+        proofAiStatus?: string;
+        proofAi?: { summary?: string; amount?: number; confidence?: number; match?: unknown } | null;
         paidAt?: string | null;
         createdAt: string;
         updatedAt: string;
       }>;
       counts: {
+        pendingPayment?: number;
         awaitingProof: number;
         paid: number;
         preparing: number;
@@ -4402,6 +4407,7 @@ class ApiClient {
     if (params?.propertyId) q.set('propertyId', String(params.propertyId));
     if (params?.status) q.set('status', params.status);
     if (params?.days) q.set('days', String(params.days));
+    if (params?.scope) q.set('scope', params.scope);
     const qs = q.toString();
     return this.request(`/guest-orders${qs ? `?${qs}` : ''}`);
   }

@@ -1369,11 +1369,17 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
       await this.ensureSchema();
       const propertyId = parseInt(String(req.query.propertyId || ''), 10);
       const statusFilter = String(req.query.status || '').trim();
-      const days = Math.min(Math.max(parseInt(String(req.query.days || '2'), 10) || 2, 1), 30);
+      const scope = String(req.query.scope || '').trim().toLowerCase();
+      const isAdmin = scope === 'admin';
+      const defaultDays = isAdmin ? 7 : 2;
+      const days = Math.min(Math.max(parseInt(String(req.query.days || String(defaultDays)), 10) || defaultDays, 1), 30);
 
       const params: unknown[] = [days];
+      const statuses = isAdmin
+        ? `'pending_payment','awaiting_proof','paid','preparing','delivered','cancelled'`
+        : `'awaiting_proof','paid','preparing','delivered','cancelled'`;
       let where = `go.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
-        AND go.status IN ('awaiting_proof','paid','preparing','delivered','cancelled')`;
+        AND go.status IN (${statuses})`;
 
       if (propertyId && !Number.isNaN(propertyId)) {
         where += ` AND go.property_id = ?`;
@@ -1381,11 +1387,18 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
       }
       if (
         statusFilter &&
-        ['awaiting_proof', 'paid', 'preparing', 'delivered', 'cancelled'].includes(statusFilter)
+        ['pending_payment', 'awaiting_proof', 'paid', 'preparing', 'delivered', 'cancelled'].includes(
+          statusFilter,
+        )
       ) {
         where += ` AND go.status = ?`;
         params.push(statusFilter);
       }
+
+      const orderBy = isAdmin
+        ? `go.created_at DESC, go.id DESC`
+        : `FIELD(go.status, 'awaiting_proof', 'paid', 'preparing', 'delivered', 'cancelled'),
+          go.paid_at IS NULL, go.paid_at ASC, go.created_at ASC`;
 
       const rows = await AppDataSource.query(
         `
@@ -1393,15 +1406,14 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
         FROM guest_orders go
         LEFT JOIN properties p ON p.id = go.property_id
         WHERE ${where}
-        ORDER BY
-          FIELD(go.status, 'awaiting_proof', 'paid', 'preparing', 'delivered', 'cancelled'),
-          go.paid_at IS NULL, go.paid_at ASC, go.created_at ASC
+        ORDER BY ${orderBy}
       `,
         params,
       );
 
       const orders = (rows || []).map((r: any) => this.mapStaffOrder(r));
       const counts = {
+        pendingPayment: orders.filter((o: { status: string }) => o.status === 'pending_payment').length,
         awaitingProof: orders.filter((o: { status: string }) => o.status === 'awaiting_proof').length,
         paid: orders.filter((o: { status: string }) => o.status === 'paid').length,
         preparing: orders.filter((o: { status: string }) => o.status === 'preparing').length,
