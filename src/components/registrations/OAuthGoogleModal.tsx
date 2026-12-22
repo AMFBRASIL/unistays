@@ -603,6 +603,7 @@ export function OAuthGoogleModal({ open, onOpenChange }: OAuthGoogleModalProps) 
       badgeIcon={Chrome}
       progress={progress}
       headerMeta={`Etapa ${currentStep} de ${steps.length} — ${Math.round(progress)}%`}
+      headerImage="https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?w=1600&q=80"
       sidebar={
         <>
           <LateralSheetStepNav

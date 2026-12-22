@@ -1,44 +1,34 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  LateralSheet,
+  LateralSheetStepNav,
+  LateralSheetSummary,
+  type LateralSheetStep,
+} from "@/components/registrations/LateralSheet";
+import { INTEGRATION_HEADER_IMAGE } from "@/components/integrations/integrationUi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import {
-  CheckCircle2,
-  Settings,
-  Key,
-  Globe,
-  RefreshCw,
-  Shield,
-  Bell,
-  Clock,
   Activity,
-  Zap,
-  ExternalLink,
+  CheckCircle2,
+  Clock,
   Copy,
   Eye,
   EyeOff,
-  TestTube2,
+  Globe,
+  Key,
+  Plug,
+  RefreshCw,
   Save,
-  Trash2,
-  AlertCircle,
-  Link2,
+  Shield,
+  TestTube2,
   Unlink,
-  History,
-  BarChart3,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface Integration {
   id: string;
@@ -57,18 +47,15 @@ interface ConfigureIntegrationModalProps {
   integration: Integration | null;
 }
 
-const integrationConfigs: Record<string, {
-  illustration: string;
-  color: string;
-  gradient: string;
-  fields: { key: string; label: string; type: "text" | "password" | "select"; placeholder: string; required?: boolean }[];
-  syncOptions: string[];
-  webhookSupport: boolean;
-}> = {
+const integrationConfigs: Record<
+  string,
+  {
+    fields: { key: string; label: string; type: "text" | "password" | "select"; placeholder: string; required?: boolean }[];
+    syncOptions: string[];
+    webhookSupport: boolean;
+  }
+> = {
   booking: {
-    illustration: "🏨",
-    color: "from-blue-500 to-blue-600",
-    gradient: "from-blue-500/20 to-blue-600/20",
     fields: [
       { key: "property_id", label: "Property ID", type: "text", placeholder: "Ex: 12345678", required: true },
       { key: "api_key", label: "API Key", type: "password", placeholder: "Sua API Key do Booking.com", required: true },
@@ -78,9 +65,6 @@ const integrationConfigs: Record<string, {
     webhookSupport: true,
   },
   airbnb: {
-    illustration: "🏠",
-    color: "from-rose-500 to-pink-500",
-    gradient: "from-rose-500/20 to-pink-500/20",
     fields: [
       { key: "listing_id", label: "Listing ID", type: "text", placeholder: "Ex: 123456789", required: true },
       { key: "access_token", label: "Access Token", type: "password", placeholder: "Token de acesso OAuth", required: true },
@@ -90,9 +74,6 @@ const integrationConfigs: Record<string, {
     webhookSupport: true,
   },
   expedia: {
-    illustration: "✈️",
-    color: "from-yellow-500 to-amber-500",
-    gradient: "from-yellow-500/20 to-amber-500/20",
     fields: [
       { key: "hotel_id", label: "Hotel ID", type: "text", placeholder: "Ex: EXP123456", required: true },
       { key: "username", label: "Username", type: "text", placeholder: "Usuário da API", required: true },
@@ -102,9 +83,6 @@ const integrationConfigs: Record<string, {
     webhookSupport: true,
   },
   decolar: {
-    illustration: "🌎",
-    color: "from-cyan-500 to-teal-500",
-    gradient: "from-cyan-500/20 to-teal-500/20",
     fields: [
       { key: "hotel_code", label: "Código do Hotel", type: "text", placeholder: "Ex: DEC789", required: true },
       { key: "api_token", label: "Token de API", type: "password", placeholder: "Token de autenticação", required: true },
@@ -113,9 +91,6 @@ const integrationConfigs: Record<string, {
     webhookSupport: false,
   },
   pricelabs: {
-    illustration: "📊",
-    color: "from-emerald-500 to-green-500",
-    gradient: "from-emerald-500/20 to-green-500/20",
     fields: [
       { key: "account_id", label: "Account ID", type: "text", placeholder: "ID da sua conta", required: true },
       { key: "api_key", label: "API Key", type: "password", placeholder: "Chave de API PriceLabs", required: true },
@@ -124,9 +99,6 @@ const integrationConfigs: Record<string, {
     webhookSupport: true,
   },
   stripe: {
-    illustration: "💳",
-    color: "from-violet-500 to-purple-500",
-    gradient: "from-violet-500/20 to-purple-500/20",
     fields: [
       { key: "publishable_key", label: "Publishable Key", type: "text", placeholder: "pk_live_...", required: true },
       { key: "secret_key", label: "Secret Key", type: "password", placeholder: "sk_live_...", required: true },
@@ -136,9 +108,6 @@ const integrationConfigs: Record<string, {
     webhookSupport: true,
   },
   whatsapp_business: {
-    illustration: "💬",
-    color: "from-green-500 to-emerald-500",
-    gradient: "from-green-500/20 to-emerald-500/20",
     fields: [
       { key: "phone_number_id", label: "Phone Number ID", type: "text", placeholder: "ID do número", required: true },
       { key: "access_token", label: "Access Token", type: "password", placeholder: "Token permanente", required: true },
@@ -147,34 +116,9 @@ const integrationConfigs: Record<string, {
     syncOptions: ["Mensagens de template", "Notificações", "Chatbot", "Status de leitura"],
     webhookSupport: true,
   },
-  api_publica: {
-    illustration: "🔌",
-    color: "from-slate-500 to-zinc-500",
-    gradient: "from-slate-500/20 to-zinc-500/20",
-    fields: [
-      { key: "client_id", label: "Client ID", type: "text", placeholder: "Seu Client ID", required: true },
-      { key: "client_secret", label: "Client Secret", type: "password", placeholder: "Seu Client Secret", required: true },
-    ],
-    syncOptions: ["Leitura de dados", "Escrita de dados", "Webhooks", "Rate limiting"],
-    webhookSupport: true,
-  },
-  webhooks: {
-    illustration: "🪝",
-    color: "from-orange-500 to-red-500",
-    gradient: "from-orange-500/20 to-red-500/20",
-    fields: [
-      { key: "endpoint_url", label: "Endpoint URL", type: "text", placeholder: "https://seu-servidor.com/webhook", required: true },
-      { key: "secret", label: "Signing Secret", type: "password", placeholder: "Secret para validação" },
-    ],
-    syncOptions: ["Reservas", "Check-in/out", "Pagamentos", "Hóspedes", "Quartos"],
-    webhookSupport: true,
-  },
 };
 
 const defaultConfig = {
-  illustration: "⚙️",
-  color: "from-gray-500 to-slate-500",
-  gradient: "from-gray-500/20 to-slate-500/20",
   fields: [
     { key: "api_key", label: "API Key", type: "password" as const, placeholder: "Sua chave de API", required: true },
   ],
@@ -182,12 +126,19 @@ const defaultConfig = {
   webhookSupport: false,
 };
 
+const STEPS: LateralSheetStep[] = [
+  { id: "overview", title: "Visão geral", description: "O que esta integração faz", icon: Plug },
+  { id: "credentials", title: "Credenciais", description: "Chaves e acesso seguro", icon: Key },
+  { id: "sync", title: "Sincronização", description: "O que atualizar e com que frequência", icon: RefreshCw },
+  { id: "review", title: "Revisão", description: "Confira e conecte", icon: CheckCircle2 },
+];
+
 export function ConfigureIntegrationModal({
   open,
   onOpenChange,
   integration,
 }: ConfigureIntegrationModalProps) {
-  const [activeTab, setActiveTab] = useState("credentials");
+  const [step, setStep] = useState(0);
   const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [syncEnabled, setSyncEnabled] = useState<Record<string, boolean>>({});
@@ -195,18 +146,32 @@ export function ConfigureIntegrationModal({
   const [syncInterval, setSyncInterval] = useState("15");
   const [isTesting, setIsTesting] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    setStep(0);
+    setShowPasswords({});
+    setFormData({});
+    setSyncEnabled({});
+    setIsAutoSync(true);
+    setSyncInterval("15");
+  }, [open, integration?.id]);
+
+  const config = integrationConfigs[integration?.id || ""] || defaultConfig;
+  const isConnected = integration?.status === "connected";
+  const progress = Math.round(((step + 1) / STEPS.length) * 100);
+  const filledRequired = useMemo(
+    () => config.fields.filter((f) => f.required).every((f) => Boolean(formData[f.key]?.trim())),
+    [config.fields, formData],
+  );
+
   if (!integration) return null;
 
-  const config = integrationConfigs[integration.id] || defaultConfig;
-  const isConnected = integration.status === "connected";
-
-  const togglePassword = (key: string) => {
-    setShowPasswords((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  const goNext = () => setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  const goPrev = () => setStep((s) => Math.max(0, s - 1));
 
   const handleTestConnection = async () => {
     setIsTesting(true);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
     setIsTesting(false);
     toast.success("Conexão testada com sucesso!", {
       description: "As credenciais estão válidas e funcionando.",
@@ -232,419 +197,285 @@ export function ConfigureIntegrationModal({
     toast.success("Copiado para a área de transferência!");
   };
 
-  // Mock activity data
-  const recentActivity = [
-    { action: "Sincronização", status: "success", time: "Há 5 minutos" },
-    { action: "Reserva recebida #12345", status: "success", time: "Há 32 minutos" },
-    { action: "Atualização de tarifa", status: "success", time: "Há 1 hora" },
-    { action: "Webhook recebido", status: "warning", time: "Há 2 horas" },
-    { action: "Sincronização", status: "success", time: "Há 3 horas" },
-  ];
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl h-[90vh] p-0 gap-0 overflow-hidden flex flex-col">
-        {/* Header com gradiente */}
-        <div className={`relative bg-gradient-to-r ${config.color} p-6 flex-shrink-0`}>
-          <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48Y2lyY2xlIGN4PSIzMCIgY3k9IjMwIiByPSIyIi8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
-          <div className="relative flex items-center gap-4">
-            <div className="w-20 h-20 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-5xl shadow-lg">
-              {config.illustration}
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center gap-3 mb-1">
-                <DialogTitle className="text-2xl font-bold text-white">
-                  {integration.name}
-                </DialogTitle>
-                {isConnected ? (
-                  <Badge className="bg-white/20 text-white border-white/30 gap-1">
-                    <CheckCircle2 className="h-3 w-3" />
-                    Conectado
-                  </Badge>
-                ) : (
-                  <Badge className="bg-white/20 text-white border-white/30">
-                    Disponível
-                  </Badge>
-                )}
-              </div>
-              <DialogDescription className="text-white/80 text-base">
-                {integration.description}
-              </DialogDescription>
-              {integration.features && (
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {integration.features.map((feature, idx) => (
-                    <Badge
-                      key={idx}
-                      className="bg-white/10 text-white border-white/20 text-xs"
-                    >
-                      {feature}
-                    </Badge>
-                  ))}
-                </div>
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isConnected ? `Configurar · ${integration.name}` : `Nova · ${integration.name}`}
+      subtitle={STEPS[step]?.description}
+      badge="Integrações"
+      badgeIcon={Plug}
+      progress={progress}
+      headerMeta={`Etapa ${step + 1} de ${STEPS.length} — ${progress}%`}
+      headerImage={INTEGRATION_HEADER_IMAGE}
+      contentClassName="px-4 py-5 sm:px-6"
+      sidebar={
+        <>
+          <LateralSheetStepNav steps={STEPS} currentIndex={step} onStepClick={setStep} />
+          <LateralSheetSummary
+            rows={[
+              { label: "Integração", value: integration.name },
+              { label: "Status", value: isConnected ? "Conectada" : "Nova" },
+              { label: "Sync", value: isAutoSync ? `${syncInterval} min` : "Manual", emphasis: true },
+            ]}
+          />
+        </>
+      }
+      mobileNav={
+        <div className="flex gap-2 px-4 py-3">
+          {STEPS.map((s, index) => (
+            <button
+              key={String(s.id)}
+              type="button"
+              onClick={() => setStep(index)}
+              className={cn(
+                "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold",
+                step === index ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600",
               )}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-white/80 hover:text-white hover:bg-white/10"
-              onClick={() => window.open("#", "_blank")}
             >
-              <ExternalLink className="h-5 w-5" />
-            </Button>
+              {s.title}
+            </button>
+          ))}
+        </div>
+      }
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            {isConnected ? (
+              <Button variant="ghost" className="gap-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700" onClick={handleDisconnect}>
+                <Unlink className="h-4 w-4" />
+                Desconectar
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={() => onOpenChange(false)}>
+                Cancelar
+              </Button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            {step > 0 ? (
+              <Button variant="outline" onClick={goPrev}>
+                Voltar
+              </Button>
+            ) : null}
+            {step < STEPS.length - 1 ? (
+              <Button className="bg-slate-900 hover:bg-slate-800" onClick={goNext}>
+                Continuar
+              </Button>
+            ) : (
+              <Button className="gap-2 bg-slate-900 hover:bg-slate-800" onClick={handleSave}>
+                <Save className="h-4 w-4" />
+                {isConnected ? "Salvar" : "Conectar"}
+              </Button>
+            )}
           </div>
         </div>
-
-        {/* Tabs de navegação */}
-        <Tabs
-          value={activeTab}
-          onValueChange={setActiveTab}
-          className="flex-1 flex flex-col min-h-0"
-        >
-          <TabsList className="w-full justify-start rounded-none border-b bg-muted/30 px-6 gap-2 flex-shrink-0">
-            <TabsTrigger value="credentials" className="gap-2 data-[state=active]:bg-background">
-              <Key className="h-4 w-4" />
-              Credenciais
-            </TabsTrigger>
-            <TabsTrigger value="sync" className="gap-2 data-[state=active]:bg-background">
-              <RefreshCw className="h-4 w-4" />
-              Sincronização
-            </TabsTrigger>
-            {config.webhookSupport && (
-              <TabsTrigger value="webhooks" className="gap-2 data-[state=active]:bg-background">
-                <Zap className="h-4 w-4" />
-                Webhooks
-              </TabsTrigger>
-            )}
-            {isConnected && (
-              <TabsTrigger value="activity" className="gap-2 data-[state=active]:bg-background">
-                <Activity className="h-4 w-4" />
-                Atividade
-              </TabsTrigger>
-            )}
-          </TabsList>
-
-          <ScrollArea className="flex-1 min-h-0">
-            <div className="p-6 pb-24">
-              {/* Tab Credenciais */}
-              <TabsContent value="credentials" className="mt-0 space-y-6">
-                <div className={`p-4 rounded-xl bg-gradient-to-r ${config.gradient} border border-border/50`}>
-                  <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-lg bg-background/80">
-                      <Shield className="h-5 w-5 text-primary" />
-                    </div>
-                    <div>
-                      <h4 className="font-medium mb-1">Credenciais Seguras</h4>
-                      <p className="text-sm text-muted-foreground">
-                        Suas credenciais são criptografadas e armazenadas com segurança. 
-                        Nunca compartilhamos suas chaves com terceiros.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid gap-4">
-                  {config.fields.map((field) => (
-                    <div key={field.key} className="space-y-2">
-                      <Label className="flex items-center gap-2">
-                        {field.label}
-                        {field.required && (
-                          <span className="text-destructive">*</span>
-                        )}
-                      </Label>
-                      <div className="relative">
-                        <Input
-                          type={
-                            field.type === "password" && !showPasswords[field.key]
-                              ? "password"
-                              : "text"
-                          }
-                          placeholder={field.placeholder}
-                          value={formData[field.key] || ""}
-                          onChange={(e) =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              [field.key]: e.target.value,
-                            }))
-                          }
-                          className="pr-20"
-                        />
-                        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1">
-                          {field.type === "password" && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              onClick={() => togglePassword(field.key)}
-                            >
-                              {showPasswords[field.key] ? (
-                                <EyeOff className="h-4 w-4" />
-                              ) : (
-                                <Eye className="h-4 w-4" />
-                              )}
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            onClick={() => copyToClipboard(formData[field.key] || "")}
-                          >
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex gap-3 pt-4">
-                  <Button
-                    variant="outline"
-                    className="gap-2"
-                    onClick={handleTestConnection}
-                    disabled={isTesting}
-                  >
-                    {isTesting ? (
-                      <RefreshCw className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <TestTube2 className="h-4 w-4" />
-                    )}
-                    {isTesting ? "Testando..." : "Testar Conexão"}
-                  </Button>
-                </div>
-              </TabsContent>
-
-              {/* Tab Sincronização */}
-              <TabsContent value="sync" className="mt-0 space-y-6">
-                <div className="flex items-center justify-between p-4 rounded-xl bg-muted/30 border border-border/50">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-primary/10">
-                      <RefreshCw className="h-5 w-5 text-primary" />
-                    </div>
-                    <div>
-                      <h4 className="font-medium">Sincronização Automática</h4>
-                      <p className="text-sm text-muted-foreground">
-                        Manter dados sincronizados automaticamente
-                      </p>
-                    </div>
-                  </div>
-                  <Switch checked={isAutoSync} onCheckedChange={setIsAutoSync} />
-                </div>
-
-                {isAutoSync && (
-                  <div className="space-y-2">
-                    <Label>Intervalo de Sincronização</Label>
-                    <div className="grid grid-cols-4 gap-2">
-                      {["5", "15", "30", "60"].map((interval) => (
-                        <Button
-                          key={interval}
-                          variant={syncInterval === interval ? "default" : "outline"}
-                          onClick={() => setSyncInterval(interval)}
-                          className="gap-1"
-                        >
-                          <Clock className="h-4 w-4" />
-                          {interval} min
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <Separator />
-
-                <div className="space-y-4">
-                  <h4 className="font-medium flex items-center gap-2">
-                    <Globe className="h-4 w-4" />
-                    Dados para Sincronizar
-                  </h4>
-                  <div className="grid grid-cols-2 gap-3">
-                    {config.syncOptions.map((option) => (
-                      <div
-                        key={option}
-                        className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/30 transition-colors"
-                      >
-                        <span className="text-sm">{option}</span>
-                        <Switch
-                          checked={syncEnabled[option] ?? true}
-                          onCheckedChange={(checked) =>
-                            setSyncEnabled((prev) => ({ ...prev, [option]: checked }))
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex gap-3 pt-4">
-                  <Button variant="outline" className="gap-2">
-                    <RefreshCw className="h-4 w-4" />
-                    Sincronizar Agora
-                  </Button>
-                </div>
-              </TabsContent>
-
-              {/* Tab Webhooks */}
-              {config.webhookSupport && (
-                <TabsContent value="webhooks" className="mt-0 space-y-6">
-                  <div className="p-4 rounded-xl bg-gradient-to-r from-orange-500/10 to-amber-500/10 border border-orange-500/20">
-                    <div className="flex items-start gap-3">
-                      <div className="p-2 rounded-lg bg-orange-500/20">
-                        <Zap className="h-5 w-5 text-orange-500" />
-                      </div>
-                      <div>
-                        <h4 className="font-medium mb-1">Webhooks em Tempo Real</h4>
-                        <p className="text-sm text-muted-foreground">
-                          Configure endpoints para receber notificações instantâneas 
-                          de eventos do {integration.name}.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <Label>URL do Webhook (fornecido pelo HotelFlow)</Label>
-                      <div className="relative">
-                        <Input
-                          readOnly
-                          value={`https://api.hotelflow.com/webhooks/${integration.id}/inbound`}
-                          className="pr-10 bg-muted/30"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7"
-                          onClick={() =>
-                            copyToClipboard(
-                              `https://api.hotelflow.com/webhooks/${integration.id}/inbound`
-                            )
-                          }
-                        >
-                          <Copy className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Configure este URL no painel do {integration.name} para receber eventos.
-                      </p>
-                    </div>
-
-                    <Separator />
-
-                    <div className="space-y-3">
-                      <h4 className="font-medium flex items-center gap-2">
-                        <Bell className="h-4 w-4" />
-                        Eventos Suportados
-                      </h4>
-                      <div className="grid grid-cols-2 gap-2">
-                        {["Reserva criada", "Reserva cancelada", "Modificação de tarifa", "Disponibilidade atualizada", "Pagamento recebido", "Avaliação recebida"].map(
-                          (event) => (
-                            <div
-                              key={event}
-                              className="flex items-center gap-2 p-2 rounded-lg bg-muted/30"
-                            >
-                              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                              <span className="text-sm">{event}</span>
-                            </div>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </TabsContent>
-              )}
-
-              {/* Tab Atividade */}
-              {isConnected && (
-                <TabsContent value="activity" className="mt-0 space-y-6">
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-500/10 to-green-500/10 border border-emerald-500/20">
-                      <div className="flex items-center gap-2 mb-2">
-                        <BarChart3 className="h-4 w-4 text-emerald-500" />
-                        <span className="text-sm text-muted-foreground">Última Sync</span>
-                      </div>
-                      <p className="text-xl font-semibold">Há 5 min</p>
-                    </div>
-                    <div className="p-4 rounded-xl bg-gradient-to-br from-blue-500/10 to-cyan-500/10 border border-blue-500/20">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Activity className="h-4 w-4 text-blue-500" />
-                        <span className="text-sm text-muted-foreground">Eventos Hoje</span>
-                      </div>
-                      <p className="text-xl font-semibold">47</p>
-                    </div>
-                    <div className="p-4 rounded-xl bg-gradient-to-br from-purple-500/10 to-pink-500/10 border border-purple-500/20">
-                      <div className="flex items-center gap-2 mb-2">
-                        <CheckCircle2 className="h-4 w-4 text-purple-500" />
-                        <span className="text-sm text-muted-foreground">Taxa de Sucesso</span>
-                      </div>
-                      <p className="text-xl font-semibold">99.8%</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    <h4 className="font-medium flex items-center gap-2">
-                      <History className="h-4 w-4" />
-                      Atividade Recente
-                    </h4>
-                    <div className="space-y-2">
-                      {recentActivity.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between p-3 rounded-lg border bg-card"
-                        >
-                          <div className="flex items-center gap-3">
-                            {item.status === "success" ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                            ) : (
-                              <AlertCircle className="h-4 w-4 text-amber-500" />
-                            )}
-                            <span className="text-sm">{item.action}</span>
-                          </div>
-                          <span className="text-xs text-muted-foreground">
-                            {item.time}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </TabsContent>
-              )}
-            </div>
-          </ScrollArea>
-
-          {/* Footer fixo */}
-          <div className="p-4 border-t bg-background flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <div>
-                {isConnected && (
-                  <Button
-                    variant="ghost"
-                    className="gap-2 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    onClick={handleDisconnect}
-                  >
-                    <Unlink className="h-4 w-4" />
-                    Desconectar
-                  </Button>
-                )}
+      }
+    >
+      {step === 0 ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-2xl shadow-sm ring-1 ring-slate-200">
+                {integration.logo}
               </div>
-              <div className="flex gap-3">
-                <Button variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancelar
-                </Button>
-                <Button
-                  className={`gap-2 bg-gradient-to-r ${config.color} hover:opacity-90`}
-                  onClick={handleSave}
-                >
-                  <Save className="h-4 w-4" />
-                  {isConnected ? "Salvar Alterações" : "Conectar"}
-                </Button>
+              <div>
+                <p className="font-semibold text-slate-900">{integration.name}</p>
+                <p className="mt-1 text-sm text-slate-500">{integration.description}</p>
               </div>
             </div>
           </div>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(integration.features || ["Conexão segura", "Sincronização"]).map((feature) => (
+              <div key={feature} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+                {feature}
+              </div>
+            ))}
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-slate-100 p-2">
+                <Shield className="h-4 w-4 text-slate-700" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-slate-900">Credenciais protegidas</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  As chaves ficam no ambiente da operação e não são compartilhadas com terceiros.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {step === 1 ? (
+        <div className="space-y-4">
+          {config.fields.map((field) => (
+            <div key={field.key} className="rounded-2xl border border-slate-200 bg-white p-4">
+              <Label className="flex items-center gap-2 text-slate-700">
+                {field.label}
+                {field.required ? <span className="text-rose-500">*</span> : null}
+              </Label>
+              <div className="relative mt-2">
+                <Input
+                  type={field.type === "password" && !showPasswords[field.key] ? "password" : "text"}
+                  placeholder={field.placeholder}
+                  value={formData[field.key] || ""}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  className="h-11 rounded-xl pr-20"
+                />
+                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 gap-1">
+                  {field.type === "password" ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => setShowPasswords((prev) => ({ ...prev, [field.key]: !prev[field.key] }))}
+                    >
+                      {showPasswords[field.key] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => copyToClipboard(formData[field.key] || "")}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ))}
+          <Button variant="outline" className="gap-2 rounded-xl" onClick={() => void handleTestConnection()} disabled={isTesting}>
+            {isTesting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <TestTube2 className="h-4 w-4" />}
+            {isTesting ? "Testando..." : "Testar conexão"}
+          </Button>
+        </div>
+      ) : null}
+
+      {step === 2 ? (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4">
+            <div>
+              <p className="font-medium text-slate-900">Sincronização automática</p>
+              <p className="text-sm text-slate-500">Mantém os dados alinhados sem ação manual.</p>
+            </div>
+            <Switch checked={isAutoSync} onCheckedChange={setIsAutoSync} />
+          </div>
+          {isAutoSync ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {["5", "15", "30", "60"].map((interval) => (
+                <button
+                  key={interval}
+                  type="button"
+                  onClick={() => setSyncInterval(interval)}
+                  className={cn(
+                    "rounded-2xl border px-3 py-3 text-sm font-semibold",
+                    syncInterval === interval
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-white text-slate-600",
+                  )}
+                >
+                  <Clock className="mx-auto mb-1 h-4 w-4" />
+                  {interval} min
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="space-y-2">
+            {config.syncOptions.map((option) => (
+              <div key={option} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                <span className="flex items-center gap-2 text-sm text-slate-700">
+                  <Globe className="h-4 w-4 text-slate-400" />
+                  {option}
+                </span>
+                <Switch
+                  checked={syncEnabled[option] ?? true}
+                  onCheckedChange={(checked) => setSyncEnabled((prev) => ({ ...prev, [option]: checked }))}
+                />
+              </div>
+            ))}
+          </div>
+          {config.webhookSupport ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                <Zap className="h-4 w-4" />
+                Webhooks em tempo real
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Eventos de reserva, tarifa e disponibilidade podem chegar automaticamente após a conexão.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {step === 3 ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-2xl shadow-sm ring-1 ring-slate-200">
+                {integration.logo}
+              </div>
+              <div>
+                <p className="font-semibold text-slate-900">{integration.name}</p>
+                <p className="mt-1 text-sm text-slate-500">{integration.description}</p>
+              </div>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Resumo</p>
+            <div className="mt-3 space-y-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500">Integração</span>
+                <span className="font-medium text-slate-900">{integration.name}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500">Campos obrigatórios</span>
+                <span className="font-medium text-slate-900">{filledRequired ? "Preenchidos" : "Pendentes"}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500">Sincronização</span>
+                <span className="font-medium text-slate-900">{isAutoSync ? `A cada ${syncInterval} min` : "Manual"}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500">Dados ativos</span>
+                <span className="font-medium text-slate-900">
+                  {config.syncOptions.filter((option) => syncEnabled[option] ?? true).length} de {config.syncOptions.length}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {config.syncOptions.map((option) => (
+              <div key={option} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+                {option}
+                <span className="mt-1 block text-xs text-slate-400">
+                  {(syncEnabled[option] ?? true) ? "Incluído na sync" : "Fora da sync"}
+                </span>
+              </div>
+            ))}
+          </div>
+          {isConnected ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                { label: "Última sync", value: "Há 5 min", icon: RefreshCw },
+                { label: "Eventos hoje", value: "47", icon: Activity },
+                { label: "Sucesso", value: "99,8%", icon: CheckCircle2 },
+              ].map((kpi) => (
+                <div key={kpi.label} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <kpi.icon className="h-4 w-4 text-slate-500" />
+                  <p className="mt-2 text-lg font-semibold text-slate-900">{kpi.value}</p>
+                  <p className="text-xs text-slate-500">{kpi.label}</p>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </LateralSheet>
   );
 }

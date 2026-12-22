@@ -257,8 +257,9 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
       onOpenChange={onOpenChange}
       title="Configuração de API"
       subtitle="Chaves e acesso externo"
-      badge="Cadastros"
+      badge="Integrações"
       badgeIcon={Code2}
+      headerImage="https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?w=1600&q=80"
       contentClassName="px-6 py-5"
     >
       {/* Header with Progress */}

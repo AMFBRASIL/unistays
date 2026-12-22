@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  LateralSheet,
+  LateralSheetStepNav,
+  LateralSheetSummary,
+  type LateralSheetStep,
+} from "@/components/registrations/LateralSheet";
+import { INTEGRATION_HEADER_IMAGE } from "@/components/integrations/integrationUi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -25,7 +26,6 @@ import {
   Plug,
   RefreshCw,
   Trash2,
-  ExternalLink,
   Shield,
   Building2,
   Calendar,
@@ -35,8 +35,6 @@ import {
   Unlink,
   Copy,
   Download,
-  Wifi,
-  WifiOff,
   Upload,
   DollarSign,
   Plus,
@@ -92,6 +90,13 @@ interface PropertyOption {
 }
 
 const ADD_UNIT = "__add__";
+
+const CHANNEX_STEPS: LateralSheetStep[] = [
+  { id: "connection", title: "Conexão", description: "API key e ambiente", icon: KeyRound },
+  { id: "provision", title: "Provisionar", description: "Criar estrutura na Channex", icon: Rocket },
+  { id: "inventory", title: "Room Types", description: "Mapear inventário", icon: Building2 },
+  { id: "modules", title: "Módulos", description: "ARI, reservas e webhooks", icon: Shield },
+];
 
 export function ChannexIntegrationPanel({ open, onOpenChange, onConnectionChange }: Props) {
   const [loading, setLoading] = useState(false);
@@ -486,99 +491,107 @@ export function ChannexIntegrationPanel({ open, onOpenChange, onConnectionChange
     }
   };
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl w-[min(96vw,64rem)] h-[min(92vh,880px)] p-0 gap-0 overflow-hidden flex flex-col border-border/60 shadow-2xl">
-        <DialogHeader className="relative shrink-0 px-6 pt-5 pb-4 border-b border-border/60 overflow-hidden text-left">
-          <div className="absolute inset-0 bg-gradient-to-br from-teal-600/15 via-emerald-500/5 to-transparent pointer-events-none" />
-          <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full bg-teal-500/10 blur-2xl pointer-events-none" />
-          <DialogTitle className="relative flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-teal-600/25 shrink-0">
-              CX
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-semibold tracking-tight">Painel Channex</span>
-                {connection ? (
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "text-xs gap-1",
-                      isConnected
-                        ? "border-emerald-500/40 text-emerald-700 bg-emerald-500/10"
-                        : "border-amber-500/40 text-amber-800 bg-amber-500/10",
-                    )}
-                  >
-                    {isConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-                    {isConnected ? "Conectado" : connection.status}
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="text-xs">Não conectado</Badge>
-                )}
-                {connection && (
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "text-xs",
-                      (connection.settings?.environment || environment) === "production"
-                        ? "border-emerald-600/40 text-emerald-700"
-                        : "border-amber-600/40 text-amber-800",
-                    )}
-                  >
-                    {(connection.settings?.environment || environment) === "production"
-                      ? "Produção"
-                      : "Staging"}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-sm font-normal text-muted-foreground leading-snug">
-                Channel Manager PMS — Booking.com, Airbnb, Expedia e outros via{" "}
-                <a
-                  href="https://docs.channex.io/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline underline-offset-2 inline-flex items-center gap-0.5 text-teal-700 hover:text-teal-800"
-                >
-                  Channex.io
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </p>
-            </div>
-          </DialogTitle>
-        </DialogHeader>
+  const stepIndex = Math.max(
+    0,
+    CHANNEX_STEPS.findIndex((s) => s.id === activeTab),
+  );
+  const progress = Math.round(((stepIndex + 1) / CHANNEX_STEPS.length) * 100);
 
+  return (
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Painel Channex"
+      subtitle={CHANNEX_STEPS[stepIndex]?.description}
+      badge="Integrações"
+      badgeIcon={Plug}
+      progress={progress}
+      headerMeta={`Etapa ${stepIndex + 1} de ${CHANNEX_STEPS.length} — ${progress}%`}
+      headerImage={INTEGRATION_HEADER_IMAGE}
+      contentClassName="px-4 py-5 sm:px-6"
+      sidebar={
+        <>
+          <LateralSheetStepNav
+            steps={CHANNEX_STEPS}
+            currentIndex={stepIndex}
+            onStepClick={(index) => {
+              const next = CHANNEX_STEPS[index];
+              if (!next) return;
+              if (next.id !== "connection" && !connection) return;
+              setActiveTab(String(next.id));
+            }}
+          />
+          <LateralSheetSummary
+            rows={[
+              { label: "Status", value: isConnected ? "Conectado" : connection?.status || "Nova" },
+              {
+                label: "Ambiente",
+                value:
+                  (connection?.settings?.environment || environment) === "production"
+                    ? "Produção"
+                    : "Staging",
+                emphasis: true,
+              },
+            ]}
+          />
+        </>
+      }
+      mobileNav={
+        <div className="flex gap-2 px-4 py-3">
+          {CHANNEX_STEPS.map((s, index) => (
+            <button
+              key={String(s.id)}
+              type="button"
+              disabled={s.id !== "connection" && !connection}
+              onClick={() => setActiveTab(String(s.id))}
+              className={cn(
+                "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold disabled:opacity-40",
+                stepIndex === index ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600",
+              )}
+            >
+              {s.title}
+            </button>
+          ))}
+        </div>
+      }
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Fechar
+          </Button>
+          <div className="flex gap-2">
+            {stepIndex > 0 ? (
+              <Button
+                variant="outline"
+                onClick={() => setActiveTab(String(CHANNEX_STEPS[stepIndex - 1].id))}
+              >
+                Voltar
+              </Button>
+            ) : null}
+            {stepIndex < CHANNEX_STEPS.length - 1 ? (
+              <Button
+                className="bg-slate-900 hover:bg-slate-800"
+                disabled={CHANNEX_STEPS[stepIndex + 1].id !== "connection" && !connection}
+                onClick={() => setActiveTab(String(CHANNEX_STEPS[stepIndex + 1].id))}
+              >
+                Continuar
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      }
+    >
         {loading ? (
-          <div className="flex-1 flex items-center justify-center py-24">
+          <div className="flex items-center justify-center py-24">
             <Loader2 className="w-8 h-8 animate-spin text-teal-600" />
           </div>
         ) : (
           <Tabs
             value={activeTab}
             onValueChange={setActiveTab}
-            className="flex flex-col flex-1 min-h-0 overflow-hidden"
+            className="flex flex-col"
           >
-            <div className="shrink-0 px-6 pt-3 pb-3 border-b border-border/50 bg-muted/20">
-              <TabsList className="w-full h-auto grid grid-cols-2 sm:grid-cols-4 gap-1 bg-muted/60 p-1 rounded-xl">
-                <TabsTrigger value="connection" className="gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                  <KeyRound className="w-3.5 h-3.5" />
-                  Conexão
-                </TabsTrigger>
-                <TabsTrigger value="provision" disabled={!connection} className="gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                  <Rocket className="w-3.5 h-3.5" />
-                  Provisionar
-                </TabsTrigger>
-                <TabsTrigger value="inventory" disabled={!connection} className="gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                  <Building2 className="w-3.5 h-3.5" />
-                  Room Types
-                </TabsTrigger>
-                <TabsTrigger value="modules" disabled={!connection} className="gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                  <Shield className="w-3.5 h-3.5" />
-                  Módulos
-                </TabsTrigger>
-              </TabsList>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-5 [scrollbar-gutter:stable]">
+            <div>
               <TabsContent value="connection" className="mt-0 space-y-4 focus-visible:outline-none">
                 {connection && isConnected && (
                   <Card className="border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-background to-background overflow-hidden">
@@ -1120,7 +1133,6 @@ export function ChannexIntegrationPanel({ open, onOpenChange, onConnectionChange
             </div>
           </Tabs>
         )}
-      </DialogContent>
-    </Dialog>
+    </LateralSheet>
   );
 }

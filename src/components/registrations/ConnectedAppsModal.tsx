@@ -889,8 +889,9 @@ export function ConnectedAppsModal({ open, onOpenChange }: ConnectedAppsModalPro
       onOpenChange={onOpenChange}
       title="Apps Conectados"
       subtitle="Integrações ativas"
-      badge="Cadastros"
+      badge="Integrações"
       badgeIcon={Puzzle}
+      headerImage="https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?w=1600&q=80"
       contentClassName="px-6 py-5"
     >
       <div className="flex h-full">

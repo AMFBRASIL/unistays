@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { ConfigureIntegrationModal } from "@/components/integrations/ConfigureIntegrationModal";
 import { SelfmartIntegrationModal } from "@/components/integrations/SelfmartIntegrationModal";
 import { ChannexIntegrationPanel } from "@/components/integrations/ChannexIntegrationPanel";
 import { loadSelfmartConfig } from "@/lib/selfmart";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { INTEGRATION_HEADER_IMAGE } from "@/components/integrations/integrationUi";
 import { SMTPConfigModal } from "@/components/registrations/SMTPConfigModal";
 import { OAuthGoogleModal } from "@/components/registrations/OAuthGoogleModal";
 import { WebhooksModal } from "@/components/registrations/WebhooksModal";
@@ -20,38 +19,19 @@ import {
   Search,
   Plug,
   CheckCircle2,
-  Circle,
-  ExternalLink,
   Settings,
-  RefreshCw,
   Zap,
   Globe,
   CreditCard,
   Mail,
   MessageSquare,
   Lock,
-  BarChart3,
   Star,
   Calculator,
-  Building2,
-  Plane,
-  Home,
-  DollarSign,
   Send,
-  Phone,
-  Key,
   Webhook,
   Code,
-  FileText,
   TrendingUp,
-  Shield,
-  Users,
-  Calendar,
-  Bot,
-  Chrome,
-  Code2,
-  Puzzle,
-  Server,
 } from "lucide-react";
 
 interface Integration {
@@ -620,266 +600,175 @@ const Integrations = () => {
   const connectedCount = integrationsWithRuntimeStatus.filter((i) => i.status === "connected").length;
   const availableCount = integrationsWithRuntimeStatus.filter((i) => i.status === "available").length;
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "connected":
-        return (
-          <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 gap-1">
-            <CheckCircle2 className="h-3 w-3" />
-            Conectado
-          </Badge>
-        );
-      case "available":
-        return (
-          <Badge variant="outline" className="gap-1">
-            <Circle className="h-3 w-3" />
-            Disponível
-          </Badge>
-        );
-      case "coming_soon":
-        return (
-          <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30 gap-1">
-            <Zap className="h-3 w-3" />
-            Em breve
-          </Badge>
-        );
-      default:
-        return null;
-    }
-  };
-
-  const getCategoryIcon = (categoryId: string) => {
-    const category = categories.find((c) => c.id === categoryId);
-    if (category) {
-      const Icon = category.icon;
-      return <Icon className="h-5 w-5" />;
-    }
-    return <Plug className="h-5 w-5" />;
-  };
-
-  const getCategoryColor = (categoryId: string) => {
-    const colors: Record<string, string> = {
-      channel_manager: "from-blue-500/20 to-cyan-500/20 border-blue-500/30",
-      revenue: "from-emerald-500/20 to-teal-500/20 border-emerald-500/30",
-      payments: "from-purple-500/20 to-pink-500/20 border-purple-500/30",
-      email_marketing: "from-amber-500/20 to-orange-500/20 border-amber-500/30",
-      messaging: "from-green-500/20 to-emerald-500/20 border-green-500/30",
-      smart_locks: "from-slate-500/20 to-zinc-500/20 border-slate-500/30",
-      accounting: "from-indigo-500/20 to-violet-500/20 border-indigo-500/30",
-      reviews: "from-yellow-500/20 to-amber-500/20 border-yellow-500/30",
-      developers: "from-rose-500/20 to-red-500/20 border-rose-500/30",
-    };
-    return colors[categoryId] || "from-muted/30 to-muted/10 border-border/50";
-  };
+  const comingSoonCount = integrationsWithRuntimeStatus.filter((i) => i.status === "coming_soon").length;
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-400 via-cyan-400 to-teal-400 bg-clip-text text-transparent">
-              Integrações
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Conecte seu PMS com os melhores serviços do mercado
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar integrações..."
-                className="pl-9 w-[280px] bg-card/50 border-border/50"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-            <Button variant="outline" className="gap-2">
-              <Webhook className="h-4 w-4" />
-              Webhooks
-            </Button>
-            <Button className="gap-2 bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600">
-              <Code className="h-4 w-4" />
-              API Docs
-            </Button>
-          </div>
-        </div>
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border-emerald-500/20">
-            <CardContent className="p-5">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-emerald-500/20 rounded-xl">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-emerald-400">{connectedCount}</p>
-                  <p className="text-xs text-muted-foreground">Conectadas</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-gradient-to-br from-blue-500/10 to-blue-500/5 border-blue-500/20">
-            <CardContent className="p-5">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-blue-500/20 rounded-xl">
-                  <Plug className="h-5 w-5 text-blue-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-blue-400">{availableCount}</p>
-                  <p className="text-xs text-muted-foreground">Disponíveis</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-gradient-to-br from-purple-500/10 to-purple-500/5 border-purple-500/20">
-            <CardContent className="p-5">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-purple-500/20 rounded-xl">
-                  <RefreshCw className="h-5 w-5 text-purple-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-purple-400">24/7</p>
-                  <p className="text-xs text-muted-foreground">Sync Automático</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-gradient-to-br from-amber-500/10 to-amber-500/5 border-amber-500/20">
-            <CardContent className="p-5">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-amber-500/20 rounded-xl">
-                  <Shield className="h-5 w-5 text-amber-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-amber-400">100%</p>
-                  <p className="text-xs text-muted-foreground">Seguro</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filter Toggle */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Switch
-              checked={showOnlyConnected}
-              onCheckedChange={setShowOnlyConnected}
-              id="show-connected"
-            />
-            <label htmlFor="show-connected" className="text-sm text-muted-foreground cursor-pointer">
-              Mostrar apenas conectadas
-            </label>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {filteredIntegrations.length} integração(ões) encontrada(s)
-          </p>
-        </div>
-
-        {/* Categories Tabs */}
-        <Tabs value={activeCategory} onValueChange={setActiveCategory} className="space-y-6">
-          <TabsList className="bg-card/50 border border-border/50 p-1 h-auto flex-wrap gap-1">
-            {categories.map((category) => (
-              <TabsTrigger
-                key={category.id}
-                value={category.id}
-                className="gap-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500/20 data-[state=active]:to-cyan-500/20"
-              >
-                <category.icon className="h-4 w-4" />
-                <span className="hidden sm:inline">{category.name}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-
-          <TabsContent value={activeCategory} className="mt-6">
-            {/* Group by category when showing all */}
-            {activeCategory === "all" ? (
-              <div className="space-y-8">
-                {categories
-                  .filter((c) => c.id !== "all")
-                  .map((category) => {
-                    const categoryIntegrations = filteredIntegrations.filter(
-                      (i) => i.category === category.id
-                    );
-                    if (categoryIntegrations.length === 0) return null;
-                    
-                    return (
-                      <div key={category.id}>
-                        <div className="flex items-center gap-3 mb-4">
-                          <div className={`p-2 rounded-lg bg-gradient-to-r ${getCategoryColor(category.id)}`}>
-                            <category.icon className="h-5 w-5" />
-                          </div>
-                          <h2 className="text-lg font-semibold">{category.name}</h2>
-                          <Badge variant="outline" className="text-xs">
-                            {categoryIntegrations.length}
-                          </Badge>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {categoryIntegrations.map((integration) => (
-                            <IntegrationCard
-                              key={integration.id}
-                              integration={integration}
-                              getStatusBadge={getStatusBadge}
-                              getCategoryColor={getCategoryColor}
-                              onConfigureClick={handleConfigureClick}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredIntegrations.map((integration) => (
-                  <IntegrationCard
-                    key={integration.id}
-                    integration={integration}
-                    getStatusBadge={getStatusBadge}
-                    getCategoryColor={getCategoryColor}
-                    onConfigureClick={handleConfigureClick}
-                  />
-                ))}
-              </div>
-            )}
-
-            {filteredIntegrations.length === 0 && (
-              <div className="text-center py-12">
-                <Plug className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-semibold mb-2">Nenhuma integração encontrada</h3>
-                <p className="text-muted-foreground">
-                  Tente ajustar os filtros ou termos de busca
+      <div className="mx-auto max-w-7xl space-y-5 pb-8">
+        <div
+          className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-white shadow-xl"
+          style={{
+            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.92) 0%, rgba(15,23,42,.78) 48%, rgba(12,74,110,.72) 100%), url("${INTEGRATION_HEADER_IMAGE}")`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+          }}
+        >
+          <div className="relative space-y-5 p-5 sm:p-7">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-100">
+                  Gestão · conexões
+                </span>
+                <h1 className="mt-3 text-3xl font-extrabold tracking-tight">Integrações</h1>
+                <p className="mt-1 max-w-xl text-sm text-slate-300">
+                  Conecte o PMS aos canais, pagamentos e serviços da operação, com configuração guiada.
                 </p>
               </div>
-            )}
-          </TabsContent>
-        </Tabs>
-
-        {/* Request Integration */}
-        <Card className="bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-rose-500/10 border-purple-500/20">
-          <CardContent className="p-6">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-gradient-to-br from-purple-500/20 to-pink-500/20 rounded-xl">
-                  <Zap className="h-6 w-6 text-purple-400" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-lg">Não encontrou a integração que precisa?</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Solicite uma nova integração e nossa equipe irá avaliar
-                  </p>
-                </div>
+              <div className="flex shrink-0 flex-wrap gap-2 lg:flex-nowrap">
+                <Button
+                  variant="outline"
+                  className="h-11 gap-2 rounded-xl border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+                  onClick={() => setWebhooksModalOpen(true)}
+                >
+                  <Webhook className="h-4 w-4" />
+                  Webhooks
+                </Button>
+                <Button
+                  className="h-11 gap-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100"
+                  onClick={() => setApiModalOpen(true)}
+                >
+                  <Code className="h-4 w-4" />
+                  API Docs
+                </Button>
               </div>
-              <Button className="gap-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600">
-                <Send className="h-4 w-4" />
-                Solicitar Integração
-              </Button>
             </div>
-          </CardContent>
-        </Card>
+
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {[
+                { label: "Conectadas", value: connectedCount, icon: CheckCircle2 },
+                { label: "Disponíveis", value: availableCount, icon: Plug },
+                { label: "Em breve", value: comingSoonCount, icon: Zap },
+                { label: "Catálogo", value: integrationsWithRuntimeStatus.length, icon: Globe },
+              ].map((kpi) => (
+                <div key={kpi.label} className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3">
+                  <div className="flex items-center gap-2 text-slate-300">
+                    <kpi.icon className="h-4 w-4" />
+                    <p className="text-[10px] uppercase tracking-wider">{kpi.label}</p>
+                  </div>
+                  <p className="mt-1 text-2xl font-bold">{kpi.value}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              placeholder="Buscar integrações..."
+              className="h-11 rounded-xl border-slate-200 pl-9"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 px-1 sm:justify-end">
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={showOnlyConnected}
+                onCheckedChange={setShowOnlyConnected}
+                id="show-connected"
+              />
+              <label htmlFor="show-connected" className="cursor-pointer text-sm text-slate-600">
+                Só conectadas
+              </label>
+            </div>
+            <p className="text-sm text-slate-500">{filteredIntegrations.length} no filtro</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {categories.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              onClick={() => setActiveCategory(category.id)}
+              className={cn(
+                "inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-semibold transition",
+                activeCategory === category.id
+                  ? "bg-slate-900 text-white shadow-sm"
+                  : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50",
+              )}
+            >
+              <category.icon className="h-4 w-4" />
+              {category.name}
+            </button>
+          ))}
+        </div>
+
+        {activeCategory === "all" ? (
+          <div className="space-y-8">
+            {categories
+              .filter((c) => c.id !== "all")
+              .map((category) => {
+                const categoryIntegrations = filteredIntegrations.filter(
+                  (i) => i.category === category.id,
+                );
+                if (categoryIntegrations.length === 0) return null;
+                return (
+                  <section key={category.id} className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                        <category.icon className="h-4 w-4" />
+                      </div>
+                      <h2 className="text-base font-semibold text-slate-900">{category.name}</h2>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
+                        {categoryIntegrations.length}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                      {categoryIntegrations.map((integration) => (
+                        <IntegrationCard
+                          key={integration.id}
+                          integration={integration}
+                          onConfigureClick={handleConfigureClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {filteredIntegrations.map((integration) => (
+              <IntegrationCard
+                key={integration.id}
+                integration={integration}
+                onConfigureClick={handleConfigureClick}
+              />
+            ))}
+          </div>
+        )}
+
+        {filteredIntegrations.length === 0 && (
+          <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-5 py-14 text-center">
+            <Plug className="mx-auto h-8 w-8 text-slate-300" />
+            <h3 className="mt-3 font-semibold text-slate-800">Nenhuma integração encontrada</h3>
+            <p className="mt-1 text-sm text-slate-500">Ajuste a busca ou a categoria.</p>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="font-semibold text-slate-900">Não encontrou a integração que precisa?</h3>
+            <p className="mt-1 text-sm text-slate-500">Solicite uma nova conexão e a equipe avalia o encaixe.</p>
+          </div>
+          <Button className="gap-2 rounded-xl bg-slate-900 hover:bg-slate-800">
+            <Send className="h-4 w-4" />
+            Solicitar integração
+          </Button>
+        </div>
 
         {/* Configure Integration Modal */}
         <ConfigureIntegrationModal
@@ -912,112 +801,115 @@ const Integrations = () => {
 // Integration Card Component
 const IntegrationCard = ({
   integration,
-  getStatusBadge,
-  getCategoryColor,
   onConfigureClick,
 }: {
   integration: Integration;
-  getStatusBadge: (status: string) => React.ReactNode;
-  getCategoryColor: (categoryId: string) => string;
   onConfigureClick: (integration: Integration) => void;
 }) => {
   const isConnected = integration.status === "connected";
   const isComingSoon = integration.status === "coming_soon";
   const canOpenSelfmartDashboard = integration.id === "selfmart" && isConnected;
+  const statusLabel =
+    integration.status === "connected"
+      ? "Conectada"
+      : integration.status === "coming_soon"
+        ? "Em breve"
+        : "Disponível";
 
   return (
-    <Card
-      className={`bg-card/50 border-border/50 hover:border-primary/30 transition-all duration-300 group ${
-        isComingSoon ? "opacity-70" : ""
-      }`}
+    <article
+      className={cn(
+        "flex h-full flex-col rounded-2xl border bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
+        isConnected ? "border-emerald-100" : "border-slate-200 hover:border-slate-300",
+        isComingSoon && "opacity-70",
+      )}
     >
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <div
-              className={`w-12 h-12 rounded-xl flex items-center justify-center text-2xl bg-gradient-to-br ${getCategoryColor(
-                integration.category
-              )}`}
-            >
-              {integration.logo}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-semibold">{integration.name}</h3>
-                {integration.popular && (
-                  <Badge className="bg-amber-500/20 text-amber-400 border-0 text-xs">
-                    Popular
-                  </Badge>
-                )}
-              </div>
-              {getStatusBadge(integration.status)}
-            </div>
-          </div>
+      <div className="flex items-start gap-3">
+        <div
+          className={cn(
+            "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-xl ring-1",
+            isConnected ? "bg-emerald-50 ring-emerald-100" : "bg-slate-50 ring-slate-200",
+          )}
+        >
+          {integration.logo}
         </div>
-
-        <p className="text-sm text-muted-foreground mb-4 line-clamp-2">
-          {integration.description}
-        </p>
-
-        {integration.features && (
-          <div className="flex flex-wrap gap-1.5 mb-4">
-            {integration.features.slice(0, 3).map((feature, index) => (
-              <Badge
-                key={index}
-                variant="outline"
-                className="text-xs bg-muted/30 border-border/50"
-              >
-                {feature}
-              </Badge>
-            ))}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold text-slate-900">{integration.name}</h3>
+            {integration.popular ? (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                Popular
+              </span>
+            ) : null}
           </div>
-        )}
+          <span
+            className={cn(
+              "mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+              isConnected && "bg-emerald-50 text-emerald-700",
+              isComingSoon && "bg-slate-100 text-slate-500",
+              !isConnected && !isComingSoon && "bg-sky-50 text-sky-700",
+            )}
+          >
+            {isConnected ? <CheckCircle2 className="h-3 w-3" /> : null}
+            {statusLabel}
+          </span>
+        </div>
+      </div>
 
-        <div className="flex gap-2">
-          {isConnected ? (
-            <>
-              <Button 
-                size="sm" 
-                variant="outline" 
-                className="flex-1 gap-1"
-                onClick={() => onConfigureClick(integration)}
-              >
-                <Settings className="h-3.5 w-3.5" />
-                Configurar
-              </Button>
-              {!canOpenSelfmartDashboard && (
-                <Button size="sm" variant="outline" className="gap-1">
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </Button>
-              )}
-              {canOpenSelfmartDashboard && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1"
-                  onClick={() => window.location.assign("/selfmart")}
-                >
-                  Abrir
-                </Button>
-              )}
-            </>
-          ) : isComingSoon ? (
-            <Button size="sm" variant="outline" className="flex-1" disabled>
-              Em breve
-            </Button>
-          ) : (
+      <p className="mt-3 line-clamp-2 text-sm text-slate-500">{integration.description}</p>
+
+      {integration.features ? (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {integration.features.slice(0, 3).map((feature) => (
+            <span
+              key={feature}
+              className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600"
+            >
+              {feature}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="mt-4 flex gap-2">
+        {isConnected ? (
+          <>
             <Button
               size="sm"
-              className="flex-1 gap-1 bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+              variant="outline"
+              className="h-10 flex-1 gap-1 rounded-xl"
               onClick={() => onConfigureClick(integration)}
             >
-              <Plug className="h-3.5 w-3.5" />
-              Conectar
+              <Settings className="h-3.5 w-3.5" />
+              Configurar
             </Button>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+            {canOpenSelfmartDashboard ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-10 rounded-xl"
+                onClick={() => window.location.assign("/selfmart")}
+              >
+                Abrir
+              </Button>
+            ) : null}
+          </>
+        ) : isComingSoon ? (
+          <Button size="sm" variant="outline" className="h-10 flex-1 rounded-xl" disabled>
+            Em breve
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            className="h-10 flex-1 gap-1 rounded-xl bg-slate-900 hover:bg-slate-800"
+            onClick={() => onConfigureClick(integration)}
+          >
+            <Plug className="h-3.5 w-3.5" />
+            Nova
+          </Button>
+        )}
+      </div>
+    </article>
   );
 };
 

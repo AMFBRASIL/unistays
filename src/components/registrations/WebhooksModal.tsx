@@ -531,6 +531,7 @@ export function WebhooksModal({ open, onOpenChange }: WebhooksModalProps) {
       badgeIcon={Webhook}
       progress={isCreating ? progress : null}
       headerMeta={isCreating ? `Etapa ${currentStep} de ${steps.length} — ${Math.round(progress)}%` : undefined}
+      headerImage="https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?w=1600&q=80"
       sidebar={
         <>
           {isCreating ? (

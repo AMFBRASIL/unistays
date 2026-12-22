@@ -135,9 +135,6 @@ interface NotificationSettings {
   retryAttempts: string;
 }
 
-const HEADER_PATTERN =
-  "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.06'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")";
-
 const wizardSteps = [
   { id: "provider", title: "Provedor", description: "Tipo de serviço", icon: Mail },
   { id: "connection", title: "Conexão", description: "Dados do servidor", icon: Server },
@@ -1796,7 +1793,9 @@ export function SMTPConfigModal({ open, onOpenChange, initialPropertyId }: SMTPC
         <div
           className="relative shrink-0 px-6 py-5 text-white"
           style={{
-            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.97) 0%, rgba(30,41,59,.95) 50%, rgba(12,74,110,.92) 100%), ${HEADER_PATTERN}`,
+            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.90) 0%, rgba(30,41,59,.82) 50%, rgba(12,74,110,.78) 100%), url("https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?w=1600&q=80")`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
           }}
         >
           <div className="flex items-start justify-between gap-4">
