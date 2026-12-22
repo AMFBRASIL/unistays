@@ -10,7 +10,13 @@ import { StorageService } from '@/services/StorageService';
 export type GuestOrderImageSize = 'thumb' | 'preview';
 
 const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
-const FETCH_TIMEOUT_MS = 12000;
+const FETCH_TIMEOUT_MS = 10000;
+const MEMORY_MAX = 100;
+
+type CacheEntry = { buf: Buffer; at: number };
+
+const memoryCache = new Map<string, CacheEntry>();
+const inflight = new Map<string, Promise<Buffer>>();
 
 function uploadRoot(): string {
   const isVercel = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
@@ -25,9 +31,26 @@ function cacheDir(): string {
   return dir;
 }
 
-function cachePath(src: string, size: GuestOrderImageSize): string {
-  const key = crypto.createHash('sha1').update(`${size}:${src}`).digest('hex');
+function cacheKey(src: string, size: GuestOrderImageSize): string {
+  return crypto.createHash('sha1').update(`${size}:${src}`).digest('hex');
+}
+
+function diskCachePath(key: string): string {
   return path.join(cacheDir(), `${key}.jpg`);
+}
+
+function remember(key: string, buf: Buffer): void {
+  memoryCache.set(key, { buf, at: Date.now() });
+  if (memoryCache.size <= MEMORY_MAX) return;
+  const oldest = [...memoryCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+  if (oldest) memoryCache.delete(oldest[0]);
+}
+
+function readMemory(key: string): Buffer | null {
+  const hit = memoryCache.get(key);
+  if (!hit) return null;
+  hit.at = Date.now();
+  return hit.buf;
 }
 
 function requestHost(req: Request): string {
@@ -64,10 +87,13 @@ function localUploadFile(pathname: string): string | null {
   return full;
 }
 
-async function allowedRemoteHost(hostname: string): Promise<boolean> {
+export async function isAllowedGuestOrderImageHost(hostname: string): Promise<boolean> {
   const host = hostname.toLowerCase();
   if (host === 'goodesk.s3.amazonaws.com') return true;
   if (/^goodesk\.s3[.-][a-z0-9-]+\.amazonaws\.com$/.test(host)) return true;
+  if (/^s3[.-][a-z0-9-]+\.amazonaws\.com$/.test(host)) return true;
+  if (host.endsWith('.s3.amazonaws.com')) return true;
+  if (/\.s3[.-][a-z0-9-]+\.amazonaws\.com$/.test(host)) return true;
 
   try {
     const config = await StorageService.getStorageConfig();
@@ -82,6 +108,37 @@ async function allowedRemoteHost(hostname: string): Promise<boolean> {
     /* keep the static allowlist */
   }
   return false;
+}
+
+async function fetchRemote(url: string): Promise<Buffer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: {
+        Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        'User-Agent': 'UnistaysGuestOrderImage/1.0',
+      },
+    });
+    if (!response.ok) throw new AppError('Não foi possível baixar a imagem.', 502);
+    try {
+      const finalHost = new URL(response.url).hostname;
+      if (!(await isAllowedGuestOrderImageHost(finalHost))) {
+        throw new AppError('Origem de imagem não permitida.', 400);
+      }
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+    }
+    const length = Number(response.headers.get('content-length') || 0);
+    if (length > MAX_SOURCE_BYTES) throw new AppError('Imagem grande demais.', 413);
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > MAX_SOURCE_BYTES) throw new AppError('Imagem grande demais.', 413);
+    return buffer;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function readSource(src: string, req: Request): Promise<Buffer> {
@@ -103,51 +160,59 @@ async function readSource(src: string, req: Request): Promise<Buffer> {
   if (parsed.protocol !== 'https:') {
     throw new AppError('URL de imagem inválida.', 400);
   }
-  if (!(await allowedRemoteHost(parsed.hostname))) {
+  if (!(await isAllowedGuestOrderImageHost(parsed.hostname))) {
     throw new AppError('Origem de imagem não permitida.', 400);
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(parsed.toString(), {
-      signal: controller.signal,
-      redirect: 'follow',
-    });
-    if (!response.ok) throw new AppError('Não foi possível baixar a imagem.', 502);
-    try {
-      const finalHost = new URL(response.url).hostname;
-      if (!(await allowedRemoteHost(finalHost))) {
-        throw new AppError('Origem de imagem não permitida.', 400);
-      }
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-    }
-    const length = Number(response.headers.get('content-length') || 0);
-    if (length > MAX_SOURCE_BYTES) throw new AppError('Imagem grande demais.', 413);
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length > MAX_SOURCE_BYTES) throw new AppError('Imagem grande demais.', 413);
-    return buffer;
+    return await fetchRemote(parsed.toString());
   } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw new AppError('Não foi possível baixar a imagem.', 502);
-  } finally {
-    clearTimeout(timer);
+    if (error instanceof AppError && error.statusCode === 400) throw error;
+    // Uma nova tentativa costuma resolver oscilação do S3
+    try {
+      return await fetchRemote(parsed.toString());
+    } catch (retryError) {
+      if (retryError instanceof AppError) throw retryError;
+      throw new AppError('Não foi possível baixar a imagem.', 502);
+    }
   }
 }
 
 async function renderJpeg(source: Buffer, size: GuestOrderImageSize): Promise<Buffer> {
-  const image = sharp(source, { failOn: 'none' }).rotate();
+  const image = sharp(source, { failOn: 'none', sequentialRead: true }).rotate();
   if (size === 'thumb') {
+    // Sem mozjpeg: bem mais rápido no cold start do cardápio
     return image
-      .resize(160, 160, { fit: 'cover', position: 'centre' })
-      .jpeg({ quality: 62, mozjpeg: true })
+      .resize(128, 128, { fit: 'cover', position: 'centre' })
+      .jpeg({ quality: 58, progressive: false, optimizeScans: false })
       .toBuffer();
   }
   return image
     .resize(960, 960, { fit: 'inside', withoutEnlargement: true })
-    .jpeg({ quality: 74, mozjpeg: true })
+    .jpeg({ quality: 74, progressive: true })
     .toBuffer();
+}
+
+async function renderFresh(src: string, size: GuestOrderImageSize, req: Request): Promise<Buffer> {
+  const original = await readSource(src, req);
+  return renderJpeg(original, size);
+}
+
+function normalizeSourceUrl(src: string, req: Request): string {
+  const value = String(src || '').trim();
+  if (!value) return value;
+  const localPath = uploadsPathname(value, req);
+  if (localPath) return localPath;
+  try {
+    if (/^https?:\/\//i.test(value)) {
+      const parsed = new URL(value);
+      parsed.hash = '';
+      return parsed.toString();
+    }
+  } catch {
+    /* keep raw */
+  }
+  return value;
 }
 
 export async function renderGuestOrderImage(
@@ -155,18 +220,79 @@ export async function renderGuestOrderImage(
   size: GuestOrderImageSize,
   req: Request,
 ): Promise<Buffer> {
-  const sourceUrl = String(src || '').trim();
+  const sourceUrl = normalizeSourceUrl(src, req);
   if (!sourceUrl) throw new AppError('Informe a imagem.', 400);
 
-  const cached = cachePath(sourceUrl, size);
-  if (fs.existsSync(cached)) return fs.readFileSync(cached);
+  const key = cacheKey(sourceUrl, size);
+  const mem = readMemory(key);
+  if (mem) return mem;
 
-  const original = await readSource(sourceUrl, req);
-  const rendered = await renderJpeg(original, size);
-  try {
-    fs.writeFileSync(cached, rendered);
-  } catch {
-    /* cache is optional */
+  const disk = diskCachePath(key);
+  if (fs.existsSync(disk)) {
+    try {
+      const buf = fs.readFileSync(disk);
+      remember(key, buf);
+      return buf;
+    } catch {
+      /* regenerate */
+    }
   }
-  return rendered;
+
+  const pending = inflight.get(key);
+  if (pending) return pending;
+
+  const job = (async () => {
+    const rendered = await renderFresh(sourceUrl, size, req);
+    remember(key, rendered);
+    try {
+      fs.writeFileSync(disk, rendered);
+    } catch {
+      /* cache is optional */
+    }
+    return rendered;
+  })().finally(() => {
+    inflight.delete(key);
+  });
+
+  inflight.set(key, job);
+  return job;
+}
+
+/** Aquece miniaturas em background após o menu (não atrasa a resposta JSON). */
+export function warmGuestOrderThumbs(sources: Array<string | null | undefined>, req: Request): void {
+  const unique = [...new Set(sources.map((s) => String(s || '').trim()).filter(Boolean))];
+  if (!unique.length) return;
+
+  const run = async () => {
+    const queue = unique.slice(0, 30);
+    const concurrency = 4;
+    let index = 0;
+    const workers = Array.from({ length: concurrency }, async () => {
+      while (index < queue.length) {
+        const src = queue[index++];
+        try {
+          await renderGuestOrderImage(src, 'thumb', req);
+        } catch {
+          /* ignore warm failures */
+        }
+      }
+    });
+    await Promise.all(workers);
+  };
+
+  setImmediate(() => {
+    void run();
+  });
+}
+
+export async function canRedirectToOriginal(src: string): Promise<string | null> {
+  const value = String(src || '').trim();
+  if (!/^https:\/\//i.test(value)) return null;
+  try {
+    const parsed = new URL(value);
+    if (!(await isAllowedGuestOrderImageHost(parsed.hostname))) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
 }

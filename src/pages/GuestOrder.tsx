@@ -77,41 +77,56 @@ function ProductThumb({
   src,
   fallbackSrc,
   fallback,
+  priority = false,
 }: {
   src?: string | null;
   fallbackSrc?: string | null;
   fallback: ReactNode;
+  priority?: boolean;
 }) {
   const resolved = String(src || "").trim() || null;
   const backup = String(fallbackSrc || "").trim() || null;
   const [current, setCurrent] = useState(resolved);
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     setCurrent(resolved);
     setFailed(false);
+    setLoaded(false);
   }, [resolved]);
 
-  if (!current || failed) return <>{fallback}</>;
+  if (!current || failed) {
+    return <div className="flex h-full w-full items-center justify-center">{fallback}</div>;
+  }
 
   return (
-    <img
-      src={current}
-      alt=""
-      width={64}
-      height={64}
-      loading="eager"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      className="h-full w-full object-cover object-center"
-      onError={() => {
-        if (backup && current !== backup) {
-          setCurrent(backup);
-          return;
-        }
-        setFailed(true);
-      }}
-    />
+    <>
+      {!loaded ? <div className="absolute inset-0 animate-pulse bg-slate-200/80" aria-hidden /> : null}
+      <img
+        src={current}
+        alt=""
+        width={64}
+        height={64}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={priority ? "high" : "low"}
+        referrerPolicy="no-referrer"
+        className={cn(
+          "h-full w-full object-cover object-center transition-opacity duration-300",
+          loaded ? "opacity-100" : "opacity-0",
+        )}
+        onLoad={() => setLoaded(true)}
+        onError={() => {
+          setLoaded(false);
+          if (backup && current !== backup) {
+            setCurrent(backup);
+            return;
+          }
+          setFailed(true);
+        }}
+      />
+    </>
   );
 }
 
@@ -1514,6 +1529,7 @@ export default function GuestOrder() {
                       <ProductThumb
                         src={menuImageUrl(p.image, "thumb")}
                         fallbackSrc={originalSrc}
+                        priority={idx < 8}
                         fallback={
                           p.bucket === "bebidas" ? (
                             <Beer className="h-8 w-8 text-teal-600/40" />
@@ -1524,7 +1540,7 @@ export default function GuestOrder() {
                       />
                     );
                     const frameClass =
-                      "m-2.5 flex h-16 w-16 shrink-0 items-center justify-center self-center overflow-hidden rounded-xl bg-gradient-to-br from-teal-50 to-amber-50";
+                      "relative m-2.5 flex h-16 w-16 shrink-0 items-center justify-center self-center overflow-hidden rounded-xl bg-gradient-to-br from-teal-50 to-amber-50";
                     if (!previewSrc) {
                       return <div className={frameClass}>{thumb}</div>;
                     }
@@ -1539,7 +1555,7 @@ export default function GuestOrder() {
                           })
                         }
                         aria-label={`Ampliar foto de ${p.name}`}
-                        className={`${frameClass} relative active:scale-[0.98]`}
+                        className={`${frameClass} active:scale-[0.98]`}
                       >
                         {thumb}
                       </button>

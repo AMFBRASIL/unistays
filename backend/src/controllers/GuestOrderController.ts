@@ -13,7 +13,12 @@ import { Reservation, ReservationStatus } from '@/entities/Reservation.entity';
 import { ensureGuestOrderSchema } from '@/services/ensureGuestOrderSchema';
 import { IAService } from '@/services/IAService';
 import { StorageService } from '@/services/StorageService';
-import { renderGuestOrderImage, type GuestOrderImageSize } from '@/services/guestOrderImage';
+import {
+  canRedirectToOriginal,
+  renderGuestOrderImage,
+  warmGuestOrderThumbs,
+  type GuestOrderImageSize,
+} from '@/services/guestOrderImage';
 import type { GuestAuthRequest } from '@/middlewares/guestAuth.middleware';
 
 type OrderItemInput = { productId: number; quantity: number };
@@ -147,15 +152,26 @@ export class GuestOrderController {
 
   /** GET /public-orders/image?src=&size=thumb|preview — miniatura do cardápio */
   async getImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    const src = String(req.query.src || '').trim();
     try {
-      const src = String(req.query.src || '').trim();
       const size: GuestOrderImageSize = String(req.query.size || '') === 'preview' ? 'preview' : 'thumb';
       const image = await renderGuestOrderImage(src, size, req);
       res.setHeader('Content-Type', 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.send(image);
     } catch (error) {
+      // Se o resize falhar, ainda tenta servir a original para o <img> não ficar vazio
+      try {
+        const redirectTo = await canRedirectToOriginal(src);
+        if (redirectTo) {
+          res.setHeader('Cache-Control', 'public, max-age=300');
+          res.redirect(302, redirectTo);
+          return;
+        }
+      } catch {
+        /* fall through */
+      }
       next(error);
     }
   }
@@ -264,6 +280,12 @@ export class GuestOrderController {
       }
 
       const paymentOptions = await PaymentService.getSystemCheckoutOptions();
+
+      // Pré-aquece thumbs enquanto o app monta a tela (não atrasa o JSON)
+      warmGuestOrderThumbs(
+        menu.map((p: { image?: string | null }) => p.image),
+        req,
+      );
 
       res.json({
         success: true,
