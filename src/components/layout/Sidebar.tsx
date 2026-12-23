@@ -6,6 +6,7 @@ import * as LucideIcons from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { UserAvatar } from "@/components/users/UserAvatar";
 
 // Icons used in fixed UI elements
 const { Layers, ChevronLeft, ChevronRight, ChevronDown, Bell, HelpCircle, LogOut } = LucideIcons;
@@ -336,9 +337,12 @@ export function Sidebar({
             <HelpCircle className="w-4 h-4" />
           </Button>
           <div className="flex-1 flex items-center justify-center px-1">
-            <div className="w-8 h-8 rounded-full bg-gradient-primary flex items-center justify-center text-xs font-semibold text-primary-foreground" title={user?.name || "Usuário"}>
-              {user?.name ? user.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() : "?"}
-            </div>
+            <UserAvatar
+              name={user?.name}
+              avatar={user?.avatar}
+              className="h-8 w-8"
+              fallbackClassName="bg-gradient-primary text-[11px] text-primary-foreground"
+            />
           </div>
           <Button
             variant="ghost"

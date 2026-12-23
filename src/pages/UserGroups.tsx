@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { NewGroupModal } from "@/components/usergroups/NewGroupModal";
 import { PageManagementModal } from "@/components/usergroups/PageManagementModal";
 import { api } from "@/lib/api";
+import { UserAvatar } from "@/components/users/UserAvatar";
 import { toast } from "sonner";
 import {
   Users,
@@ -685,9 +686,7 @@ const UserGroups = () => {
                         <div className="flex flex-wrap gap-2">
                           {selectedGroupData.users.map((user: any) => (
                             <div key={user.id} className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 border border-border/50 text-sm">
-                              <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center text-xs font-medium text-primary">
-                                {user.avatar || (user.name || '').charAt(0).toUpperCase()}
-                              </div>
+                              <UserAvatar name={user.name} avatar={user.avatar} className="h-6 w-6" fallbackClassName="text-[10px]" />
                               <span>{user.name}</span>
                               <Button
                                 size="icon"

@@ -5,6 +5,7 @@ import { hashPassword, comparePassword } from '@/utils/bcrypt';
 import { generateToken, generateRefreshToken } from '@/utils/jwt';
 import { AppError } from '@/middlewares/error.middleware';
 import { RegisterInput, LoginInput } from '@/validators/auth.validator';
+import { StorageService } from '@/services/StorageService';
 
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -82,7 +83,7 @@ export class AuthController {
             uuid: user.uuid ?? fullUser?.uuid,
             email: user.email,
             name: user.name,
-            avatar: user.avatar ?? null,
+            avatar: await StorageService.toPublicUrl(user.avatar),
             group: fullUser?.group ?? null,
             properties: fullUser?.properties ?? [],
             permissions,
@@ -183,7 +184,7 @@ export class AuthController {
             email: user.email,
             name: user.name,
             // role: user.role,
-            avatar: user.avatar,
+            avatar: await StorageService.toPublicUrl(user.avatar),
 
             group: user.group,
             properties: user.properties,

@@ -11,6 +11,7 @@ router.post(
   controller.channexWebhook.bind(controller),
 );
 
+router.post('/selfmart/test', authenticate, controller.testSelfmart.bind(controller));
 router.get('/providers', authenticate, controller.listProviders.bind(controller));
 router.get('/connections', authenticate, controller.listConnections.bind(controller));
 router.get('/connections/:id(\\d+)', authenticate, controller.getConnection.bind(controller));

@@ -1,34 +1,26 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Switch } from "@/components/ui/switch";
-import { 
-  User, 
-  Mail, 
-  Phone, 
-  Calendar, 
-  Shield, 
-  Bell, 
-  Key,
+import {
+  Calendar,
   Camera,
-  Edit,
-  Save,
+  CheckCircle2,
   Clock,
-  Activity,
-  LogOut,
-  Smartphone,
-  Globe,
-  Lock,
-  Loader2
+  Edit,
+  Loader2,
+  Mail,
+  Phone,
+  Shield,
+  User,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
+import { persistUploadUrl, resolveMediaUrl } from "@/lib/mediaUrl";
+import { INTEGRATION_HEADER_IMAGE } from "@/components/integrations/integrationUi";
+import { UserAvatar } from "@/components/users/UserAvatar";
+import { EditProfileModal, type ProfileEditData } from "@/components/users/EditProfileModal";
 
 interface UserProfileData {
   id: number;
@@ -37,7 +29,8 @@ interface UserProfileData {
   name: string;
   phone: string | null;
   avatar: string | null;
-  role: string;
+  role?: string;
+  group?: { id: number; name: string } | null;
   status: string;
   emailVerified: boolean;
   twoFactorEnabled: boolean;
@@ -47,38 +40,30 @@ interface UserProfileData {
 
 const UserProfile = () => {
   const { refreshUser } = useAuth();
-  const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [userData, setUserData] = useState<UserProfileData | null>(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    phone: '',
-  });
 
-  // Carregar dados do perfil
   useEffect(() => {
     const loadProfile = async () => {
       try {
         setIsLoading(true);
         const response = await api.getProfile();
-        
+
         if (response.success && response.data) {
-          const profileData = response.data.user || response.data;
+          const profileData = (response.data as { user?: UserProfileData }).user || (response.data as UserProfileData);
           setUserData(profileData);
-          setFormData({
-            name: profileData.name || '',
-            phone: profileData.phone || '',
-          });
         } else {
-          toast.error('Erro ao carregar perfil', {
-            description: response.error?.message || 'Não foi possível carregar os dados do perfil',
+          toast.error("Erro ao carregar perfil", {
+            description: response.error?.message || "Não foi possível carregar os dados do perfil",
           });
         }
       } catch (error) {
-        console.error('Erro ao carregar perfil:', error);
-        toast.error('Erro ao carregar perfil', {
-          description: 'Erro de conexão com o servidor',
+        console.error("Erro ao carregar perfil:", error);
+        toast.error("Erro ao carregar perfil", {
+          description: "Erro de conexão com o servidor",
         });
       } finally {
         setIsLoading(false);
@@ -88,131 +73,94 @@ const UserProfile = () => {
     loadProfile();
   }, []);
 
-  // Função para salvar perfil
-  const handleSave = async () => {
-    // Validação
-    if (!formData.name.trim()) {
-      toast.error('Nome é obrigatório', {
-        description: 'Por favor, preencha o nome',
-      });
+  const applyProfileUpdate = async (updated: Partial<UserProfileData>) => {
+    setUserData((current) => (current ? { ...current, ...updated } : current));
+    await refreshUser();
+  };
+
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Use uma imagem JPEG, PNG ou WEBP");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("A foto deve ter no máximo 5 MB");
       return;
     }
 
     try {
-      setIsSaving(true);
-      const response = await api.updateProfile({
-        name: formData.name.trim(),
-        phone: formData.phone.trim() || null,
-      });
-
+      setIsUploadingPhoto(true);
+      const uploadResponse = await api.uploadImage(file, "users");
+      if (!uploadResponse.success || !uploadResponse.data?.url) {
+        toast.error(uploadResponse.error?.message || "Não foi possível enviar a foto");
+        return;
+      }
+      const avatarUrl = persistUploadUrl(uploadResponse.data);
+      const response = await api.updateProfile({ avatar: avatarUrl });
       if (response.success && response.data) {
-        const updatedData = response.data.user || response.data;
-        setUserData({
-          ...userData,
-          ...updatedData,
-        });
-        setIsEditing(false);
-        await refreshUser(); // Atualizar contexto
-        toast.success('Perfil atualizado com sucesso!');
+        const updatedData = (response.data as { user?: UserProfileData }).user || (response.data as UserProfileData);
+        await applyProfileUpdate({ ...updatedData, avatar: updatedData.avatar || avatarUrl });
+        toast.success("Foto de perfil atualizada");
       } else {
-        toast.error('Erro ao atualizar perfil', {
-          description: response.error?.message || 'Não foi possível atualizar o perfil',
-        });
+        toast.error(response.error?.message || "Não foi possível salvar a foto");
       }
     } catch (error) {
-      console.error('Erro ao salvar perfil:', error);
-      toast.error('Erro ao atualizar perfil', {
-        description: 'Erro de conexão com o servidor',
-      });
+      console.error("Erro ao atualizar foto:", error);
+      toast.error("Erro ao atualizar a foto de perfil");
     } finally {
-      setIsSaving(false);
+      setIsUploadingPhoto(false);
     }
   };
 
-  // Função para cancelar edição
-  const handleCancel = () => {
-    if (userData) {
-      setFormData({
-        name: userData.name || '',
-        phone: userData.phone || '',
-      });
-    }
-    setIsEditing(false);
-  };
-
-  // Função para formatar data
   const formatDate = (date: Date | string | null): string => {
-    if (!date) return 'N/A';
-    const dateObj = typeof date === 'string' ? new Date(date) : date;
-    return new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
+    if (!date) return "N/A";
+    const dateObj = typeof date === "string" ? new Date(date) : date;
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
     }).format(dateObj);
   };
 
-  // Função para formatar data relativa
   const formatRelativeTime = (date: Date | string | null): string => {
-    if (!date) return 'Nunca';
-    const dateObj = typeof date === 'string' ? new Date(date) : date;
-    const now = new Date();
-    const diffInMs = now.getTime() - dateObj.getTime();
+    if (!date) return "Nunca";
+    const dateObj = typeof date === "string" ? new Date(date) : date;
+    const diffInMs = Date.now() - dateObj.getTime();
     const diffInMinutes = Math.floor(diffInMs / 60000);
     const diffInHours = Math.floor(diffInMinutes / 60);
     const diffInDays = Math.floor(diffInHours / 24);
 
-    if (diffInMinutes < 1) return 'Agora';
+    if (diffInMinutes < 1) return "Agora";
     if (diffInMinutes < 60) return `Há ${diffInMinutes} min`;
     if (diffInHours < 24) return `Há ${diffInHours} h`;
     if (diffInDays < 7) return `Há ${diffInDays} dias`;
     return formatDate(dateObj);
   };
 
-  // Função para obter iniciais do nome
-  const getInitials = (name: string): string => {
-    if (!name) return '?';
-    const parts = name.trim().split(' ');
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.substring(0, 2).toUpperCase();
-  };
-
-  // Função para obter label do role
-  const getRoleLabel = (role: string): string => {
-    const roleLabels: Record<string, string> = {
-      super_admin: 'Super Admin',
-      admin: 'Administrador',
-      manager: 'Gerente',
-      receptionist: 'Recepcionista',
-      housekeeping: 'Limpeza',
-      accountant: 'Contador',
-      viewer: 'Visualizador',
+  const statusLabel = userData?.status === "active" ? "Ativo" : userData?.status === "inactive" ? "Inativo" : "Suspenso";
+  const groupName = userData?.group?.name || "Sem grupo";
+  const editProfile = useMemo<ProfileEditData | null>(() => {
+    if (!userData) return null;
+    return {
+      name: userData.name,
+      email: userData.email,
+      phone: userData.phone,
+      avatar: userData.avatar,
+      groupName,
+      status: userData.status,
     };
-    return roleLabels[role] || role;
-  };
-
-  // Dados mockados (podem ser substituídos por dados reais futuramente)
-  const userActivities = [
-    { action: "Login realizado", time: "Há 5 minutos", device: "Chrome - Windows" },
-    { action: "Reserva #1234 criada", time: "Há 2 horas", device: "Chrome - Windows" },
-    { action: "Check-in processado", time: "Há 4 horas", device: "App Mobile" },
-    { action: "Configurações alteradas", time: "Ontem, 15:30", device: "Chrome - Windows" },
-    { action: "Relatório exportado", time: "Ontem, 10:15", device: "Chrome - Windows" },
-  ];
-
-  const activeSessions = [
-    { device: "Chrome - Windows 11", location: "São Paulo, BR", current: true, lastActive: "Agora" },
-    { device: "Safari - iPhone 14", location: "São Paulo, BR", current: false, lastActive: "Há 2 horas" },
-  ];
+  }, [userData, groupName]);
 
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
+        <div className="flex min-h-[400px] items-center justify-center">
           <div className="flex flex-col items-center gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-muted-foreground">Carregando perfil...</p>
+            <Loader2 className="h-8 w-8 animate-spin text-slate-500" />
+            <p className="text-slate-500">Carregando perfil...</p>
           </div>
         </div>
       </DashboardLayout>
@@ -222,12 +170,8 @@ const UserProfile = () => {
   if (!userData) {
     return (
       <DashboardLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Card className="p-8">
-            <CardContent className="text-center">
-              <p className="text-muted-foreground">Erro ao carregar dados do perfil</p>
-            </CardContent>
-          </Card>
+        <div className="flex min-h-[400px] items-center justify-center">
+          <p className="text-slate-500">Erro ao carregar dados do perfil</p>
         </div>
       </DashboardLayout>
     );
@@ -235,412 +179,161 @@ const UserProfile = () => {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Header com foto de capa */}
-          <div className="relative">
-            <div className="h-48 bg-gradient-to-r from-primary/20 via-primary/10 to-accent/20 rounded-xl overflow-hidden">
-              <div className="absolute inset-0 opacity-50" />
-          </div>
-          
-          {/* Avatar e info principal */}
-          <div className="absolute -bottom-16 left-8 flex items-end gap-6">
-            <div className="relative">
-              {userData.avatar ? (
-                <div className="w-32 h-32 rounded-2xl overflow-hidden border-4 border-background shadow-xl">
-                  <img src={userData.avatar} alt={userData.name} className="w-full h-full object-cover" />
-                </div>
-              ) : (
-                <div className="w-32 h-32 rounded-2xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center text-4xl font-bold text-primary-foreground border-4 border-background shadow-xl">
-                  {getInitials(userData.name)}
-                </div>
-              )}
-              <button 
-                className="absolute -bottom-2 -right-2 p-2 bg-primary rounded-full text-primary-foreground hover:bg-primary/90 transition-colors shadow-lg"
-                disabled={!isEditing}
-              >
-                <Camera className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="mb-4">
-              <h1 className="text-2xl font-bold text-foreground">{userData.name}</h1>
-              <p className="text-muted-foreground">{getRoleLabel(userData.role)}</p>
-              <div className="flex items-center gap-2 mt-2">
-                <Badge 
-                  className={userData.status === 'active' 
-                    ? "bg-green-500/10 text-green-500 border-green-500/20" 
-                    : userData.status === 'inactive'
-                    ? "bg-gray-500/10 text-gray-500 border-gray-500/20"
-                    : "bg-red-500/10 text-red-500 border-red-500/20"
-                  }
-                >
-                  {userData.status === 'active' ? 'Ativo' : userData.status === 'inactive' ? 'Inativo' : 'Suspenso'}
-                </Badge>
-                <Badge variant="outline" className="border-primary/30 text-primary">
-                  {getRoleLabel(userData.role)}
-                </Badge>
-              </div>
-            </div>
-          </div>
-
-          {/* Botão de editar */}
-          <div className="absolute top-4 right-4">
-            {isEditing ? (
-              <div className="flex gap-2">
-                <Button 
-                  variant="outline"
-                  onClick={handleCancel}
-                  disabled={isSaving}
-                  className="gap-2"
-                >
-                  Cancelar
-                </Button>
-                <Button 
-                  onClick={handleSave}
-                  disabled={isSaving}
-                  className="gap-2"
-                >
-                  {isSaving ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Salvando...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-4 w-4" />
-                      Salvar
-                    </>
-                  )}
-                </Button>
-              </div>
-            ) : (
-              <Button 
-                variant="outline" 
-                onClick={() => setIsEditing(true)}
-                className="gap-2"
-              >
-                <Edit className="h-4 w-4" />
-                Editar Perfil
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Espaço para o avatar */}
-        <div className="h-12" />
-
-        {/* Stats cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card className="bg-card/50 backdrop-blur border-border/50">
-            <CardContent className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-blue-500/10">
-                <Calendar className="h-5 w-5 text-blue-500" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Membro desde</p>
-                <p className="font-semibold">{formatDate(userData.createdAt)}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur border-border/50">
-            <CardContent className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-green-500/10">
-                <Mail className="h-5 w-5 text-green-500" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Email</p>
-                <p className="font-semibold text-xs truncate">{userData.emailVerified ? 'Verificado' : 'Não verificado'}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur border-border/50">
-            <CardContent className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-purple-500/10">
-                <Clock className="h-5 w-5 text-purple-500" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Último acesso</p>
-                <p className="font-semibold">{formatRelativeTime(userData.lastLogin)}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur border-border/50">
-            <CardContent className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-amber-500/10">
-                <Shield className="h-5 w-5 text-amber-500" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">2FA</p>
-                <p className="font-semibold">{userData.twoFactorEnabled ? 'Ativado' : 'Desativado'}</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Tabs de conteúdo */}
-        <Tabs defaultValue="info" className="space-y-6">
-          <TabsList className="bg-muted/50 p-1">
-            <TabsTrigger value="info" className="gap-2">
-              <User className="h-4 w-4" />
-              Informações
-            </TabsTrigger>
-            <TabsTrigger value="security" className="gap-2">
-              <Shield className="h-4 w-4" />
-              Segurança
-            </TabsTrigger>
-            <TabsTrigger value="notifications" className="gap-2">
-              <Bell className="h-4 w-4" />
-              Notificações
-            </TabsTrigger>
-            <TabsTrigger value="activity" className="gap-2">
-              <Activity className="h-4 w-4" />
-              Atividade
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="info" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card className="bg-card/50 backdrop-blur border-border/50">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <User className="h-5 w-5 text-primary" />
-                    Dados Pessoais
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>Nome Completo</Label>
-                    <Input 
-                      value={formData.name} 
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      disabled={!isEditing} 
+      <div className="space-y-5 pb-8">
+        <div
+          className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-white shadow-xl"
+          style={{
+            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.92) 0%, rgba(15,23,42,.78) 48%, rgba(12,74,110,.72) 100%), url("${INTEGRATION_HEADER_IMAGE}")`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+          }}
+        >
+          <div className="relative space-y-5 p-5 sm:p-7">
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="relative w-fit">
+                  {resolveMediaUrl(userData.avatar) ? (
+                    <img
+                      src={resolveMediaUrl(userData.avatar)}
+                      alt={userData.name}
+                      className="h-24 w-24 rounded-3xl object-cover ring-4 ring-white/15 sm:h-28 sm:w-28"
                     />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Email</Label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input 
-                        value={userData.email} 
-                        disabled 
-                        className="pl-10 bg-muted" 
-                      />
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      O email não pode ser alterado
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Telefone</Label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input 
-                        value={formData.phone} 
-                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                        disabled={!isEditing} 
-                        className="pl-10" 
-                        placeholder="(00) 00000-0000"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>UUID</Label>
-                    <Input value={userData.uuid} disabled className="bg-muted text-xs font-mono" />
-                    <p className="text-xs text-muted-foreground">
-                      Identificador único do usuário
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-card/50 backdrop-blur border-border/50">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Shield className="h-5 w-5 text-primary" />
-                    Informações da Conta
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>Role</Label>
-                    <Input value={getRoleLabel(userData.role)} disabled className="bg-muted" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Status</Label>
-                    <Input value={userData.status === 'active' ? 'Ativo' : userData.status === 'inactive' ? 'Inativo' : 'Suspenso'} disabled className="bg-muted" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Email Verificado</Label>
-                    <Input value={userData.emailVerified ? 'Sim' : 'Não'} disabled className="bg-muted" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Data de Criação</Label>
-                    <Input value={formatDate(userData.createdAt)} disabled className="bg-muted" />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="security" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card className="bg-card/50 backdrop-blur border-border/50">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Key className="h-5 w-5 text-primary" />
-                    Alterar Senha
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>Senha Atual</Label>
-                    <Input type="password" placeholder="••••••••" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Nova Senha</Label>
-                    <Input type="password" placeholder="••••••••" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Confirmar Nova Senha</Label>
-                    <Input type="password" placeholder="••••••••" />
-                  </div>
-                  <Button className="w-full">Alterar Senha</Button>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-card/50 backdrop-blur border-border/50">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Lock className="h-5 w-5 text-primary" />
-                    Autenticação em Duas Etapas
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className={`flex items-center justify-between p-4 rounded-lg border ${
-                    userData.twoFactorEnabled 
-                      ? 'bg-green-500/10 border-green-500/20' 
-                      : 'bg-muted/50 border-border'
-                  }`}>
-                    <div className="flex items-center gap-3">
-                      <Shield className={`h-5 w-5 ${userData.twoFactorEnabled ? 'text-green-500' : 'text-muted-foreground'}`} />
-                      <div>
-                        <p className="font-medium">
-                          {userData.twoFactorEnabled ? '2FA Ativado' : '2FA Desativado'}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {userData.twoFactorEnabled 
-                            ? 'Via aplicativo autenticador' 
-                            : 'Autenticação em duas etapas não está ativada'}
-                        </p>
-                      </div>
-                    </div>
-                    <Switch checked={userData.twoFactorEnabled} disabled />
-                  </div>
-                  <Button variant="outline" className="w-full" disabled>
-                    {userData.twoFactorEnabled ? 'Reconfigurar 2FA' : 'Ativar 2FA'} 
-                    <span className="ml-2 text-xs text-muted-foreground">(Em breve)</span>
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-card/50 backdrop-blur border-border/50 lg:col-span-2">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Smartphone className="h-5 w-5 text-primary" />
-                    Sessões Ativas
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {activeSessions.map((session, index) => (
-                      <div key={index} className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
-                        <div className="flex items-center gap-4">
-                          <div className={`p-2 rounded-lg ${session.current ? 'bg-green-500/10' : 'bg-muted'}`}>
-                            <Globe className={`h-5 w-5 ${session.current ? 'text-green-500' : 'text-muted-foreground'}`} />
-                          </div>
-                          <div>
-                            <p className="font-medium">{session.device}</p>
-                            <p className="text-sm text-muted-foreground">{session.location}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-4">
-                          <div className="text-right">
-                            {session.current && <Badge className="bg-green-500/10 text-green-500 border-green-500/20">Sessão atual</Badge>}
-                            <p className="text-sm text-muted-foreground mt-1">{session.lastActive}</p>
-                          </div>
-                          {!session.current && (
-                            <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive">
-                              <LogOut className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="notifications" className="space-y-6">
-            <Card className="bg-card/50 backdrop-blur border-border/50">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Bell className="h-5 w-5 text-primary" />
-                  Preferências de Notificação
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {[
-                  { title: "Novas Reservas", description: "Receba alertas de novas reservas", enabled: true },
-                  { title: "Check-ins", description: "Notificações de check-ins pendentes", enabled: true },
-                  { title: "Check-outs", description: "Alertas de check-outs do dia", enabled: true },
-                  { title: "Relatórios", description: "Relatórios diários e semanais", enabled: false },
-                  { title: "Atualizações do Sistema", description: "Novidades e atualizações", enabled: true },
-                  { title: "Marketing", description: "Dicas e ofertas especiais", enabled: false },
-                ].map((item, index) => (
-                  <div key={index} className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
-                    <div>
-                      <p className="font-medium">{item.title}</p>
-                      <p className="text-sm text-muted-foreground">{item.description}</p>
-                    </div>
-                    <Switch defaultChecked={item.enabled} />
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="activity" className="space-y-6">
-            <Card className="bg-card/50 backdrop-blur border-border/50">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Activity className="h-5 w-5 text-primary" />
-                  Histórico de Atividades
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {userActivities.map((activity, index) => (
-                    <div key={index} className="flex items-start gap-4 p-4 bg-muted/30 rounded-lg">
-                      <div className="p-2 rounded-lg bg-primary/10">
-                        <Activity className="h-4 w-4 text-primary" />
-                      </div>
-                      <div className="flex-1">
-                        <p className="font-medium">{activity.action}</p>
-                        <div className="flex items-center gap-4 mt-1">
-                          <span className="text-sm text-muted-foreground">{activity.time}</span>
-                          <span className="text-sm text-muted-foreground">•</span>
-                          <span className="text-sm text-muted-foreground">{activity.device}</span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                  ) : (
+                    <UserAvatar
+                      name={userData.name}
+                      avatar={null}
+                      className="h-24 w-24 rounded-3xl ring-4 ring-white/15 sm:h-28 sm:w-28"
+                      fallbackClassName="rounded-3xl bg-white/10 text-2xl text-white"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="absolute -bottom-2 -right-2 rounded-full bg-white p-2 text-slate-900 shadow-lg disabled:opacity-60"
+                    disabled={isUploadingPhoto}
+                    onClick={() => photoInputRef.current?.click()}
+                    aria-label="Alterar foto de perfil"
+                  >
+                    {isUploadingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+                  </button>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handlePhotoChange}
+                  />
                 </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+                <div>
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-100">
+                    Conta · perfil
+                  </span>
+                  <h1 className="mt-3 text-3xl font-extrabold tracking-tight">{userData.name}</h1>
+                  <p className="mt-1 text-sm text-slate-300">{userData.email}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Badge className="border-white/15 bg-white/10 text-white hover:bg-white/10">{groupName}</Badge>
+                    <Badge className="border-emerald-300/30 bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/15">
+                      {statusLabel}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+              <Button className="h-11 gap-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100" onClick={() => setEditOpen(true)}>
+                <Edit className="h-4 w-4" />
+                Editar perfil
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {[
+                { label: "Membro desde", value: formatDate(userData.createdAt), icon: Calendar },
+                { label: "Último acesso", value: formatRelativeTime(userData.lastLogin), icon: Clock },
+                { label: "E-mail", value: userData.emailVerified ? "Verificado" : "Pendente", icon: Mail },
+                { label: "2FA", value: userData.twoFactorEnabled ? "Ativado" : "Desativado", icon: Shield },
+              ].map((kpi) => (
+                <div key={kpi.label} className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3">
+                  <div className="flex items-center gap-2 text-slate-300">
+                    <kpi.icon className="h-4 w-4" />
+                    <p className="text-[10px] uppercase tracking-wider">{kpi.label}</p>
+                  </div>
+                  <p className="mt-1 text-sm font-bold leading-snug sm:text-base">{kpi.value}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2">
+              <div className="rounded-xl bg-slate-900 p-2 text-white">
+                <User className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="font-semibold text-slate-900">Dados pessoais</h2>
+                <p className="text-sm text-slate-500">Informações visíveis na sua conta</p>
+              </div>
+            </div>
+            <div className="space-y-3">
+              {[
+                { label: "Nome completo", value: userData.name, icon: User },
+                { label: "E-mail", value: userData.email, icon: Mail },
+                { label: "Telefone", value: userData.phone || "Não informado", icon: Phone },
+              ].map((item) => (
+                <div key={item.label} className="flex items-start gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-3">
+                  <item.icon className="mt-0.5 h-4 w-4 text-slate-400" />
+                  <div className="min-w-0">
+                    <p className="text-xs uppercase tracking-wide text-slate-400">{item.label}</p>
+                    <p className="break-words font-medium text-slate-900">{item.value}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex items-center gap-2">
+              <div className="rounded-xl bg-slate-900 p-2 text-white">
+                <Shield className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="font-semibold text-slate-900">Conta e acesso</h2>
+                <p className="text-sm text-slate-500">Grupo, status e segurança da sessão</p>
+              </div>
+            </div>
+            <div className="space-y-3">
+              {[
+                { label: "Grupo", value: groupName },
+                { label: "Status", value: statusLabel },
+                { label: "E-mail verificado", value: userData.emailVerified ? "Sim" : "Não" },
+                { label: "Autenticação em duas etapas", value: userData.twoFactorEnabled ? "Ativada" : "Desativada" },
+                { label: "Identificador", value: userData.uuid },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-3">
+                  <p className="text-sm text-slate-500">{item.label}</p>
+                  <p className="max-w-[60%] break-words text-right text-sm font-medium text-slate-900">{item.value}</p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              Use Editar perfil para atualizar nome, telefone, foto e senha. O e-mail e o grupo são definidos pela administração.
+            </div>
+          </section>
+        </div>
       </div>
+
+      <EditProfileModal
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        profile={editProfile}
+        onSaved={(updated) => {
+          void applyProfileUpdate({
+            name: updated.name,
+            phone: updated.phone,
+            avatar: updated.avatar,
+          });
+        }}
+      />
     </DashboardLayout>
   );
 };

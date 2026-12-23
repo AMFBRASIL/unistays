@@ -11,7 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { NewReservationModal } from "@/components/reservations/NewReservationModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -242,6 +243,9 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="relative h-10 w-10 rounded-full">
                 <Avatar className="h-10 w-10">
+                  {resolveMediaUrl(user?.avatar) ? (
+                    <AvatarImage src={resolveMediaUrl(user?.avatar)} alt={user?.name || "Usuário"} className="object-cover" />
+                  ) : null}
                   <AvatarFallback className="bg-gradient-primary text-primary-foreground">
                     {user?.name
                       ? user.name

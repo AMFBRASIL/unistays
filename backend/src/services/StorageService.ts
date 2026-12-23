@@ -147,6 +147,50 @@ export class StorageService {
   }
 
   /**
+   * Converte o caminho salvo no banco em URL pública utilizável pelo frontend.
+   * Uploads S3 devolvem `/pasta/arquivo`; o arquivo em si fica no bucket.
+   */
+  static resolvePublicUrl(storedUrl: string | null | undefined, storageConfig?: StorageConfig | null): string | null {
+    if (!storedUrl) return null;
+    const value = storedUrl.trim();
+    if (!value) return null;
+    if (/^https?:\/\//i.test(value) || value.startsWith('data:') || value.startsWith('blob:')) {
+      return value;
+    }
+
+    const key = value.replace(/^\/+/, '');
+    const provider = storageConfig?.provider;
+
+    if (provider === 's3' || provider === 'digitalocean' || provider === 'cloudflare') {
+      if (storageConfig?.cdnUrl) {
+        return `${storageConfig.cdnUrl.replace(/\/+$/, '')}/${key}`;
+      }
+      if (provider === 's3') {
+        const bucket = storageConfig?.s3Bucket;
+        const region = storageConfig?.s3Region || 'us-east-1';
+        if (bucket) {
+          return region === 'us-east-1'
+            ? `https://${bucket}.s3.amazonaws.com/${key}`
+            : `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
+        }
+      }
+      const endpoint = storageConfig?.s3Endpoint || storageConfig?.doEndpoint || storageConfig?.cfEndpoint;
+      if (endpoint) {
+        return `${endpoint.replace(/\/+$/, '')}/${key}`;
+      }
+    }
+
+    if (value.startsWith('/uploads/')) return value;
+    if (value.startsWith('/')) return `/uploads${value}`;
+    return `/uploads/${key}`;
+  }
+
+  static async toPublicUrl(storedUrl: string | null | undefined): Promise<string | null> {
+    const config = await this.getStorageConfig();
+    return this.resolvePublicUrl(storedUrl, config);
+  }
+
+  /**
    * Upload de arquivo usando a configuração de armazenamento cadastrada
    * @param file Arquivo do multer
    * @param req Request do Express

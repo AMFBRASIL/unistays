@@ -272,6 +272,13 @@ class ApiClient {
     });
   }
 
+  async changeProfilePassword(data: { currentPassword: string; newPassword: string }): Promise<ApiResponse<{ message?: string }>> {
+    return this.request<{ message?: string }>('/users/profile/password', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
   async getUsers(): Promise<ApiResponse<{ users: UserProfile[] }>> {
     return this.request<{ users: UserProfile[] }>('/users', {
       method: 'GET',
@@ -300,7 +307,7 @@ class ApiClient {
     });
   }
 
-  async updateUser(id: number, data: Partial<UserProfile>): Promise<ApiResponse<UserProfile>> {
+  async updateUser(id: number, data: Partial<UserProfile> & { password?: string | null }): Promise<ApiResponse<UserProfile>> {
     return this.request<UserProfile>(`/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
@@ -2431,6 +2438,24 @@ class ApiClient {
   }>> {
     return this.request(`/integrations/connections/${id}/test`, {
       method: 'POST',
+    });
+  }
+
+  async testSelfmartConnection(data: {
+    baseUrl: string;
+    apiToken: string;
+  }): Promise<ApiResponse<{
+    reachable: boolean;
+    authenticated: boolean;
+    ok: boolean;
+    status: number | null;
+    latencyMs: number;
+    endpoint: string;
+    message: string;
+  }>> {
+    return this.request('/integrations/selfmart/test', {
+      method: 'POST',
+      body: JSON.stringify(data),
     });
   }
 

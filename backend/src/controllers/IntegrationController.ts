@@ -2,6 +2,7 @@ import { Response, NextFunction, Request } from 'express';
 import { AuthRequest } from '@/middlewares/auth.middleware';
 import { AppError } from '@/middlewares/error.middleware';
 import { IntegrationService } from '@/services/integrations';
+import { testSelfmartConnection } from '@/services/selfmartConnectionTest';
 
 export class IntegrationController {
   async listProviders(req: AuthRequest, res: Response, next: NextFunction) {
@@ -302,6 +303,19 @@ export class IntegrationController {
       if (!reservationId) throw new AppError('ID da reserva inválido', 400);
       const data = await IntegrationService.getChannelManagerFlow(reservationId);
       res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Authenticated — testa URL + token Bearer da Selfmart no servidor. */
+  async testSelfmart(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await testSelfmartConnection({
+        baseUrl: String(req.body?.baseUrl || ''),
+        apiToken: String(req.body?.apiToken || ''),
+      });
+      res.json({ success: true, data: result });
     } catch (error) {
       next(error);
     }
