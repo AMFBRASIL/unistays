@@ -604,7 +604,7 @@ const Integrations = () => {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-7xl space-y-5 pb-8">
+      <div className="w-full space-y-5 pb-8">
         <div
           className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-white shadow-xl"
           style={{
@@ -619,22 +619,22 @@ const Integrations = () => {
                 <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-100">
                   Gestão · conexões
                 </span>
-                <h1 className="mt-3 text-3xl font-extrabold tracking-tight">Integrações</h1>
-                <p className="mt-1 max-w-xl text-sm text-slate-300">
+                <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">Integrações</h1>
+                <p className="mt-1 max-w-2xl text-sm text-slate-300">
                   Conecte o PMS aos canais, pagamentos e serviços da operação, com configuração guiada.
                 </p>
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2 lg:flex-nowrap">
+              <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap lg:flex-nowrap">
                 <Button
                   variant="outline"
-                  className="h-11 gap-2 rounded-xl border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+                  className="h-11 w-full gap-2 rounded-xl border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white sm:w-auto"
                   onClick={() => setWebhooksModalOpen(true)}
                 >
                   <Webhook className="h-4 w-4" />
                   Webhooks
                 </Button>
                 <Button
-                  className="h-11 gap-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100"
+                  className="h-11 w-full gap-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 sm:w-auto"
                   onClick={() => setApiModalOpen(true)}
                 >
                   <Code className="h-4 w-4" />
@@ -687,7 +687,7 @@ const Integrations = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
           {categories.map((category) => (
             <button
               key={category.id}
@@ -726,7 +726,7 @@ const Integrations = () => {
                         {categoryIntegrations.length}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                       {categoryIntegrations.map((integration) => (
                         <IntegrationCard
                           key={integration.id}
@@ -740,7 +740,7 @@ const Integrations = () => {
               })}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {filteredIntegrations.map((integration) => (
               <IntegrationCard
                 key={integration.id}
@@ -764,7 +764,7 @@ const Integrations = () => {
             <h3 className="font-semibold text-slate-900">Não encontrou a integração que precisa?</h3>
             <p className="mt-1 text-sm text-slate-500">Solicite uma nova conexão e a equipe avalia o encaixe.</p>
           </div>
-          <Button className="gap-2 rounded-xl bg-slate-900 hover:bg-slate-800">
+          <Button className="w-full gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 sm:w-auto">
             <Send className="h-4 w-4" />
             Solicitar integração
           </Button>
