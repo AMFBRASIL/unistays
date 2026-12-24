@@ -16,6 +16,12 @@ import { cn } from "@/lib/utils";
 import type { NFeImportSource } from "@/types/nfeImport";
 import { toast } from "sonner";
 import {
+  attachPropertyLinks,
+  groupProductsByProperty,
+  mapInventoryLinks,
+  type ProductPropertyLink,
+} from "@/lib/productPropertyGroups";
+import {
   ArrowLeft,
   Camera,
   Check,
@@ -53,6 +59,7 @@ type ProductRow = {
   status: string;
   images: string[] | null;
   propertyId?: number | null;
+  propertyLinks: ProductPropertyLink[];
 };
 
 type CategoryRow = { id: number; name: string };
@@ -117,6 +124,7 @@ export default function ProductsMobile() {
   const [filterCategory, setFilterCategory] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<unknown[]>([]);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [units, setUnits] = useState<UnitRow[]>([]);
   const [properties, setProperties] = useState<PropertyRow[]>([]);
@@ -124,11 +132,23 @@ export default function ProductsMobile() {
   const [submitting, setSubmitting] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<{
+    productId: number;
+    productName: string;
+    propertyId: number;
+    propertyName: string;
+    inventoryItemId: number | null;
+    remainingPropertyIds: number[];
+  } | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [formData, setFormData] = useState(emptyForm());
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [inventoryItemId, setInventoryItemId] = useState<number | null>(null);
+  const [baselineStock, setBaselineStock] = useState(0);
+  const [stockMoveType, setStockMoveType] = useState<"in" | "out">("in");
+  const [stockMoveQty, setStockMoveQty] = useState("0");
   const [importOpen, setImportOpen] = useState(false);
   const [importSource, setImportSource] = useState<NFeImportSource | null>(null);
   const [preferCamera, setPreferCamera] = useState(false);
@@ -140,11 +160,12 @@ export default function ProductsMobile() {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getProducts();
+      const [res, invRes] = await Promise.all([api.getProducts(), api.getInventoryItems()]);
       const list = (res?.data as { products?: unknown[] })?.products ?? res?.data ?? [];
       const arr = Array.isArray(list) ? list : [];
-      setProducts(
-        arr.map((p: Record<string, unknown>) => ({
+      const invItems = (invRes?.data as { items?: unknown[] })?.items ?? [];
+      setInventoryItems(Array.isArray(invItems) ? invItems : []);
+      const mapped = arr.map((p: Record<string, unknown>) => ({
           id: p.id as number,
           name: (p.name as string) ?? "",
           code: (p.code as string) ?? "",
@@ -163,10 +184,12 @@ export default function ProductsMobile() {
           status: (p.status as string) ?? "active",
           images: (p.images as string[] | null) ?? null,
           propertyId: p.propertyId != null ? Number(p.propertyId) : null,
-        })),
-      );
+          propertyLinks: [],
+        }));
+      setProducts(mapped);
     } catch {
       setProducts([]);
+      setInventoryItems([]);
       toast.error("Não foi possível carregar os produtos");
     } finally {
       setLoading(false);
@@ -224,9 +247,19 @@ export default function ProductsMobile() {
     [products],
   );
 
+  const productsWithLinks = useMemo(
+    () =>
+      attachPropertyLinks(
+        products.map(({ propertyLinks: _links, ...product }) => product),
+        mapInventoryLinks(inventoryItems, properties),
+        properties,
+      ),
+    [products, inventoryItems, properties],
+  );
+
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return products
+    return productsWithLinks
       .filter((product) => {
         const status = deriveStatus(product);
         const matchesSearch =
@@ -248,13 +281,21 @@ export default function ProductsMobile() {
         if (featuredDelta !== 0) return featuredDelta;
         return a.name.localeCompare(b.name, "pt-BR");
       });
-  }, [products, searchTerm, filterCategory, statusFilter]);
+  }, [productsWithLinks, searchTerm, filterCategory, statusFilter]);
+
+  const propertyGroups = useMemo(
+    () => groupProductsByProperty(filtered, properties, "all"),
+    [filtered, properties],
+  );
 
   const resetForm = () => {
     setFormData(emptyForm());
     setImagePreview(null);
     setUploadedImageUrl(null);
     setInventoryItemId(null);
+    setBaselineStock(0);
+    setStockMoveType("in");
+    setStockMoveQty("0");
     setEditingId(null);
   };
 
@@ -269,7 +310,7 @@ export default function ProductsMobile() {
     setView("form");
   };
 
-  const openEdit = async (product: ProductRow) => {
+  const openEdit = async (product: ProductRow, propertyId?: number | null) => {
     setEditingId(product.id);
     setFormData({
       ...emptyForm(),
@@ -286,9 +327,18 @@ export default function ProductsMobile() {
       isPromotion: product.isPromotion === true,
       minStock: String(product.minStock ?? 0),
       initialStock: String(product.stockQuantity ?? 0),
-      propertyId: product.propertyId ? String(product.propertyId) : properties[0] ? String(properties[0].id) : "",
+      propertyId: propertyId
+        ? String(propertyId)
+        : product.propertyId
+          ? String(product.propertyId)
+          : properties[0]
+            ? String(properties[0].id)
+            : "",
       isActive: product.status !== "inactive",
     });
+    setBaselineStock(Number(product.stockQuantity ?? 0));
+    setStockMoveType("in");
+    setStockMoveQty("0");
     const img = product.images?.[0] || null;
     setImagePreview(img);
     setUploadedImageUrl(img);
@@ -296,8 +346,9 @@ export default function ProductsMobile() {
     setView("form");
 
     try {
+      const lookupPropertyId = propertyId || product.propertyId;
       const inv = await api.getInventoryItems({
-        ...(product.propertyId ? { propertyId: product.propertyId } : {}),
+        ...(lookupPropertyId ? { propertyId: lookupPropertyId } : {}),
         search: product.code,
       });
       const items = (inv?.data as { items?: unknown[] })?.items ?? [];
@@ -305,11 +356,13 @@ export default function ProductsMobile() {
         return Number(it.productId) === product.id || String(it.sku || "") === product.code;
       }) as Record<string, unknown> | undefined;
       if (match?.id) {
+        const current = Number(match.currentStock ?? product.stockQuantity ?? 0);
         setInventoryItemId(Number(match.id));
+        setBaselineStock(current);
         setFormData((p) => ({
           ...p,
           propertyId: String(match.propertyId || product.propertyId || properties[0]?.id || ""),
-          initialStock: String(match.currentStock ?? product.stockQuantity ?? 0),
+          initialStock: String(current),
           minStock: String(match.minStock ?? product.minStock ?? 0),
         }));
       }
@@ -368,6 +421,24 @@ export default function ProductsMobile() {
     });
   };
 
+  const bumpMove = (delta: number) => {
+    setStockMoveQty((prev) => {
+      const next = Math.max(0, (parseInt(prev, 10) || 0) + delta);
+      if (stockMoveType === "out") return String(Math.min(next, baselineStock));
+      return String(next);
+    });
+  };
+
+  const stockMoveAmount = parseInt(stockMoveQty, 10) || 0;
+  const predictedStock = isEdit
+    ? stockMoveType === "out"
+      ? Math.max(0, baselineStock - stockMoveAmount)
+      : baselineStock + stockMoveAmount
+    : parseInt(formData.initialStock, 10) || 0;
+  const appliedMove = predictedStock - baselineStock;
+  const unitLabel = units.find((u) => String(u.id) === formData.unit)?.abbreviation || "un";
+  const stockWouldExceed = isEdit && stockMoveType === "out" && stockMoveAmount > baselineStock;
+
   const handleSubmit = async () => {
     if (!formData.name.trim()) {
       toast.error("Informe o nome do produto");
@@ -395,7 +466,7 @@ export default function ProductsMobile() {
     try {
       const costPrice = formData.costPrice ? parseBRL(formData.costPrice) : null;
       const salePrice = formData.salePrice ? parseBRL(formData.salePrice) : null;
-      const stockQty = parseInt(formData.initialStock, 10) || 0;
+      const stockQty = predictedStock;
       const minStock = parseInt(formData.minStock, 10) || 0;
       const payload = {
         code: sku,
@@ -499,6 +570,30 @@ export default function ProductsMobile() {
     } finally {
       setDeleting(false);
       setDeleteId(null);
+    }
+  };
+
+  const handleRemoveFromProperty = async () => {
+    if (!removeTarget) return;
+    setRemoving(true);
+    try {
+      if (removeTarget.inventoryItemId) {
+        const res = await api.deleteInventoryItem(removeTarget.inventoryItemId);
+        if (!res.success) {
+          toast.error(res.error?.message ?? "Não foi possível remover o produto desta propriedade.");
+          return;
+        }
+      }
+      const current = products.find((product) => product.id === removeTarget.productId);
+      if (current?.propertyId === removeTarget.propertyId) {
+        const nextPropertyId = removeTarget.remainingPropertyIds[0] ?? null;
+        await api.updateProduct(removeTarget.productId, { propertyId: nextPropertyId });
+      }
+      toast.success(`Produto removido de ${removeTarget.propertyName}.`);
+      await fetchProducts();
+      setRemoveTarget(null);
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -639,14 +734,24 @@ export default function ProductsMobile() {
                 </button>
               </div>
             ) : (
-              <div className="mt-3 space-y-2.5">
-                {filtered.map((product) => {
-                  const status = deriveStatus(product);
+              <div className="mt-3 space-y-4">
+                {propertyGroups.map((group) => (
+                  <section key={group.key} className="space-y-2.5">
+                    <div className="flex items-end justify-between px-1">
+                      <h2 className="text-sm font-semibold text-slate-900">{group.propertyName}</h2>
+                      <p className="text-xs text-slate-500">{group.products.length} produto(s)</p>
+                    </div>
+                    {group.products.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
+                        Nenhum produto nesta propriedade.
+                      </div>
+                    ) : group.products.map((product) => {
+                  const status = deriveStatus({ ...product, stockQuantity: product.propertyStock });
                   return (
-                    <article key={product.id} className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+                    <article key={`${group.key}-${product.id}`} className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
                       <button
                         type="button"
-                        onClick={() => void openEdit(product)}
+                        onClick={() => void openEdit(product, group.propertyId)}
                         className="flex w-full gap-3 p-3 text-left"
                       >
                         <img
@@ -701,14 +806,14 @@ export default function ProductsMobile() {
                             <p
                               className={cn(
                                 "text-sm font-bold",
-                                product.stockQuantity === 0
+                                product.propertyStock === 0
                                   ? "text-rose-600"
-                                  : product.minStock > 0 && product.stockQuantity < product.minStock
+                                  : product.minStock > 0 && product.propertyStock < product.minStock
                                     ? "text-amber-600"
                                     : "text-emerald-600",
                               )}
                             >
-                              {product.stockQuantity} un
+                              {product.propertyStock} un
                             </p>
                           </div>
                         </div>
@@ -716,23 +821,46 @@ export default function ProductsMobile() {
                       <div className="flex border-t border-slate-100">
                         <button
                           type="button"
-                          onClick={() => void openEdit(product)}
+                          onClick={() => void openEdit(product, group.propertyId)}
                           className="h-11 flex-1 text-sm font-semibold text-sky-700"
                         >
                           Editar
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteId(product.id)}
-                          className="flex h-11 w-14 items-center justify-center text-rose-600"
-                          aria-label={`Excluir ${product.name}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {group.propertyId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRemoveTarget({
+                                productId: product.id,
+                                productName: product.name,
+                                propertyId: group.propertyId as number,
+                                propertyName: group.propertyName,
+                                inventoryItemId: product.inventoryItemId,
+                                remainingPropertyIds: product.propertyLinks
+                                  .filter((link) => link.propertyId !== group.propertyId)
+                                  .map((link) => link.propertyId),
+                              })
+                            }
+                            className="h-11 px-3 text-sm font-semibold text-rose-600"
+                          >
+                            Tirar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteId(product.id)}
+                            className="flex h-11 w-14 items-center justify-center text-rose-600"
+                            aria-label={`Excluir ${product.name}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </article>
                   );
                 })}
+                  </section>
+                ))}
               </div>
             )}
           </main>
@@ -994,31 +1122,169 @@ export default function ProductsMobile() {
               </div>
               {formData.trackStock ? (
                 <>
-                  <div>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Estoque atual</p>
-                    <div className="flex items-center justify-between rounded-2xl border border-slate-200 px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => bumpStock(-1)}
-                        className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100"
+                  {isEdit ? (
+                    <>
+                      <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estoque atual</p>
+                        <p className="mt-1 text-2xl font-bold text-slate-900">
+                          {baselineStock} <span className="text-sm font-semibold text-slate-500">{unitLabel}</span>
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Movimento</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setStockMoveType("in")}
+                            className={cn(
+                              "h-11 rounded-2xl text-sm font-semibold",
+                              stockMoveType === "in"
+                                ? "bg-emerald-600 text-white"
+                                : "border border-slate-200 bg-white text-slate-600",
+                            )}
+                          >
+                            Adicionar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStockMoveType("out");
+                              setStockMoveQty((prev) => String(Math.min(parseInt(prev, 10) || 0, baselineStock)));
+                            }}
+                            className={cn(
+                              "h-11 rounded-2xl text-sm font-semibold",
+                              stockMoveType === "out"
+                                ? "bg-rose-600 text-white"
+                                : "border border-slate-200 bg-white text-slate-600",
+                            )}
+                          >
+                            Subtrair
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Quantidade a {stockMoveType === "in" ? "adicionar" : "subtrair"}
+                        </p>
+                        <div className="flex items-center justify-between rounded-2xl border border-slate-200 px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={() => bumpMove(-1)}
+                            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100"
+                          >
+                            <Minus className="h-4 w-4" strokeWidth={1.5} />
+                          </button>
+                          <input
+                            value={stockMoveQty}
+                            onChange={(e) => {
+                              setStockMoveQty(e.target.value.replace(/\D/g, ""));
+                            }}
+                            inputMode="numeric"
+                            className="h-11 w-20 bg-transparent text-center text-xl font-bold outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => bumpMove(1)}
+                            className={cn(
+                              "flex h-11 w-11 items-center justify-center rounded-2xl text-white",
+                              stockMoveType === "in" ? "bg-emerald-600" : "bg-rose-600",
+                            )}
+                          >
+                            <Plus className="h-4 w-4" strokeWidth={1.5} />
+                          </button>
+                        </div>
+                        <div className="mt-2 flex gap-2">
+                          {[1, 5, 10].map((qty) => (
+                            <button
+                              key={qty}
+                              type="button"
+                              onClick={() => bumpMove(qty)}
+                              className="h-9 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                            >
+                              {stockMoveType === "in" ? `+${qty}` : `-${qty}`}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div
+                        className={cn(
+                          "rounded-2xl border px-4 py-3",
+                          appliedMove > 0 && "border-emerald-200 bg-emerald-50",
+                          appliedMove < 0 && "border-rose-200 bg-rose-50",
+                          appliedMove === 0 && "border-slate-200 bg-white",
+                        )}
                       >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <input
-                        value={formData.initialStock}
-                        onChange={(e) => setFormData((p) => ({ ...p, initialStock: e.target.value.replace(/\D/g, "") }))}
-                        inputMode="numeric"
-                        className="h-11 w-20 bg-transparent text-center text-xl font-bold outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => bumpStock(1)}
-                        className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0f234d] text-white"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estoque previsto</p>
+                        <p
+                          className={cn(
+                            "mt-1 text-2xl font-bold",
+                            appliedMove > 0 && "text-emerald-700",
+                            appliedMove < 0 && "text-rose-700",
+                            appliedMove === 0 && "text-slate-900",
+                          )}
+                        >
+                          {predictedStock} <span className="text-sm font-semibold opacity-70">{unitLabel}</span>
+                        </p>
+                        <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wide text-slate-500">Atual</p>
+                            <p className="text-sm font-semibold text-slate-800">{baselineStock}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wide text-slate-500">Ajuste</p>
+                            <p className="text-sm font-semibold text-slate-800">
+                              {appliedMove > 0 ? `+${appliedMove}` : appliedMove}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wide text-slate-500">Fica com</p>
+                            <p className="text-sm font-semibold text-slate-800">{predictedStock}</p>
+                          </div>
+                        </div>
+                        <p className="mt-2 text-xs text-slate-600">
+                          {appliedMove === 0
+                            ? "Sem alteração no estoque."
+                            : appliedMove > 0
+                              ? `Ao salvar, entram ${appliedMove} ${unitLabel} e o estoque fica com ${predictedStock} ${unitLabel}.`
+                              : `Ao salvar, saem ${Math.abs(appliedMove)} ${unitLabel} e o estoque fica com ${predictedStock} ${unitLabel}.`}
+                        </p>
+                        {stockWouldExceed ? (
+                          <p className="mt-1 text-xs font-medium text-rose-700">
+                            A saída foi limitada ao estoque atual.
+                          </p>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : (
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Estoque inicial</p>
+                      <div className="flex items-center justify-between rounded-2xl border border-slate-200 px-3 py-2">
+                        <button
+                          type="button"
+                          onClick={() => bumpStock(-1)}
+                          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100"
+                        >
+                          <Minus className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                        <input
+                          value={formData.initialStock}
+                          onChange={(e) => setFormData((p) => ({ ...p, initialStock: e.target.value.replace(/\D/g, "") }))}
+                          inputMode="numeric"
+                          className="h-11 w-20 bg-transparent text-center text-xl font-bold outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => bumpStock(1)}
+                          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0f234d] text-white"
+                        >
+                          <Plus className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
                   <label className="block">
                     <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Estoque mínimo</span>
                     <input
@@ -1199,6 +1465,32 @@ export default function ProductsMobile() {
             <AlertDialogCancel className="h-11">Cancelar</AlertDialogCancel>
             <AlertDialogAction className="h-11 bg-rose-600 hover:bg-rose-700" onClick={() => void handleDelete()}>
               {deleting ? "Excluindo…" : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={removeTarget != null} onOpenChange={(open) => !open && setRemoveTarget(null)}>
+        <AlertDialogContent className="max-w-[calc(100%-1.5rem)] rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Tirar desta propriedade?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removeTarget
+                ? `${removeTarget.productName} sai do estoque de ${removeTarget.propertyName}. O produto continua no catálogo.`
+                : "O produto continua no catálogo."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11" disabled={removing}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="h-11 bg-rose-600 hover:bg-rose-700"
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleRemoveFromProperty();
+              }}
+            >
+              {removing ? "Removendo…" : "Tirar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

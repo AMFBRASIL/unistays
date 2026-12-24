@@ -63,6 +63,12 @@ import { ProductNfeImportModal } from "@/components/registrations/ProductNfeImpo
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import {
+  attachPropertyLinks,
+  groupProductsByProperty,
+  mapInventoryLinks,
+  type ProductPropertyLink,
+} from "@/lib/productPropertyGroups";
 
 interface ProductsModalProps {
   open: boolean;
@@ -87,6 +93,7 @@ type ProductRow = {
   status: string;
   images: string[] | null;
   propertyId?: number | null;
+  propertyLinks: ProductPropertyLink[];
 };
 
 type ProductCategoryRow = { id: number; name: string; code?: string; icon?: string | null };
@@ -181,6 +188,7 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
   const [maxReach, setMaxReach] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("all");
+  const [propertyFilter, setPropertyFilter] = useState("all");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -190,6 +198,7 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
   const formTopRef = useRef<HTMLDivElement>(null);
 
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<unknown[]>([]);
   const [productCategories, setProductCategories] = useState<ProductCategoryRow[]>([]);
   const [unitsOfMeasure, setUnitsOfMeasure] = useState<UnitRow[]>([]);
   const [properties, setProperties] = useState<PropertyRow[]>([]);
@@ -197,6 +206,15 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
   const [submitting, setSubmitting] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<{
+    productId: number;
+    productName: string;
+    propertyId: number;
+    propertyName: string;
+    inventoryItemId: number | null;
+    remainingPropertyIds: number[];
+  } | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [formData, setFormData] = useState(emptyForm());
   const [inventoryItemId, setInventoryItemId] = useState<number | null>(null);
   const [nfeImportOpen, setNfeImportOpen] = useState(false);
@@ -207,11 +225,12 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
     try {
-      const res = await api.getProducts();
+      const [res, invRes] = await Promise.all([api.getProducts(), api.getInventoryItems()]);
       const list = (res?.data as { products?: unknown[] })?.products ?? res?.data ?? [];
       const arr = Array.isArray(list) ? list : [];
-      setProducts(
-        arr.map((p: Record<string, unknown>) => ({
+      const invItems = (invRes?.data as { items?: unknown[] })?.items ?? [];
+      setInventoryItems(Array.isArray(invItems) ? invItems : []);
+      const mapped = arr.map((p: Record<string, unknown>) => ({
           id: p.id as number,
           name: (p.name as string) ?? "",
           code: (p.code as string) ?? "",
@@ -228,10 +247,12 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
           status: (p.status as string) ?? "active",
           images: (p.images as string[] | null) ?? null,
           propertyId: (p.propertyId as number) ?? null,
-        })),
-      );
+          propertyLinks: [],
+        }));
+      setProducts(mapped);
     } catch {
       setProducts([]);
+      setInventoryItems([]);
     } finally {
       setLoadingProducts(false);
     }
@@ -288,6 +309,8 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
       setStep(0);
       setMaxReach(0);
       setEditingId(null);
+      setPropertyFilter("all");
+      setRemoveTarget(null);
       setFormData(emptyForm());
       setImagePreview(null);
       setUploadedImageUrl(null);
@@ -306,8 +329,17 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
     return "active";
   };
 
+  const productsWithLinks = useMemo(
+    () => attachPropertyLinks(
+      products.map(({ propertyLinks: _links, ...product }) => product),
+      mapInventoryLinks(inventoryItems, properties),
+      properties,
+    ),
+    [products, inventoryItems, properties],
+  );
+
   const filteredProducts = useMemo(() => {
-    return products
+    return productsWithLinks
       .map((p) => ({ ...p, displayStatus: deriveStatus(p) }))
       .filter((product) => {
         const q = searchTerm.trim().toLowerCase();
@@ -317,9 +349,18 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
           product.code.toLowerCase().includes(q);
         const matchesCategory =
           filterCategory === "all" || String(product.categoryId) === filterCategory;
-        return matchesSearch && matchesCategory;
+        const matchesProperty =
+          propertyFilter === "all" ||
+          (propertyFilter === "none" && product.propertyLinks.length === 0) ||
+          product.propertyLinks.some((link) => String(link.propertyId) === propertyFilter);
+        return matchesSearch && matchesCategory && matchesProperty;
       });
-  }, [products, searchTerm, filterCategory]);
+  }, [productsWithLinks, searchTerm, filterCategory, propertyFilter]);
+
+  const propertyGroups = useMemo(
+    () => groupProductsByProperty(filteredProducts, properties, propertyFilter),
+    [filteredProducts, properties, propertyFilter],
+  );
 
   const stats = useMemo(
     () => ({
@@ -357,7 +398,7 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
     setNfeImportOpen(true);
   };
 
-  const handleEdit = async (product: ProductRow) => {
+  const handleEdit = async (product: ProductRow, propertyId?: number | null) => {
     setEditingId(product.id);
     setStep(0);
     setMaxReach(WIZARD_STEPS.length - 1);
@@ -374,7 +415,13 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
       trackStock: product.trackStock !== false,
       minStock: String(product.minStock ?? 0),
       initialStock: String(product.stockQuantity ?? 0),
-      propertyId: product.propertyId ? String(product.propertyId) : properties[0] ? String(properties[0].id) : "",
+      propertyId: propertyId
+        ? String(propertyId)
+        : product.propertyId
+          ? String(product.propertyId)
+          : properties[0]
+            ? String(properties[0].id)
+            : "",
       createInventory: false,
       movementType: "",
       movementQty: "",
@@ -385,9 +432,9 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
     setUploadedImageUrl(img);
     setInventoryItemId(null);
 
-    if (product.propertyId || properties[0]) {
+    if (propertyId || product.propertyId || properties[0]) {
       try {
-        const propId = product.propertyId || properties[0]?.id;
+        const propId = propertyId || product.propertyId || properties[0]?.id;
         const inv = await api.getInventoryItems({ propertyId: propId, search: product.code });
         const items = (inv?.data as { items?: unknown[] })?.items ?? [];
         const match = (Array.isArray(items) ? items : []).find((it: Record<string, unknown>) => {
@@ -680,6 +727,31 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
     }
   };
 
+  const handleRemoveFromProperty = async () => {
+    if (!removeTarget) return;
+    setRemoving(true);
+    try {
+      if (removeTarget.inventoryItemId) {
+        const res = await api.deleteInventoryItem(removeTarget.inventoryItemId);
+        if (!res.success) {
+          toast.error(res.error?.message ?? "Não foi possível remover o produto desta propriedade.");
+          return;
+        }
+      }
+      const current = products.find((product) => product.id === removeTarget.productId);
+      if (current?.propertyId === removeTarget.propertyId) {
+        const nextPropertyId = removeTarget.remainingPropertyIds[0] ?? null;
+        await api.updateProduct(removeTarget.productId, { propertyId: nextPropertyId });
+      }
+      toast.success(`Produto removido de ${removeTarget.propertyName}.`);
+      await fetchProducts();
+      onSuccess?.();
+      setRemoveTarget(null);
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
@@ -915,6 +987,41 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setPropertyFilter("all")}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-3 text-xs font-semibold",
+                  propertyFilter === "all" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600",
+                )}
+              >
+                Todas as propriedades
+              </button>
+              {properties.map((property) => (
+                <button
+                  key={property.id}
+                  type="button"
+                  onClick={() => setPropertyFilter(String(property.id))}
+                  className={cn(
+                    "h-9 shrink-0 rounded-full px-3 text-xs font-semibold",
+                    propertyFilter === String(property.id) ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600",
+                  )}
+                >
+                  {property.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPropertyFilter("none")}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-3 text-xs font-semibold",
+                  propertyFilter === "none" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600",
+                )}
+              >
+                Sem propriedade
+              </button>
+            </div>
 
             {loadingProducts ? (
               <div className="flex h-40 items-center justify-center gap-2 text-slate-500">
@@ -942,10 +1049,24 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
                 </div>
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {filteredProducts.map((product) => (
+              <div className="space-y-5">
+                {propertyGroups.map((group) => (
+                  <section key={group.key} className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900">{group.propertyName}</h3>
+                        <p className="text-xs text-slate-500">{group.products.length} produto(s)</p>
+                      </div>
+                    </div>
+                    {group.products.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+                        Nenhum produto nesta propriedade.
+                      </div>
+                    ) : (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                {group.products.map((product) => (
                   <div
-                    key={product.id}
+                    key={`${group.key}-${product.id}`}
                     className="overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-sky-200 hover:shadow-sm"
                   >
                     <div className="flex gap-3 p-3 sm:hidden">
@@ -967,14 +1088,14 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
                           <p
                             className={cn(
                               "text-sm font-bold",
-                              product.stockQuantity === 0
+                              product.propertyStock === 0
                                 ? "text-rose-600"
-                                : product.minStock > 0 && product.stockQuantity < product.minStock
+                                : product.minStock > 0 && product.propertyStock < product.minStock
                                   ? "text-amber-600"
                                   : "text-emerald-600",
                             )}
                           >
-                            {product.stockQuantity} un
+                            {product.propertyStock} un
                           </p>
                         </div>
                       </div>
@@ -1011,14 +1132,14 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
                             <p
                               className={cn(
                                 "text-base font-bold",
-                                product.stockQuantity === 0
+                                product.propertyStock === 0
                                   ? "text-rose-600"
-                                  : product.minStock > 0 && product.stockQuantity < product.minStock
+                                  : product.minStock > 0 && product.propertyStock < product.minStock
                                     ? "text-amber-600"
                                     : "text-emerald-600",
                               )}
                             >
-                              {product.stockQuantity}
+                              {product.propertyStock}
                             </p>
                           </div>
                         </div>
@@ -1028,20 +1149,45 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
                       <Button
                         variant="outline"
                         className="h-11 flex-1 border-slate-200 sm:h-9"
-                        onClick={() => void handleEdit(product)}
+                        onClick={() => void handleEdit(product, group.propertyId)}
                       >
                         <Edit className="mr-1 h-3.5 w-3.5" />
                         Editar
                       </Button>
-                      <Button
-                        variant="ghost"
-                        className="h-11 w-11 text-rose-600 hover:bg-rose-50 hover:text-rose-700 sm:h-9 sm:w-9"
-                        onClick={() => setDeleteId(product.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {group.propertyId ? (
+                        <Button
+                          variant="ghost"
+                          className="h-11 px-3 text-rose-600 hover:bg-rose-50 hover:text-rose-700 sm:h-9"
+                          onClick={() =>
+                            setRemoveTarget({
+                              productId: product.id,
+                              productName: product.name,
+                              propertyId: group.propertyId as number,
+                              propertyName: group.propertyName,
+                              inventoryItemId: product.inventoryItemId,
+                              remainingPropertyIds: product.propertyLinks
+                                .filter((link) => link.propertyId !== group.propertyId)
+                                .map((link) => link.propertyId),
+                            })
+                          }
+                        >
+                          Tirar
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          className="h-11 w-11 text-rose-600 hover:bg-rose-50 hover:text-rose-700 sm:h-9 sm:w-9"
+                          onClick={() => setDeleteId(product.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </div>
+                ))}
+                      </div>
+                    )}
+                  </section>
                 ))}
               </div>
             )}
@@ -1710,6 +1856,32 @@ export function ProductsModal({ open, onOpenChange, onSuccess }: ProductsModalPr
               onClick={() => void handleDelete()}
             >
               {deleting ? "Excluindo…" : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={removeTarget != null} onOpenChange={(o) => !o && setRemoveTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Tirar produto desta propriedade?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removeTarget
+                ? `${removeTarget.productName} sai do estoque de ${removeTarget.propertyName}. O produto continua no catálogo e nas outras propriedades.`
+                : "O produto continua no catálogo."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removing}
+              className="bg-rose-600 hover:bg-rose-700"
+              onClick={(event) => {
+                event.preventDefault();
+                void handleRemoveFromProperty();
+              }}
+            >
+              {removing ? "Removendo…" : "Tirar da propriedade"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

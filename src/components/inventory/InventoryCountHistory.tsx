@@ -1,10 +1,10 @@
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { 
   ClipboardCheck, 
   Search, 
@@ -280,12 +280,12 @@ export function InventoryCountHistory({ onStartNewCount, refreshTrigger }: Inven
               placeholder="Buscar por protocolo, nome, propriedade..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
+              className="h-11 rounded-xl pl-10"
             />
           </div>
           <Button 
             onClick={onStartNewCount}
-            className="gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600"
+            className="gap-2 rounded-xl bg-slate-900 hover:bg-slate-800"
           >
             <ClipboardCheck className="w-4 h-4" />
             Nova Contagem
@@ -294,7 +294,7 @@ export function InventoryCountHistory({ onStartNewCount, refreshTrigger }: Inven
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card className="bg-gradient-to-br from-indigo-500/10 to-purple-500/5 border-indigo-500/20">
+          <Card className="rounded-2xl border-slate-200">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -308,7 +308,7 @@ export function InventoryCountHistory({ onStartNewCount, refreshTrigger }: Inven
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-to-br from-emerald-500/10 to-green-500/5 border-emerald-500/20">
+          <Card className="rounded-2xl border-slate-200">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -324,7 +324,7 @@ export function InventoryCountHistory({ onStartNewCount, refreshTrigger }: Inven
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-to-br from-amber-500/10 to-orange-500/5 border-amber-500/20">
+          <Card className="rounded-2xl border-slate-200">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -340,7 +340,7 @@ export function InventoryCountHistory({ onStartNewCount, refreshTrigger }: Inven
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-to-br from-blue-500/10 to-cyan-500/5 border-blue-500/20">
+          <Card className="rounded-2xl border-slate-200">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -481,28 +481,24 @@ export function InventoryCountHistory({ onStartNewCount, refreshTrigger }: Inven
       </div>
 
       {/* Modal de Detalhes - layout conforme imagem (Contagem Mensal Dezembro / INV-...) */}
-      <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
-        <DialogContent className="max-w-4xl max-h-[85vh] p-0 gap-0 overflow-hidden">
+      <LateralSheet
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+        title="Detalhes da contagem"
+        subtitle="Resultado, divergências e ajustes aplicados."
+        badge="Estoque"
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+      >
           {selectedCount && (
             <>
               {/* Header: título da contagem + ícone (building/check) + ID (protocolo) */}
-              <div className="px-6 py-5 border-b bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10">
-                <DialogHeader>
-                  <DialogTitle className="flex items-center gap-3">
-                    <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center">
-                      <ClipboardCheck className="h-6 w-6 text-white" />
-                    </div>
-                    <div>
-                      <span className="block text-xl font-semibold">{selectedCount.name}</span>
-                      <span className="text-sm font-mono font-normal text-muted-foreground">
-                        {selectedCount.protocol}
-                      </span>
-                    </div>
-                  </DialogTitle>
-                </DialogHeader>
+              <div className="border-b border-slate-200 bg-slate-50 px-6 py-4">
+                <p className="font-semibold text-slate-900">{selectedCount.name}</p>
+                <p className="font-mono text-sm text-slate-500">{selectedCount.protocol}</p>
               </div>
 
-              <ScrollArea className="flex-1" style={{ maxHeight: 'calc(85vh - 140px)' }}>
+              <ScrollArea className="min-h-0 flex-1">
                 <div className="p-6 space-y-6">
                   {/* Info Cards */}
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -676,8 +672,8 @@ export function InventoryCountHistory({ onStartNewCount, refreshTrigger }: Inven
               </ScrollArea>
             </>
           )}
-        </DialogContent>
-      </Dialog>
+        
+      </LateralSheet>
     </>
   );
 }

@@ -1,5 +1,5 @@
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { useState, useEffect, useCallback } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,8 +76,10 @@ interface StorageLocationOption {
 }
 
 interface ExistingInventoryItemRef {
+  id?: number | string;
   productId: number;
   location?: string | null;
+  currentStock?: number;
 }
 
 interface SelectedProduct {
@@ -113,6 +115,7 @@ export function AddStockModal({ open, onOpenChange, property, onSuccess }: AddSt
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [existingInventoryByProductId, setExistingInventoryByProductId] = useState<Record<number, string>>({});
+  const [existingStockByProductId, setExistingStockByProductId] = useState<Record<number, number>>({});
 
   const fetchData = useCallback(async () => {
     if (!property) return;
@@ -167,20 +170,24 @@ export function AddStockModal({ open, onOpenChange, property, onSuccess }: AddSt
       setStorageLocations(mergedLocations);
 
       const existingMap: Record<number, string> = {};
+      const stockMap: Record<number, number> = {};
       for (const item of itemsList) {
         const productId = Number(item.productId);
         const locName = item.location ? String(item.location).trim() : "";
+        if (productId) stockMap[productId] = Number(item.currentStock ?? 0);
         if (productId && locName) {
           const matched = mergedLocations.find((l) => l.name.trim().toLowerCase() === locName.toLowerCase());
           if (matched) existingMap[productId] = matched.id;
         }
       }
       setExistingInventoryByProductId(existingMap);
+      setExistingStockByProductId(stockMap);
     } catch {
       toast.error("Erro ao carregar produtos ou locais.");
       setProducts([]);
       setStorageLocations([]);
       setExistingInventoryByProductId({});
+      setExistingStockByProductId({});
     } finally {
       setLoading(false);
     }
@@ -350,8 +357,14 @@ export function AddStockModal({ open, onOpenChange, property, onSuccess }: AddSt
   // Success Screen
   if (showSuccess) {
     return (
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden">
+      <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Adicionar estoque"
+        subtitle="Lance entradas e confira o saldo previsto."
+        badge="Estoque"
+        maxWidthClass="sm:max-w-6xl"
+      >
           <div className="p-8 text-center space-y-6">
             <div className={cn(
               "mx-auto w-20 h-20 rounded-full bg-gradient-to-br flex items-center justify-center shadow-lg",
@@ -417,103 +430,77 @@ export function AddStockModal({ open, onOpenChange, property, onSuccess }: AddSt
               </Button>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
+        
+      </LateralSheet>
     );
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-[85vh]">
-          {/* Sidebar */}
-          <div className={cn(
-            "w-72 bg-gradient-to-b p-6 flex flex-col text-white shrink-0",
-            config.gradient.replace("from-", "from-").replace("to-", "via-") + " to-slate-800"
-          )}>
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-3 rounded-2xl bg-white/20 backdrop-blur-sm">
-                <Plus className="h-7 w-7" />
-              </div>
-              <div>
-                <h2 className="font-bold text-lg">Adicionar Estoque</h2>
-                <p className="text-white/70 text-sm">{property.name}</p>
-              </div>
+    <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Adicionar estoque"
+        subtitle="Lance entradas e confira o saldo previsto."
+        badge="Estoque · entrada"
+        progress={progress}
+        headerMeta={`Etapa ${currentStep} de ${steps.length}`}
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+        sidebar={
+          <div className="flex h-full flex-col">
+            <LateralSheetStepNav
+              steps={steps}
+              currentIndex={currentStep - 1}
+              onStepClick={(index) => {
+                if (index + 1 <= currentStep) setCurrentStep(index + 1);
+              }}
+            />
+            <div className="mt-auto">
+              <LateralSheetSummary
+                rows={[
+                  { label: "Propriedade", value: property.name },
+                  { label: "Produtos", value: selectedProductIds.length },
+                  { label: "Unidades", value: totalItems, emphasis: true },
+                ]}
+              />
             </div>
-
-            {/* Property Badge */}
-            <div className="p-3 rounded-xl bg-white/10 backdrop-blur-sm mb-6">
-              <div className="flex items-center gap-3">
-                <PropertyIcon className="h-5 w-5" />
-                <div>
-                  <p className="text-xs text-white/70">Propriedade</p>
-                  <p className="font-semibold text-sm">{property.name}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Progress bar */}
-            <div className="mb-6">
-              <div className="flex justify-between text-xs text-white/70 mb-2">
-                <span>Progresso</span>
-                <span>{Math.round(progress)}%</span>
-              </div>
-              <div className="h-2 bg-white/20 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-white rounded-full transition-all duration-500"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Steps */}
-            <nav className="flex-1 space-y-2">
-              {steps.map((step) => {
-                const Icon = step.icon;
-                const isActive = step.id === currentStep;
-                const isCompleted = step.id < currentStep;
-                
-                return (
-                  <button
-                    key={step.id}
-                    onClick={() => step.id <= currentStep && setCurrentStep(step.id)}
-                    disabled={step.id > currentStep}
-                    className={cn(
-                      "w-full flex items-center gap-3 p-3 rounded-xl transition-all text-left",
-                      isActive && "bg-white/20 backdrop-blur-sm",
-                      isCompleted && "opacity-90",
-                      !isActive && !isCompleted && "opacity-50"
-                    )}
-                  >
-                    <div className={cn(
-                      "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
-                      isActive && "bg-white text-slate-700",
-                      isCompleted && "bg-emerald-400 text-white",
-                      !isActive && !isCompleted && "bg-white/20"
-                    )}>
-                      {isCompleted ? <CheckCircle className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
-                    </div>
-                    <div>
-                      <p className="font-medium text-sm">{step.title}</p>
-                      <p className="text-xs text-white/70">{step.description}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Selection Summary */}
-            {selectedProductIds.length > 0 && (
-              <div className="mt-6 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                <p className="text-xs text-white/70 mb-1">Selecionados</p>
-                <p className="font-bold text-2xl">{selectedProductIds.length}</p>
-                <p className="text-sm text-white/70">produtos</p>
-              </div>
-            )}
           </div>
-
-          {/* Main Content */}
-          <div className="flex-1 flex flex-col min-w-0">
+        }
+        mobileNav={
+          <div className="flex gap-2 px-3 py-2">
+            {steps.map((step) => (
+              <span
+                key={step.id}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                  currentStep === step.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500",
+                )}
+              >
+                {step.title}
+              </span>
+            ))}
+          </div>
+        }
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <Button
+              variant="outline"
+              className="h-11 rounded-xl"
+              onClick={currentStep === 1 ? handleClose : () => setCurrentStep((prev) => prev - 1)}
+            >
+              {currentStep === 1 ? "Cancelar" : "Voltar"}
+            </Button>
+            <Button
+              onClick={handleNext}
+              disabled={!canProceed() || submitting}
+              className="h-11 min-w-[160px] rounded-xl bg-slate-900 hover:bg-slate-800"
+            >
+              {currentStep === steps.length ? (submitting ? "Salvando..." : "Confirmar") : "Próximo"}
+            </Button>
+          </div>
+        }
+      >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* Header */}
             <div className="px-6 py-4 border-b bg-muted/30">
               <div className="flex items-center justify-between">
@@ -528,7 +515,7 @@ export function AddStockModal({ open, onOpenChange, property, onSuccess }: AddSt
             </div>
 
             {/* Content */}
-            <ScrollArea className="flex-1 p-6">
+            <ScrollArea className="min-h-0 flex-1 p-6">
               {/* Step 1: Select Products */}
               {currentStep === 1 && (
                 <div className="space-y-4">
@@ -676,6 +663,22 @@ export function AddStockModal({ open, onOpenChange, property, onSuccess }: AddSt
                               <p className="text-sm text-muted-foreground">
                                 {product.sku} • R$ {product.unitCost.toFixed(2)}/{product.unit}
                               </p>
+                              <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                                <div className="rounded-lg bg-slate-50 px-2 py-1.5">
+                                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Atual</p>
+                                  <p className="text-sm font-semibold text-slate-800">{existingStockByProductId[Number(sp.productId)] ?? 0}</p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 px-2 py-1.5">
+                                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Entrada</p>
+                                  <p className="text-sm font-semibold text-slate-800">+{sp.quantity}</p>
+                                </div>
+                                <div className="rounded-lg bg-emerald-50 px-2 py-1.5">
+                                  <p className="text-[10px] uppercase tracking-wide text-emerald-700">Ficará</p>
+                                  <p className="text-sm font-semibold text-emerald-800">
+                                    {(existingStockByProductId[Number(sp.productId)] ?? 0) + sp.quantity} {product.unit}
+                                  </p>
+                                </div>
+                              </div>
                             </div>
                             {hasWarning && (
                               <Badge className="bg-amber-500/20 text-amber-600 border-amber-500/30">
@@ -1013,52 +1016,8 @@ export function AddStockModal({ open, onOpenChange, property, onSuccess }: AddSt
               )}
             </ScrollArea>
 
-            {/* Footer */}
-            <div className="flex items-center justify-between gap-4 p-6 border-t bg-muted/30">
-              <Button 
-                variant="outline" 
-                onClick={currentStep === 1 ? handleClose : () => setCurrentStep(prev => prev - 1)} 
-                size="lg"
-              >
-                {currentStep === 1 ? (
-                  <>
-                    <X className="h-4 w-4 mr-2" />
-                    Cancelar
-                  </>
-                ) : (
-                  "Voltar"
-                )}
-              </Button>
-              
-              <Button 
-                onClick={handleNext}
-                disabled={!canProceed() || submitting}
-                size="lg"
-                className={cn("min-w-[160px] bg-gradient-to-r", config.gradient)}
-              >
-                {currentStep === steps.length ? (
-                  submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Salvando...
-                    </>
-                  ) : (
-                  <>
-                    <CheckCircle className="h-4 w-4 mr-2" />
-                    Confirmar
-                  </>
-                  )
-                ) : (
-                  <>
-                    Próximo
-                    <ChevronRight className="h-4 w-4 ml-2" />
-                  </>
-                )}
-              </Button>
-            </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      
+      </LateralSheet>
   );
 }

@@ -87,6 +87,7 @@ export class PurchaseOrderController {
           o.protocol as order_number, o.order_date, o.expected_delivery_date,
           o.payment_method_id as payment_method_id, pm.name as payment_method_name,
           o.internal_notes as notes, o.total_value as total_amount, o.created_by,
+          COALESCE(u.name, CAST(o.created_by AS CHAR)) as created_by_name,
           COALESCE(o.order_date, o.created_at) as created_at,
           p.name as property_name,
           s.name as supplier_name
@@ -94,6 +95,7 @@ export class PurchaseOrderController {
         LEFT JOIN properties p ON p.id = o.primary_property_id AND p.deleted_at IS NULL
         LEFT JOIN suppliers s ON s.id = o.supplier_id
         LEFT JOIN payment_methods pm ON pm.id = o.payment_method_id
+        LEFT JOIN users u ON u.id = o.created_by
         WHERE 1=1
       `;
       const params: (string | number)[] = [];
@@ -129,7 +131,7 @@ export class PurchaseOrderController {
         paymentMethodName: r.payment_method_name ?? null,
         notes: r.notes,
         totalAmount: r.total_amount != null ? Number(r.total_amount) : null,
-        createdBy: r.created_by,
+        createdBy: r.created_by_name || r.created_by,
         createdAt: r.created_at,
       }));
 
@@ -149,6 +151,7 @@ export class PurchaseOrderController {
           o.protocol as order_number, o.order_date, o.expected_delivery_date, o.delivery_notes,
           o.payment_method_id as payment_method_id, pm.name as payment_method_name,
           o.payment_installments, o.internal_notes as notes, o.total_value as total_amount, o.created_by,
+          COALESCE(u.name, CAST(o.created_by AS CHAR)) as created_by_name,
           COALESCE(o.order_date, o.created_at) as created_at,
           p.name as property_name,
           s.name as supplier_name
@@ -156,6 +159,7 @@ export class PurchaseOrderController {
          LEFT JOIN properties p ON p.id = o.primary_property_id AND p.deleted_at IS NULL
          LEFT JOIN suppliers s ON s.id = o.supplier_id
          LEFT JOIN payment_methods pm ON pm.id = o.payment_method_id
+         LEFT JOIN users u ON u.id = o.created_by
          WHERE o.id = ?`,
         [Number(id)]
       );
@@ -194,7 +198,7 @@ export class PurchaseOrderController {
         paymentInstallments: o.payment_installments,
         notes: o.notes,
         totalAmount: o.total_amount != null ? Number(o.total_amount) : null,
-        createdBy: o.created_by,
+        createdBy: o.created_by_name || o.created_by,
         createdAt: o.created_at,
         items: (itemRows as any[]).map((row) => ({
           id: String(row.id),

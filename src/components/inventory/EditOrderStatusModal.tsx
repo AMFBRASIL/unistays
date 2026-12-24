@@ -1,3 +1,4 @@
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -174,34 +175,47 @@ export function EditOrderStatusModal({ open, onOpenChange, order, onSuccess }: E
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] p-0 gap-0 overflow-hidden">
-        {/* Header */}
-        <div className="bg-gradient-to-r from-amber-500 to-orange-600 p-6 text-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2" />
-          <div className="absolute bottom-0 left-0 w-40 h-40 bg-white/10 rounded-full translate-y-1/2 -translate-x-1/2" />
-
-          <DialogHeader className="relative">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                <FileText className="w-7 h-7" />
-              </div>
-              <div className="flex-1">
-                <DialogTitle className="text-2xl font-bold text-white">
-                  {isSuccess ? "Status Atualizado!" : "Alterar Status do Pedido"}
-                </DialogTitle>
-                <div className="flex items-center gap-3 mt-2">
-                  <span className="font-mono text-lg">{order.protocol}</span>
-                  <Button variant="ghost" size="icon" className="h-7 w-7 text-white/80 hover:text-white hover:bg-white/20" onClick={handleCopyProtocol}>
-                    <Copy className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </DialogHeader>
+      <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Alterar status do pedido"
+        subtitle="Avance o fluxo e registre o motivo quando necessário."
+        badge="Estoque"
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" className="h-11 rounded-xl" onClick={handleClose}>
+              {isSuccess ? "Fechar" : "Cancelar"}
+            </Button>
+            {!isSuccess && (
+              <Button
+                onClick={handleStatusChange}
+                disabled={!selectedStatus || saving}
+                className={cn(
+                  "h-11 rounded-xl",
+                  selectedStatus === "cancelado" ? "bg-red-500 hover:bg-red-600" : "bg-slate-900 hover:bg-slate-800",
+                )}
+              >
+                {saving
+                  ? "Salvando..."
+                  : selectedStatus === "cancelado"
+                    ? "Confirmar cancelamento"
+                    : "Salvar alteração"}
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4">
+          <span className="font-mono text-sm font-semibold text-slate-900">{order.protocol}</span>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleCopyProtocol}>
+            <Copy className="w-4 h-4" />
+          </Button>
+          {isSuccess ? <span className="text-sm text-emerald-700">Status atualizado</span> : null}
         </div>
 
-        <ScrollArea className="flex-1 max-h-[calc(90vh-200px)]">
+        <ScrollArea className="min-h-0 flex-1">
           <div className="p-6">
             {isSuccess ? (
               /* Success State */
@@ -374,32 +388,8 @@ export function EditOrderStatusModal({ open, onOpenChange, order, onSuccess }: E
             )}
           </div>
         </ScrollArea>
-
-        {/* Footer */}
-        <div className="border-t p-4 flex justify-end gap-3">
-          <Button variant="outline" onClick={handleClose}>
-            {isSuccess ? "Fechar" : "Cancelar"}
-          </Button>
-          {!isSuccess && (
-            <Button
-              onClick={handleStatusChange}
-              disabled={!selectedStatus || saving}
-              className={cn(
-                selectedStatus === "cancelado" 
-                  ? "bg-red-500 hover:bg-red-600" 
-                  : "bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700"
-              )}
-            >
-              {saving
-                ? "Salvando..."
-                : selectedStatus === "cancelado"
-                  ? "Confirmar Cancelamento"
-                  : "Salvar Alteração"}
-            </Button>
-          )}
-        </div>
-      </DialogContent>
-      </Dialog>
+      
+      </LateralSheet>
 
       <Dialog open={returnReasonModalOpen} onOpenChange={setReturnReasonModalOpen}>
         <DialogContent className="max-w-lg">

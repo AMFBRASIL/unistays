@@ -15,10 +15,12 @@ export class InventoryMovementController {
         SELECT 
           m.id, m.item_id, m.type, m.quantity, m.reason, m.user_id, m.created_at,
           i.name as item_name, i.sku as item_sku, i.unit as item_unit, i.category as item_category,
-          i.current_stock as item_current_stock,
+          i.current_stock as item_current_stock, i.property_id as property_id,
+          p.name as property_name,
           u.name as created_by_name
         FROM inventory_movements m
         JOIN inventory_items i ON i.id = m.item_id AND i.deleted_at IS NULL
+        LEFT JOIN properties p ON p.id = i.property_id
         LEFT JOIN users u ON u.id = m.user_id
         WHERE 1=1
       `;
@@ -52,6 +54,8 @@ export class InventoryMovementController {
           id: String(r.id),
           uuid: null,
           itemId: r.item_id,
+          propertyId: r.property_id ?? null,
+          propertyName: r.property_name ?? null,
           itemName: r.item_name,
           itemSku: r.item_sku,
           itemUnit: r.item_unit,

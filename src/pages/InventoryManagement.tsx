@@ -1,23 +1,20 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { 
-  Package, 
-  Plus, 
-  Search, 
+import {
+  Package,
+  Plus,
+  Search,
   AlertTriangle,
   TrendingDown,
   BarChart3,
   ShoppingCart,
   Truck,
   Edit,
-  MoreVertical,
   ArrowUp,
   ArrowDown,
   RefreshCw,
@@ -34,10 +31,12 @@ import {
   Eye,
   ChevronDown,
   ChevronUp,
-  Loader2
+  Loader2,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { INTEGRATION_HEADER_IMAGE } from "@/components/integrations/integrationUi";
 import { NewMovementModal } from "@/components/inventory/NewMovementModal";
 import { NewOrderModal } from "@/components/inventory/NewOrderModal";
 import { InventoryCountModal } from "@/components/inventory/InventoryCountModal";
@@ -48,8 +47,11 @@ import { NewInventoryItemModal } from "@/components/inventory/NewInventoryItemMo
 import { ViewOrderModal } from "@/components/inventory/ViewOrderModal";
 import { EditOrderStatusModal } from "@/components/inventory/EditOrderStatusModal";
 import { ImportNFeWizardModal } from "@/components/inventory/ImportNFeWizardModal";
+import { InventoryItemActionSheet, type InventoryActionItem } from "@/components/inventory/InventoryItemActionSheet";
+import { toast } from "sonner";
 
 type PropertyType = "hotel" | "apart-hotel" | "loft" | "temporada";
+type StockStatus = "normal" | "low" | "critical" | "overstock";
 
 interface Property {
   id: string;
@@ -71,7 +73,9 @@ interface PropertyStock {
   maxStock: number;
   unit: string;
   unitCost: number;
-  status: "normal" | "low" | "critical" | "overstock";
+  status: StockStatus;
+  barcode?: string | null;
+  notes?: string | null;
 }
 
 type OrderStatus =
@@ -100,6 +104,7 @@ interface PurchaseOrder {
 
 interface Movement {
   id: string;
+  itemId: number;
   propertyName: string;
   item: string;
   type: "entrada" | "saida" | "ajuste" | "transferencia";
@@ -116,18 +121,21 @@ interface ApiInventoryItem {
   name: string;
   category?: string | null;
   sku?: string | null;
+  barcode?: string | null;
+  notes?: string | null;
   unit: string;
   currentStock: number;
   minStock: number;
   maxStock: number | null;
   unitCost: number | null;
-  status: "normal" | "low" | "critical" | "overstock";
+  status: StockStatus;
 }
 
 interface ApiMovement {
   id: string;
   itemId: number;
   itemName: string;
+  propertyName?: string | null;
   type: string;
   quantity: number;
   reason: string | null;
@@ -149,11 +157,17 @@ interface ApiPurchaseOrder {
   createdAt: string;
 }
 
-const propertyTypeConfig: Record<PropertyType, { label: string; icon: typeof Hotel; color: string; gradient: string }> = {
-  hotel: { label: "Hotel", icon: Hotel, color: "text-blue-500", gradient: "from-blue-500 to-cyan-500" },
-  "apart-hotel": { label: "Apart-Hotel", icon: Building, color: "text-purple-500", gradient: "from-purple-500 to-pink-500" },
-  loft: { label: "Loft", icon: Home, color: "text-amber-500", gradient: "from-amber-500 to-orange-500" },
-  temporada: { label: "Temporada", icon: TreePine, color: "text-emerald-500", gradient: "from-emerald-500 to-green-500" }
+interface ApiProperty {
+  id: number;
+  name: string;
+  type?: string;
+}
+
+const propertyTypeConfig: Record<PropertyType, { label: string; icon: typeof Hotel }> = {
+  hotel: { label: "Hotel", icon: Hotel },
+  "apart-hotel": { label: "Apart-Hotel", icon: Building },
+  loft: { label: "Loft", icon: Home },
+  temporada: { label: "Temporada", icon: TreePine },
 };
 
 function toPropertyType(t?: string): PropertyType {
@@ -161,7 +175,6 @@ function toPropertyType(t?: string): PropertyType {
   return "hotel";
 }
 
-/** Mapeia status da API para o tipo da UI */
 function mapOrderStatus(apiStatus: string | undefined): OrderStatus {
   const map: Record<string, OrderStatus> = {
     draft: "rascunho",
@@ -188,26 +201,32 @@ function mapOrderStatus(apiStatus: string | undefined): OrderStatus {
 }
 
 const statusConfig = {
-  normal: { label: "Normal", color: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" },
-  low: { label: "Baixo", color: "bg-amber-500/10 text-amber-500 border-amber-500/20" },
-  critical: { label: "Crítico", color: "bg-red-500/10 text-red-500 border-red-500/20" },
-  overstock: { label: "Excesso", color: "bg-blue-500/10 text-blue-500 border-blue-500/20" },
+  normal: { label: "Normal", color: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+  low: { label: "Baixo", color: "border-amber-200 bg-amber-50 text-amber-700" },
+  critical: { label: "Crítico", color: "border-rose-200 bg-rose-50 text-rose-700" },
+  overstock: { label: "Excesso", color: "border-sky-200 bg-sky-50 text-sky-700" },
 };
 
 const orderStatusConfig: Record<OrderStatus, { label: string; color: string; icon: typeof ShoppingCart }> = {
-  cotacao: { label: "Cotação", color: "bg-slate-500/10 text-slate-600 border-slate-500/20", icon: ShoppingCart },
-  rascunho: { label: "Rascunho", color: "bg-gray-500/10 text-gray-600 border-gray-500/20", icon: ShoppingCart },
-  aguardando_aprovacao: { label: "Aguardando Aprovação", color: "bg-amber-500/10 text-amber-600 border-amber-500/20", icon: ShoppingCart },
-  aprovado: { label: "Aprovado", color: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20", icon: ShoppingCart },
-  em_transito: { label: "Em Trânsito", color: "bg-blue-500/10 text-blue-600 border-blue-500/20", icon: Truck },
-  recebido: { label: "Recebido", color: "bg-green-500/10 text-green-600 border-green-500/20", icon: ShoppingCart },
-  devolucao_mercadoria: { label: "Devolver Mercadoria", color: "bg-rose-500/10 text-rose-600 border-rose-500/20", icon: ArrowRightLeft },
-  cancelado: { label: "Cancelado", color: "bg-red-500/10 text-red-600 border-red-500/20", icon: ShoppingCart },
+  cotacao: { label: "Cotação", color: "border-slate-200 bg-slate-50 text-slate-600", icon: ShoppingCart },
+  rascunho: { label: "Rascunho", color: "border-slate-200 bg-white text-slate-600", icon: ShoppingCart },
+  aguardando_aprovacao: { label: "Aguardando aprovação", color: "border-amber-200 bg-amber-50 text-amber-700", icon: ShoppingCart },
+  aprovado: { label: "Aprovado", color: "border-emerald-200 bg-emerald-50 text-emerald-700", icon: ShoppingCart },
+  em_transito: { label: "Em trânsito", color: "border-sky-200 bg-sky-50 text-sky-700", icon: Truck },
+  recebido: { label: "Recebido", color: "border-emerald-200 bg-emerald-50 text-emerald-700", icon: ShoppingCart },
+  devolucao_mercadoria: { label: "Devolver mercadoria", color: "border-rose-200 bg-rose-50 text-rose-700", icon: ArrowRightLeft },
+  cancelado: { label: "Cancelado", color: "border-rose-200 bg-rose-50 text-rose-700", icon: ShoppingCart },
 };
 
 export default function InventoryManagement() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [stockFilter, setStockFilter] = useState<"all" | StockStatus>("all");
+  const [movementQuery, setMovementQuery] = useState("");
+  const [movementFilter, setMovementFilter] = useState<"all" | Movement["type"]>("all");
+  const [orderQuery, setOrderQuery] = useState("");
+  const [orderFilter, setOrderFilter] = useState<"all" | OrderStatus>("all");
   const [movementModalOpen, setMovementModalOpen] = useState(false);
+  const [movementPreset, setMovementPreset] = useState<{ propertyId: string; itemId: string } | null>(null);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [countModalOpen, setCountModalOpen] = useState(false);
   const [countListRefreshTrigger, setCountListRefreshTrigger] = useState(0);
@@ -220,8 +239,12 @@ export default function InventoryManagement() {
   const [editOrderStatusModalOpen, setEditOrderStatusModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<PurchaseOrder | null>(null);
   const [importNFeModalOpen, setImportNFeModalOpen] = useState(false);
+  const [actionItem, setActionItem] = useState<InventoryActionItem | null>(null);
+  const [actionMode, setActionMode] = useState<"edit" | "qr" | "remove">("edit");
+  const [actionOpen, setActionOpen] = useState(false);
 
   const [items, setItems] = useState<ApiInventoryItem[]>([]);
+  const [propertyCatalog, setPropertyCatalog] = useState<ApiProperty[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [orders, setOrders] = useState<ApiPurchaseOrder[]>([]);
   const [loadingItems, setLoadingItems] = useState(true);
@@ -231,12 +254,17 @@ export default function InventoryManagement() {
   const fetchItems = useCallback(async () => {
     setLoadingItems(true);
     try {
-      const res = await api.getInventoryItems({});
-      if (res.success && res.data && Array.isArray((res.data as { items?: unknown[] }).items)) {
-        setItems(((res.data as { items: ApiInventoryItem[] }).items) ?? []);
+      const [itemsRes, propsRes] = await Promise.all([
+        api.getInventoryItems({}),
+        api.getProperties(),
+      ]);
+      if (itemsRes.success && itemsRes.data && Array.isArray((itemsRes.data as { items?: unknown[] }).items)) {
+        setItems(((itemsRes.data as { items: ApiInventoryItem[] }).items) ?? []);
       } else {
         setItems([]);
       }
+      const props = (propsRes?.data as { properties?: ApiProperty[] })?.properties ?? [];
+      setPropertyCatalog(Array.isArray(props) ? props : []);
     } finally {
       setLoadingItems(false);
     }
@@ -248,9 +276,11 @@ export default function InventoryManagement() {
       const res = await api.getInventoryMovements({ limit: 100 });
       if (res.success && res.data && Array.isArray((res.data as { movements?: unknown[] }).movements)) {
         const list = (res.data as { movements: ApiMovement[] }).movements;
+        const propertyByItem = new Map(items.map((item) => [Number(item.id), item.propertyName ?? ""]));
         setMovements(list.map((m) => ({
           id: m.id,
-          propertyName: "",
+          itemId: Number(m.itemId),
+          propertyName: m.propertyName || propertyByItem.get(Number(m.itemId)) || "",
           item: m.itemName ?? "",
           type: (m.type === "in" ? "entrada" : m.type === "out" ? "saida" : m.type === "adjustment" ? "ajuste" : "transferencia") as Movement["type"],
           quantity: m.quantity,
@@ -264,7 +294,7 @@ export default function InventoryManagement() {
     } finally {
       setLoadingMovements(false);
     }
-  }, []);
+  }, [items]);
 
   const fetchOrders = useCallback(async () => {
     setLoadingOrders(true);
@@ -293,15 +323,12 @@ export default function InventoryManagement() {
   }, [fetchOrders]);
 
   const togglePropertyExpanded = (propertyId: string) => {
-    setExpandedProperties(prev => 
-      prev.includes(propertyId) 
-        ? prev.filter(id => id !== propertyId)
-        : [...prev, propertyId]
+    setExpandedProperties((prev) =>
+      prev.includes(propertyId) ? prev.filter((id) => id !== propertyId) : [...prev, propertyId],
     );
   };
 
-  /** Deriva status do item a partir de estoque (igual ao backend) para garantir indicadores corretos */
-  const getItemStockStatus = (item: ApiInventoryItem): "normal" | "low" | "critical" | "overstock" => {
+  const getItemStockStatus = (item: ApiInventoryItem): StockStatus => {
     const current = item.currentStock;
     const min = item.minStock;
     const max = item.maxStock ?? null;
@@ -311,8 +338,11 @@ export default function InventoryManagement() {
     return "normal";
   };
 
-  const propertiesFromItems: Property[] = (() => {
+  const propertiesFromItems: Property[] = useMemo(() => {
     const byProp = new Map<number, { name: string; type?: string; items: ApiInventoryItem[] }>();
+    for (const property of propertyCatalog) {
+      byProp.set(property.id, { name: property.name, type: property.type, items: [] });
+    }
     for (const item of items) {
       const pid = item.propertyId;
       if (!byProp.has(pid)) {
@@ -321,22 +351,20 @@ export default function InventoryManagement() {
       byProp.get(pid)!.items.push(item);
     }
     return Array.from(byProp.entries()).map(([id, { name, type, items: propItems }]) => {
-      const totalValue = propItems.reduce((s, i) => s + (i.currentStock * (i.unitCost ?? 0)), 0);
-      const criticalItems = propItems.filter(i => getItemStockStatus(i) === "critical").length;
-      const lowItems = propItems.filter(i => getItemStockStatus(i) === "low").length;
+      const totalValue = propItems.reduce((sum, item) => sum + item.currentStock * (item.unitCost ?? 0), 0);
       return {
         id: String(id),
         name,
         type: toPropertyType(type),
         totalItems: propItems.length,
         totalValue: Math.round(totalValue * 100) / 100,
-        criticalItems,
-        lowItems,
+        criticalItems: propItems.filter((item) => getItemStockStatus(item) === "critical").length,
+        lowItems: propItems.filter((item) => getItemStockStatus(item) === "low").length,
       };
     });
-  })();
+  }, [items, propertyCatalog]);
 
-  const propertyStocksByPropId: Record<string, PropertyStock[]> = (() => {
+  const propertyStocksByPropId: Record<string, PropertyStock[]> = useMemo(() => {
     const out: Record<string, PropertyStock[]> = {};
     for (const item of items) {
       const pid = String(item.propertyId);
@@ -352,548 +380,526 @@ export default function InventoryManagement() {
         unit: item.unit,
         unitCost: item.unitCost ?? 0,
         status: getItemStockStatus(item),
+        barcode: item.barcode,
+        notes: item.notes,
       });
     }
     return out;
-  })();
+  }, [items]);
 
-  const purchaseOrdersForUI: PurchaseOrder[] = orders.map((o) => ({
-    id: o.id,
-    protocol: o.orderNumber ?? `#${o.id}`,
-    supplierName: o.supplierName ?? "—",
+  const purchaseOrdersForUI: PurchaseOrder[] = orders.map((order) => ({
+    id: order.id,
+    protocol: order.orderNumber ?? `#${order.id}`,
+    supplierName: order.supplierName ?? "—",
     supplierCategory: "—",
-    propertyNames: o.propertyName ? [o.propertyName] : [],
+    propertyNames: order.propertyName ? [order.propertyName] : [],
     totalItems: 0,
-    totalValue: o.totalAmount ?? 0,
-    status: mapOrderStatus(o.status),
-    createdAt: o.createdAt ? new Date(o.createdAt).toLocaleDateString("pt-BR") : "",
-    expectedDelivery: o.expectedDeliveryDate ? new Date(o.expectedDeliveryDate).toLocaleDateString("pt-BR") : "—",
-    createdBy: o.createdBy ?? "—",
+    totalValue: order.totalAmount ?? 0,
+    status: mapOrderStatus(order.status),
+    createdAt: order.createdAt ? new Date(order.createdAt).toLocaleDateString("pt-BR") : "",
+    expectedDelivery: order.expectedDeliveryDate ? new Date(order.expectedDeliveryDate).toLocaleDateString("pt-BR") : "—",
+    createdBy: order.createdBy ?? "—",
   }));
 
-  const totalCriticalItems = propertiesFromItems.reduce((acc, p) => acc + p.criticalItems, 0);
-  const totalLowItems = propertiesFromItems.reduce((acc, p) => acc + p.lowItems, 0);
-  const totalValue = propertiesFromItems.reduce((acc, p) => acc + p.totalValue, 0);
-  const totalItemsCount = propertiesFromItems.reduce((acc, p) => acc + p.totalItems, 0);
+  const totalCriticalItems = propertiesFromItems.reduce((acc, property) => acc + property.criticalItems, 0);
+  const totalLowItems = propertiesFromItems.reduce((acc, property) => acc + property.lowItems, 0);
+  const totalValue = propertiesFromItems.reduce((acc, property) => acc + property.totalValue, 0);
+  const totalItemsCount = items.length;
 
-  const filteredProperties = propertiesFromItems.filter(property => 
-    property.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const query = searchQuery.trim().toLowerCase();
+  const filteredProperties = propertiesFromItems.filter((property) => {
+    const stocks = propertyStocksByPropId[property.id] || [];
+    const matchesProperty = !query || property.name.toLowerCase().includes(query);
+    const matchesItem = stocks.some((stock) =>
+      stock.itemName.toLowerCase().includes(query) || stock.sku.toLowerCase().includes(query) || stock.category.toLowerCase().includes(query),
+    );
+    const matchesStatus = stockFilter === "all" || stocks.some((stock) => stock.status === stockFilter);
+    return (matchesProperty || matchesItem) && matchesStatus;
+  });
+
+  const filteredMovements = movements.filter((movement) => {
+    const text = `${movement.item} ${movement.propertyName} ${movement.reason} ${movement.user}`.toLowerCase();
+    const matchesQuery = !movementQuery.trim() || text.includes(movementQuery.trim().toLowerCase());
+    const matchesType = movementFilter === "all" || movement.type === movementFilter;
+    return matchesQuery && matchesType;
+  });
+
+  const filteredOrders = purchaseOrdersForUI.filter((order) => {
+    const text = `${order.protocol} ${order.supplierName} ${order.propertyNames.join(" ")}`.toLowerCase();
+    const matchesQuery = !orderQuery.trim() || text.includes(orderQuery.trim().toLowerCase());
+    const matchesStatus = orderFilter === "all" || order.status === orderFilter;
+    return matchesQuery && matchesStatus;
+  });
+
+  const exportInventory = () => {
+    const header = ["Propriedade", "Item", "SKU", "Categoria", "Estoque", "Minimo", "Maximo", "Unidade", "Custo", "Status"];
+    const rows = items.map((item) => [
+      item.propertyName ?? "",
+      item.name,
+      item.sku ?? "",
+      item.category ?? "",
+      String(item.currentStock),
+      String(item.minStock),
+      String(item.maxStock ?? ""),
+      item.unit,
+      String(item.unitCost ?? 0),
+      getItemStockStatus(item),
+    ]);
+    const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `estoque-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success("Estoque exportado.");
+  };
+
+  const openItemAction = (stock: PropertyStock, propertyName: string, mode: "edit" | "qr" | "remove") => {
+    setActionItem({ ...stock, propertyName });
+    setActionMode(mode);
+    setActionOpen(true);
+  };
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/25">
-              <Package className="w-7 h-7 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold">Gestão de Estoque</h1>
-              <p className="text-muted-foreground">Controle de inventário por propriedade</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <Button variant="outline" className="gap-2" onClick={() => setTransferModalOpen(true)}>
-              <ArrowRightLeft className="w-4 h-4" />
-              Transferência
-            </Button>
-            <Button variant="outline" className="gap-2" onClick={() => setImportNFeModalOpen(true)}>
-              <Upload className="w-4 h-4" />
-              Importar
-            </Button>
-            <Button variant="outline" className="gap-2">
-              <Download className="w-4 h-4" />
-              Exportar
-            </Button>
-            <Button 
-              className="gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700 text-white shadow-lg"
-              onClick={() => setNewItemModalOpen(true)}
-            >
-              <Plus className="w-4 h-4" />
-              Cadastrar Item
-            </Button>
-          </div>
-        </div>
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="bg-gradient-to-br from-red-500/10 to-rose-500/5 border-red-500/20">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Itens Críticos</p>
-                  <p className="text-2xl font-bold text-red-500">{loadingItems ? "—" : totalCriticalItems}</p>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-red-500/20 flex items-center justify-center">
-                  <AlertTriangle className="w-6 h-6 text-red-500" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-gradient-to-br from-amber-500/10 to-orange-500/5 border-amber-500/20">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Estoque Baixo</p>
-                  <p className="text-2xl font-bold text-amber-500">{loadingItems ? "—" : totalLowItems}</p>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center">
-                  <TrendingDown className="w-6 h-6 text-amber-500" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-gradient-to-br from-emerald-500/10 to-green-500/5 border-emerald-500/20">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Valor Total</p>
-                  <p className="text-2xl font-bold text-emerald-500">
-                  {loadingItems ? "—" : totalValue >= 1000 ? `R$ ${(totalValue / 1000).toFixed(1)}k` : `R$ ${totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
+      <div className="w-full space-y-5 pb-8">
+        <div
+          className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-white shadow-xl"
+          style={{
+            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.92) 0%, rgba(15,23,42,.78) 48%, rgba(12,74,110,.72) 100%), url("${INTEGRATION_HEADER_IMAGE}")`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+          }}
+        >
+          <div className="relative space-y-5 p-5 sm:p-7">
+            <div className="flex flex-col gap-4">
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-100">
+                  Operação · estoque
+                </span>
+                <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">Gestão de Estoque</h1>
+                <p className="mt-1 max-w-2xl text-sm text-slate-300">
+                  Controle itens, contagens, movimentações, pedidos e a conferência da nota fiscal em um só lugar.
                 </p>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-emerald-500/20 flex items-center justify-center">
-                  <BarChart3 className="w-6 h-6 text-emerald-500" />
-                </div>
               </div>
-            </CardContent>
-          </Card>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" className="h-10 rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => setTransferModalOpen(true)}>
+                  <ArrowRightLeft className="mr-2 h-4 w-4" strokeWidth={1.5} />
+                  Transferência
+                </Button>
+                <Button variant="outline" className="h-10 rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => setImportNFeModalOpen(true)}>
+                  <Upload className="mr-2 h-4 w-4" strokeWidth={1.5} />
+                  Importar NF-e
+                </Button>
+                <Button variant="outline" className="h-10 rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={exportInventory}>
+                  <Download className="mr-2 h-4 w-4" strokeWidth={1.5} />
+                  Exportar
+                </Button>
+                <Button className="h-10 rounded-xl bg-white text-slate-900 hover:bg-slate-100" onClick={() => setNewItemModalOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" strokeWidth={1.5} />
+                  Cadastrar item
+                </Button>
+              </div>
+            </div>
 
-          <Card className="bg-gradient-to-br from-blue-500/10 to-cyan-500/5 border-blue-500/20">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Total de Propriedades</p>
-                  <p className="text-2xl font-bold text-blue-500">{loadingItems ? "—" : propertiesFromItems.length}</p>
+            <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+              {[
+                { label: "Itens críticos", value: loadingItems ? "—" : totalCriticalItems, icon: AlertTriangle },
+                { label: "Estoque baixo", value: loadingItems ? "—" : totalLowItems, icon: TrendingDown },
+                { label: "Valor total", value: loadingItems ? "—" : `R$ ${totalValue.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`, icon: BarChart3 },
+                { label: "Itens", value: loadingItems ? "—" : totalItemsCount, icon: Package },
+              ].map((kpi) => (
+                <div key={kpi.label} className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3">
+                  <div className="flex items-center gap-2 text-slate-300">
+                    <kpi.icon className="h-4 w-4" strokeWidth={1.5} />
+                    <p className="text-[10px] uppercase tracking-wider">{kpi.label}</p>
+                  </div>
+                  <p className="mt-1 text-2xl font-bold">{kpi.value}</p>
                 </div>
-                <div className="w-12 h-12 rounded-xl bg-blue-500/20 flex items-center justify-center">
-                  <Building className="w-6 h-6 text-blue-500" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <Tabs defaultValue="properties" className="space-y-6">
-          <TabsList className="bg-card border border-border">
-            <TabsTrigger value="properties" className="gap-2">
-              <Building className="w-4 h-4" />
-              Por Propriedade
+        <Tabs defaultValue="properties" className="space-y-4">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-2xl border border-slate-200 bg-white p-1">
+            <TabsTrigger value="properties" className="gap-2 rounded-xl data-[state=active]:bg-slate-900 data-[state=active]:text-white">
+              <Building className="h-4 w-4" strokeWidth={1.5} />
+              Por propriedade
             </TabsTrigger>
-            <TabsTrigger value="count" className="gap-2">
-              <ClipboardCheck className="w-4 h-4" />
+            <TabsTrigger value="count" className="gap-2 rounded-xl data-[state=active]:bg-slate-900 data-[state=active]:text-white">
+              <ClipboardCheck className="h-4 w-4" strokeWidth={1.5} />
               Contagem
             </TabsTrigger>
-            <TabsTrigger value="movements" className="gap-2">
-              <History className="w-4 h-4" />
+            <TabsTrigger value="movements" className="gap-2 rounded-xl data-[state=active]:bg-slate-900 data-[state=active]:text-white">
+              <History className="h-4 w-4" strokeWidth={1.5} />
               Movimentações
             </TabsTrigger>
-            <TabsTrigger value="orders" className="gap-2">
-              <ShoppingCart className="w-4 h-4" />
+            <TabsTrigger value="orders" className="gap-2 rounded-xl data-[state=active]:bg-slate-900 data-[state=active]:text-white">
+              <ShoppingCart className="h-4 w-4" strokeWidth={1.5} />
               Pedidos
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="properties" className="space-y-4">
-            {/* Search */}
-            <div className="flex items-center gap-4">
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar propriedade..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
+            <div className="rounded-2xl border border-slate-200 bg-white p-3">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={1.5} />
+                  <Input
+                    placeholder="Buscar propriedade, item, SKU ou categoria..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="h-11 rounded-xl border-slate-200 pl-9"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    ["all", "Todos"],
+                    ["critical", "Críticos"],
+                    ["low", "Baixos"],
+                    ["overstock", "Excesso"],
+                  ] as Array<["all" | StockStatus, string]>).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setStockFilter(id)}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-xs font-semibold",
+                        stockFilter === id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            {/* Property Cards */}
             {loadingItems ? (
-              <div className="flex items-center justify-center py-12 gap-2 text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin" />
-                <span>Carregando itens...</span>
+              <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-12 text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin" />
+                Carregando estoque...
+              </div>
+            ) : filteredProperties.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-slate-500">
+                Nenhuma propriedade encontrada para este filtro.
               </div>
             ) : (
-            <div className="space-y-4">
-              {filteredProperties.map((property) => {
-                const config = propertyTypeConfig[property.type];
-                const PropertyIcon = config.icon;
-                const isExpanded = expandedProperties.includes(property.id);
-                const stocks = propertyStocksByPropId[property.id] || [];
+              <div className="space-y-3">
+                {filteredProperties.map((property) => {
+                  const config = propertyTypeConfig[property.type];
+                  const PropertyIcon = config.icon;
+                  const isExpanded = expandedProperties.includes(property.id);
+                  const stocks = (propertyStocksByPropId[property.id] || []).filter((stock) => {
+                    const matchesQuery = !query
+                      || property.name.toLowerCase().includes(query)
+                      || stock.itemName.toLowerCase().includes(query)
+                      || stock.sku.toLowerCase().includes(query)
+                      || stock.category.toLowerCase().includes(query);
+                    const matchesStatus = stockFilter === "all" || stock.status === stockFilter;
+                    return matchesQuery && matchesStatus;
+                  });
 
-                return (
-                  <Card key={property.id} className="overflow-hidden">
-                    {/* Property Header */}
-                    <div 
-                      className="p-4 cursor-pointer hover:bg-accent/50 transition-colors"
-                      onClick={() => togglePropertyExpanded(property.id)}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className={cn(
-                          "w-14 h-14 rounded-xl bg-gradient-to-br flex items-center justify-center shadow-lg",
-                          config.gradient
-                        )}>
-                          <PropertyIcon className="w-7 h-7 text-white" />
+                  return (
+                    <article key={property.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                      <div className="flex cursor-pointer items-center gap-4 p-4" onClick={() => togglePropertyExpanded(property.id)}>
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
+                          <PropertyIcon className="h-5 w-5" strokeWidth={1.5} />
                         </div>
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <h3 className="font-semibold text-lg">{property.name}</h3>
-                            <Badge variant="outline" className={cn("text-xs", config.color)}>
-                              {config.label}
-                            </Badge>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-semibold text-slate-900">{property.name}</h3>
+                            <Badge variant="outline" className="rounded-full border-slate-200 text-slate-600">{config.label}</Badge>
                           </div>
-                          <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                          <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-500">
                             <span>{property.totalItems} itens</span>
-                            <span>R$ {property.totalValue.toLocaleString('pt-BR')}</span>
-                            {property.criticalItems > 0 && (
-                              <Badge className="bg-red-500 text-white border-0 hover:bg-red-600 text-xs px-2.5 py-0.5">
-                                {property.criticalItems} críticos
-                              </Badge>
-                            )}
-                            {property.lowItems > 0 && (
-                              <Badge className="bg-amber-500 text-white border-0 hover:bg-amber-600 text-xs px-2.5 py-0.5">
-                                {property.lowItems} baixos
-                              </Badge>
-                            )}
+                            <span>R$ {property.totalValue.toLocaleString("pt-BR")}</span>
+                            {property.criticalItems > 0 && <span className="text-rose-600">{property.criticalItems} críticos</span>}
+                            {property.lowItems > 0 && <span className="text-amber-600">{property.lowItems} baixos</span>}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Button 
-                            variant="outline" 
-                            size="sm" 
-                            className="gap-1" 
-                            onClick={(e) => { 
-                              e.stopPropagation(); 
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="rounded-xl"
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setSelectedPropertyForStock(property);
                               setAddStockModalOpen(true);
                             }}
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="mr-1 h-3.5 w-3.5" strokeWidth={1.5} />
                             Adicionar
                           </Button>
-                          <Button variant="ghost" size="icon">
-                            {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                          <Button variant="ghost" size="icon" className="h-9 w-9">
+                            {isExpanded ? <ChevronUp className="h-4 w-4" strokeWidth={1.5} /> : <ChevronDown className="h-4 w-4" strokeWidth={1.5} />}
                           </Button>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Expanded Stock List */}
-                    {isExpanded && stocks.length > 0 && (
-                      <div className="border-t">
-                        <ScrollArea className="max-h-[400px]">
-                          <div className="divide-y divide-border">
-                            {stocks.map((stock) => {
-                              const stockPercent = stock.maxStock > 0 ? (stock.currentStock / stock.maxStock) * 100 : 0;
-                              const status = statusConfig[stock.status];
-                              
-                              return (
-                                <div key={stock.itemId} className="p-4 hover:bg-accent/30 transition-colors">
-                                  <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-slate-500 to-slate-600 flex items-center justify-center">
-                                      <Package className="w-5 h-5 text-white" />
+                      {isExpanded && (
+                        <div className="border-t border-slate-100">
+                          {stocks.length === 0 ? (
+                            <div className="p-8 text-center text-slate-500">
+                              Nenhum item neste filtro.
+                              <div className="mt-3">
+                                <Button variant="outline" className="rounded-xl" onClick={() => setNewItemModalOpen(true)}>
+                                  Cadastrar item
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-slate-100">
+                              {stocks.map((stock) => {
+                                const stockPercent = stock.maxStock > 0 ? Math.min(100, (stock.currentStock / stock.maxStock) * 100) : 0;
+                                const status = statusConfig[stock.status];
+                                return (
+                                  <div key={stock.itemId} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+                                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                                      <Package className="h-4 w-4" strokeWidth={1.5} />
                                     </div>
-                                    <div className="flex-1">
-                                      <div className="flex items-center gap-2 mb-1">
-                                        <h4 className="font-medium">{stock.itemName}</h4>
-                                        <Badge variant="outline" className={status.color}>
-                                          {status.label}
-                                        </Badge>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <h4 className="font-medium text-slate-900">{stock.itemName}</h4>
+                                        <Badge variant="outline" className={cn("rounded-full", status.color)}>{status.label}</Badge>
                                       </div>
-                                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                                        <span>SKU: {stock.sku}</span>
-                                        <span>{stock.category}</span>
-                                      </div>
+                                      <p className="text-xs text-slate-500">SKU {stock.sku || "—"} · {stock.category || "Sem categoria"}</p>
                                     </div>
-                                    <div className="text-center">
-                                      <p className="text-xl font-bold">{stock.currentStock}</p>
-                                      <p className="text-xs text-muted-foreground">{stock.unit}</p>
+                                    <div className="text-left sm:text-center">
+                                      <p className="text-xl font-bold text-slate-900">{stock.currentStock}</p>
+                                      <p className="text-xs text-slate-500">{stock.unit}</p>
                                     </div>
-                                    <div className="w-24">
-                                      <div className="flex items-center justify-between text-xs mb-1">
+                                    <div className="w-full sm:w-28">
+                                      <div className="mb-1 flex justify-between text-[11px] text-slate-500">
                                         <span>{stock.minStock}</span>
                                         <span>{stock.maxStock}</span>
                                       </div>
-                                      <Progress 
-                                        value={stockPercent} 
-                                        className={cn(
-                                          "h-2",
-                                          stock.status === "critical" && "[&>div]:bg-red-500",
-                                          stock.status === "low" && "[&>div]:bg-amber-500",
-                                          stock.status === "overstock" && "[&>div]:bg-blue-500"
-                                        )}
-                                      />
+                                      <Progress value={stockPercent} className="h-1.5" />
                                     </div>
-                                    <div className="text-right">
-                                      <p className="font-medium">R$ {stock.unitCost.toFixed(2)}</p>
-                                      <p className="text-xs text-muted-foreground">por {stock.unit}</p>
+                                    <div className="text-sm text-slate-600 sm:w-24 sm:text-right">
+                                      R$ {stock.unitCost.toFixed(2)}
                                     </div>
                                     <div className="flex items-center gap-1">
-                                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                                        <Edit className="w-4 h-4" />
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8"
+                                        onClick={() => {
+                                          setMovementPreset({ propertyId: property.id, itemId: stock.itemId });
+                                          setMovementModalOpen(true);
+                                        }}
+                                      >
+                                        <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
                                       </Button>
-                                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                                        <QrCode className="w-4 h-4" />
+                                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openItemAction(stock, property.name, "edit")}>
+                                        <Edit className="h-4 w-4" strokeWidth={1.5} />
+                                      </Button>
+                                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openItemAction(stock, property.name, "qr")}>
+                                        <QrCode className="h-4 w-4" strokeWidth={1.5} />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                        aria-label={`Remover ${stock.itemName}`}
+                                        onClick={() => openItemAction(stock, property.name, "remove")}
+                                      >
+                                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                                       </Button>
                                     </div>
                                   </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </ScrollArea>
-                      </div>
-                    )}
-
-                    {isExpanded && stocks.length === 0 && (
-                      <div className="border-t p-8 text-center">
-                        <Package className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
-                        <p className="text-muted-foreground">Nenhum item cadastrado nesta propriedade</p>
-                        <Button variant="outline" className="mt-3 gap-2" onClick={() => setNewItemModalOpen(true)}>
-                          <Plus className="w-4 h-4" />
-                          Adicionar Item
-                        </Button>
-                      </div>
-                    )}
-                  </Card>
-                );
-              })}
-            </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             )}
           </TabsContent>
 
           <TabsContent value="movements" className="space-y-4">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle>Histórico de Movimentações</CardTitle>
-                <Button className="gap-2" onClick={() => setMovementModalOpen(true)}>
-                  <Plus className="w-4 h-4" />
-                  Nova Movimentação
-                </Button>
-              </CardHeader>
-              <CardContent>
-                {loadingMovements ? (
-                  <div className="flex items-center justify-center py-12 gap-2 text-muted-foreground">
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                    <span>Carregando...</span>
-                  </div>
-                ) : (
-                <ScrollArea className="h-[560px] min-h-[320px]">
-                  <div className="space-y-3">
-                    {movements.length === 0 ? (
-                      <div className="p-8 text-center text-muted-foreground">
-                        Nenhuma movimentação registrada.
+            <div className="rounded-2xl border border-slate-200 bg-white p-3">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={1.5} />
+                  <Input
+                    placeholder="Buscar item, propriedade ou motivo..."
+                    value={movementQuery}
+                    onChange={(e) => setMovementQuery(e.target.value)}
+                    className="h-11 rounded-xl border-slate-200 pl-9"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    ["all", "Todas"],
+                    ["entrada", "Entradas"],
+                    ["saida", "Saídas"],
+                    ["ajuste", "Ajustes"],
+                    ["transferencia", "Transferências"],
+                  ] as Array<["all" | Movement["type"], string]>).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setMovementFilter(id)}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-xs font-semibold",
+                        movementFilter === id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <Button className="h-9 rounded-xl bg-slate-900 hover:bg-slate-800" onClick={() => { setMovementPreset(null); setMovementModalOpen(true); }}>
+                    <Plus className="mr-1 h-4 w-4" strokeWidth={1.5} />
+                    Nova movimentação
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white">
+              {loadingMovements ? (
+                <div className="flex items-center justify-center gap-2 py-12 text-slate-500">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Carregando...
+                </div>
+              ) : filteredMovements.length === 0 ? (
+                <div className="p-10 text-center text-slate-500">Nenhuma movimentação neste filtro.</div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {filteredMovements.map((movement) => (
+                    <div key={movement.id} className="flex items-center gap-4 p-4">
+                      <div className={cn(
+                        "flex h-10 w-10 items-center justify-center rounded-xl",
+                        movement.type === "entrada" && "bg-emerald-50 text-emerald-700",
+                        movement.type === "saida" && "bg-rose-50 text-rose-700",
+                        movement.type === "ajuste" && "bg-amber-50 text-amber-700",
+                        movement.type === "transferencia" && "bg-sky-50 text-sky-700",
+                      )}>
+                        {movement.type === "entrada" && <ArrowDown className="h-4 w-4" strokeWidth={1.5} />}
+                        {movement.type === "saida" && <ArrowUp className="h-4 w-4" strokeWidth={1.5} />}
+                        {movement.type === "ajuste" && <RefreshCw className="h-4 w-4" strokeWidth={1.5} />}
+                        {movement.type === "transferencia" && <ArrowRightLeft className="h-4 w-4" strokeWidth={1.5} />}
                       </div>
-                    ) : movements.map((movement) => (
-                      <div key={movement.id} className="flex items-center gap-4 p-4 rounded-lg border border-border">
-                        <div className={cn(
-                          "w-10 h-10 rounded-lg flex items-center justify-center",
-                          movement.type === "entrada" && "bg-emerald-500/10",
-                          movement.type === "saida" && "bg-red-500/10",
-                          movement.type === "ajuste" && "bg-amber-500/10",
-                          movement.type === "transferencia" && "bg-blue-500/10"
-                        )}>
-                          {movement.type === "entrada" && <ArrowDown className="w-5 h-5 text-emerald-500" />}
-                          {movement.type === "saida" && <ArrowUp className="w-5 h-5 text-red-500" />}
-                          {movement.type === "ajuste" && <RefreshCw className="w-5 h-5 text-amber-500" />}
-                          {movement.type === "transferencia" && <ArrowRightLeft className="w-5 h-5 text-blue-500" />}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="font-semibold text-slate-900">{movement.item}</h4>
+                          <Badge variant="outline" className="rounded-full border-slate-200 text-slate-600">
+                            {movement.type === "entrada" ? "Entrada" : movement.type === "saida" ? "Saída" : movement.type === "ajuste" ? "Ajuste" : "Transferência"}
+                          </Badge>
                         </div>
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <h4 className="font-semibold">{movement.item}</h4>
-                            <Badge variant="outline" className={cn(
-                              movement.type === "entrada" && "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
-                              movement.type === "saida" && "bg-red-500/10 text-red-500 border-red-500/20",
-                              movement.type === "ajuste" && "bg-amber-500/10 text-amber-500 border-amber-500/20",
-                              movement.type === "transferencia" && "bg-blue-500/10 text-blue-500 border-blue-500/20"
-                            )}>
-                              {movement.type === "entrada" ? "Entrada" : 
-                               movement.type === "saida" ? "Saída" : 
-                               movement.type === "ajuste" ? "Ajuste" : "Transferência"}
-                            </Badge>
-                          </div>
-                          <p className="text-sm text-muted-foreground">{movement.propertyName} • {movement.reason}</p>
-                        </div>
-                        <div className="text-center">
-                          <p className={cn(
-                            "text-xl font-bold",
-                            movement.type === "entrada" && "text-emerald-500",
-                            movement.type === "saida" && "text-red-500",
-                            movement.type === "ajuste" && "text-amber-500",
-                            movement.type === "transferencia" && "text-blue-500"
-                          )}>
-                            {movement.type === "entrada" ? "+" : movement.type === "saida" ? "-" : ""}{Math.abs(movement.quantity)}
-                          </p>
-                        </div>
-                        <div className="text-right text-sm text-muted-foreground">
-                          <p>{movement.date}</p>
-                          <p>{movement.user}</p>
-                        </div>
+                        <p className="text-sm text-slate-500">{movement.propertyName || "Propriedade"} · {movement.reason || "Sem motivo"}</p>
                       </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-                )}
-              </CardContent>
-            </Card>
+                      <p className="text-lg font-bold text-slate-900">
+                        {movement.type === "entrada" ? "+" : movement.type === "saida" ? "-" : ""}{Math.abs(movement.quantity)}
+                      </p>
+                      <div className="hidden text-right text-sm text-slate-500 sm:block">
+                        <p>{movement.date}</p>
+                        <p>{movement.user}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </TabsContent>
 
           <TabsContent value="orders" className="space-y-4">
-            {/* Order Status Summary */}
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
               {(["cotacao", "rascunho", "aguardando_aprovacao", "aprovado", "em_transito", "recebido"] as OrderStatus[]).map((status) => {
                 const config = orderStatusConfig[status];
-                const count = purchaseOrdersForUI.filter(o => o.status === status).length;
+                const count = purchaseOrdersForUI.filter((order) => order.status === status).length;
                 return (
-                  <Card key={status} className={cn("p-3 border-2 transition-all hover:shadow-md cursor-pointer", config.color)}>
-                    <div className="flex items-center gap-2">
-                      <div className="text-2xl font-bold">{count}</div>
-                      <div className="text-xs font-medium leading-tight">{config.label}</div>
-                    </div>
-                  </Card>
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setOrderFilter(orderFilter === status ? "all" : status)}
+                    className={cn(
+                      "rounded-2xl border px-3 py-3 text-left",
+                      orderFilter === status ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white",
+                    )}
+                  >
+                    <p className="text-2xl font-bold">{count}</p>
+                    <p className={cn("text-xs", orderFilter === status ? "text-slate-200" : "text-slate-500")}>{config.label}</p>
+                  </button>
                 );
               })}
             </div>
 
-            {/* Order Flow Visualization */}
-            <Card className="p-4">
-              <div className="flex items-center justify-between gap-2 overflow-x-auto">
-                {(["cotacao", "rascunho", "aguardando_aprovacao", "aprovado", "em_transito", "recebido"] as OrderStatus[]).map((status, index, arr) => {
-                  const config = orderStatusConfig[status];
-                  const count = purchaseOrdersForUI.filter(o => o.status === status).length;
-                  return (
-                    <div key={status} className="flex items-center flex-shrink-0">
-                      <div className="flex flex-col items-center">
-                        <div className={cn(
-                          "w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold",
-                          config.color
-                        )}>
-                          {count}
-                        </div>
-                        <span className="text-xs text-muted-foreground mt-1 text-center max-w-[80px]">{config.label}</span>
-                      </div>
-                      {index < arr.length - 1 && (
-                        <div className="w-8 h-0.5 bg-border mx-2 flex-shrink-0" />
-                      )}
-                    </div>
-                  );
-                })}
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={1.5} />
+                <Input
+                  placeholder="Buscar pedido por protocolo, fornecedor ou propriedade..."
+                  value={orderQuery}
+                  onChange={(e) => setOrderQuery(e.target.value)}
+                  className="h-11 rounded-xl border-slate-200 pl-9"
+                />
               </div>
-            </Card>
-
-            {/* Header with Actions */}
-            <div className="flex items-center justify-between">
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input placeholder="Buscar pedido por protocolo, fornecedor..." className="pl-10" />
-              </div>
-              <Button className="gap-2 bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white" onClick={() => setOrderModalOpen(true)}>
-                <Plus className="w-4 h-4" />
-                Novo Pedido
+              <Button className="h-11 rounded-xl bg-slate-900 hover:bg-slate-800" onClick={() => setOrderModalOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" strokeWidth={1.5} />
+                Novo pedido
               </Button>
             </div>
 
-            {/* Orders List */}
-            <Card>
-              <CardContent className="p-0">
-                {loadingOrders ? (
-                  <div className="flex items-center justify-center py-12 gap-2 text-muted-foreground">
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                    <span>Carregando...</span>
-                  </div>
-                ) : purchaseOrdersForUI.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <ShoppingCart className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
-                    <h3 className="text-lg font-semibold mb-2">Nenhum pedido</h3>
-                    <p className="text-muted-foreground mb-4">Crie pedidos de reposição para suas propriedades</p>
-                    <Button className="gap-2" onClick={() => setOrderModalOpen(true)}>
-                      <Plus className="w-4 h-4" />
-                      Novo Pedido
-                    </Button>
-                  </div>
-                ) : (
-                <ScrollArea className="h-[400px]">
-                  <div className="divide-y divide-border">
-                    {purchaseOrdersForUI.map((order) => {
-                      const statusConf = orderStatusConfig[order.status];
-                      return (
-                        <div key={order.id} className="p-4 hover:bg-accent/50 transition-colors">
-                          <div className="flex items-center gap-4">
-                            {/* Icon */}
-                            <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center", statusConf.color)}>
-                              <statusConf.icon className="w-6 h-6" />
-                            </div>
-                            
-                            {/* Main Info */}
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="font-mono font-semibold text-sm">{order.protocol}</span>
-                                <Badge variant="outline" className={cn("text-xs", statusConf.color)}>
-                                  {statusConf.label}
-                                </Badge>
-                              </div>
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <span className="font-medium text-foreground">{order.supplierName}</span>
-                                <span>•</span>
-                                <span>{order.supplierCategory}</span>
-                                <span>•</span>
-                                <span>{order.totalItems} itens</span>
-                              </div>
-                              <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                                <span>Propriedades: {order.propertyNames.join(", ")}</span>
-                              </div>
-                            </div>
-                            
-                            {/* Value */}
-                            <div className="text-right">
-                              <p className="font-bold text-lg">R$ {order.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {order.status === "recebido" ? "Recebido" : order.expectedDelivery !== "-" ? `Previsão: ${order.expectedDelivery}` : "Sem data"}
-                              </p>
-                            </div>
-                            
-                            {/* Actions */}
-                            <div className="flex items-center gap-1">
-                              <Button 
-                                variant="ghost" 
-                                size="icon" 
-                                className="h-8 w-8"
-                                onClick={() => {
-                                  setSelectedOrder(order);
-                                  setViewOrderModalOpen(true);
-                                }}
-                              >
-                                <Eye className="w-4 h-4" />
-                              </Button>
-                              <Button 
-                                variant="ghost" 
-                                size="icon" 
-                                className="h-8 w-8"
-                                onClick={() => {
-                                  setSelectedOrder(order);
-                                  setEditOrderStatusModalOpen(true);
-                                }}
-                              >
-                                <Edit className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </div>
+            <div className="rounded-2xl border border-slate-200 bg-white">
+              {loadingOrders ? (
+                <div className="flex items-center justify-center gap-2 py-12 text-slate-500">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Carregando...
+                </div>
+              ) : filteredOrders.length === 0 ? (
+                <div className="p-10 text-center">
+                  <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-slate-300" strokeWidth={1.5} />
+                  <h3 className="font-semibold text-slate-900">Nenhum pedido neste filtro</h3>
+                  <p className="mt-1 text-sm text-slate-500">Crie um pedido de reposição para as propriedades.</p>
+                  <Button className="mt-4 rounded-xl bg-slate-900 hover:bg-slate-800" onClick={() => setOrderModalOpen(true)}>Novo pedido</Button>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {filteredOrders.map((order) => {
+                    const statusConf = orderStatusConfig[order.status];
+                    return (
+                      <div key={order.id} className="flex items-center gap-4 p-4">
+                        <div className={cn("flex h-11 w-11 items-center justify-center rounded-2xl border", statusConf.color)}>
+                          <statusConf.icon className="h-4 w-4" strokeWidth={1.5} />
                         </div>
-                      );
-                    })}
-                  </div>
-                </ScrollArea>
-                )}
-              </CardContent>
-            </Card>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-semibold text-slate-900">{order.protocol}</span>
+                            <Badge variant="outline" className={cn("rounded-full", statusConf.color)}>{statusConf.label}</Badge>
+                          </div>
+                          <p className="text-sm text-slate-500">{order.supplierName} · {order.propertyNames.join(", ") || "Sem propriedade"}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-slate-900">R$ {order.totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p>
+                          <p className="text-xs text-slate-500">{order.expectedDelivery !== "—" ? `Previsão ${order.expectedDelivery}` : "Sem data"}</p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setSelectedOrder(order); setViewOrderModalOpen(true); }}>
+                            <Eye className="h-4 w-4" strokeWidth={1.5} />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setSelectedOrder(order); setEditOrderStatusModalOpen(true); }}>
+                            <Edit className="h-4 w-4" strokeWidth={1.5} />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </TabsContent>
 
-          <TabsContent value="count" className="space-y-4">
+          <TabsContent value="count">
             <InventoryCountHistory
               onStartNewCount={() => setCountModalOpen(true)}
               refreshTrigger={countListRefreshTrigger}
@@ -901,38 +907,42 @@ export default function InventoryManagement() {
           </TabsContent>
         </Tabs>
 
-        <NewMovementModal 
-          open={movementModalOpen} 
-          onOpenChange={setMovementModalOpen}
+        <NewMovementModal
+          open={movementModalOpen}
+          onOpenChange={(open) => {
+            setMovementModalOpen(open);
+            if (!open) setMovementPreset(null);
+          }}
+          preset={movementPreset}
           onSuccess={() => { fetchItems(); fetchMovements(); }}
         />
-        <NewOrderModal 
-          open={orderModalOpen} 
+        <NewOrderModal
+          open={orderModalOpen}
           onOpenChange={setOrderModalOpen}
           onSuccess={() => { fetchOrders(); fetchItems(); }}
         />
-        <InventoryCountModal 
-          open={countModalOpen} 
+        <InventoryCountModal
+          open={countModalOpen}
           onOpenChange={setCountModalOpen}
           onSuccess={() => {
             fetchItems();
             fetchMovements();
-            setCountListRefreshTrigger((t) => t + 1);
+            setCountListRefreshTrigger((value) => value + 1);
           }}
         />
-        <TransferStockModal 
-          open={transferModalOpen} 
+        <TransferStockModal
+          open={transferModalOpen}
           onOpenChange={setTransferModalOpen}
           onSuccess={() => { fetchItems(); fetchMovements(); }}
         />
-        <AddStockModal 
-          open={addStockModalOpen} 
+        <AddStockModal
+          open={addStockModalOpen}
           onOpenChange={setAddStockModalOpen}
           property={selectedPropertyForStock}
           onSuccess={() => { fetchItems(); fetchMovements(); }}
         />
-        <NewInventoryItemModal 
-          open={newItemModalOpen} 
+        <NewInventoryItemModal
+          open={newItemModalOpen}
           onOpenChange={setNewItemModalOpen}
           onSuccess={fetchItems}
         />
@@ -957,6 +967,14 @@ export default function InventoryManagement() {
             fetchItems();
             fetchMovements();
           }}
+        />
+        <InventoryItemActionSheet
+          open={actionOpen}
+          mode={actionMode}
+          item={actionItem}
+          onOpenChange={setActionOpen}
+          onSuccess={fetchItems}
+          onRequestRemove={() => setActionMode("remove")}
         />
       </div>
     </DashboardLayout>

@@ -1,10 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,6 +105,9 @@ interface ApiSupplier {
 
 interface ApiSupplierProductLink {
   productId: number;
+  productName?: string | null;
+  productSku?: string | null;
+  unitPrice?: number | null;
 }
 
 function supplierCategoryName(cat: ApiSupplier["category"]): string {
@@ -209,8 +207,13 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
   const [sendEmailNotification, setSendEmailNotification] = useState(true);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
-  const [supplierLinkedProductIds, setSupplierLinkedProductIds] = useState<Set<string>>(new Set());
+  const [supplierProducts, setSupplierProducts] = useState<ApiSupplierProductLink[]>([]);
+  const [supplierOnly, setSupplierOnly] = useState(true);
   const [loadingSupplierProducts, setLoadingSupplierProducts] = useState(false);
+  const supplierLinkedProductIds = useMemo(
+    () => new Set(supplierProducts.map((product) => String(product.productId))),
+    [supplierProducts],
+  );
 
   const protocolNumber = createdProtocol || `PED-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
@@ -246,8 +249,16 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
     setLoadingInventoryItems(true);
     try {
       const res = await api.getInventoryItems({ propertyId: Number(selectedProperty) });
+      if (!res.success) {
+        setInventoryItems([]);
+        toast.error("Não foi possível carregar o estoque desta propriedade.");
+        return;
+      }
       const list = (res?.data as { items?: ApiInventoryItem[] })?.items ?? [];
       setInventoryItems(Array.isArray(list) ? list : []);
+    } catch {
+      setInventoryItems([]);
+      toast.error("Não foi possível carregar o estoque desta propriedade.");
     } finally {
       setLoadingInventoryItems(false);
     }
@@ -282,17 +293,18 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
   useEffect(() => {
     const loadSupplierProducts = async () => {
       if (!open || !selectedSupplier || !selectedProperty) {
-        setSupplierLinkedProductIds(new Set());
+        setSupplierProducts([]);
         return;
       }
       setLoadingSupplierProducts(true);
       try {
         const res = await api.getSupplierProducts(Number(selectedSupplier), Number(selectedProperty));
         const list = (res?.data as { products?: ApiSupplierProductLink[] })?.products ?? [];
-        const ids = new Set((Array.isArray(list) ? list : []).map((p) => String(p.productId)));
-        setSupplierLinkedProductIds(ids);
+        setSupplierProducts(Array.isArray(list) ? list : []);
+        setSupplierOnly(Array.isArray(list) && list.length > 0);
       } catch {
-        setSupplierLinkedProductIds(new Set());
+        setSupplierProducts([]);
+        setSupplierOnly(false);
       } finally {
         setLoadingSupplierProducts(false);
       }
@@ -300,14 +312,37 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
     void loadSupplierProducts();
   }, [open, selectedSupplier, selectedProperty]);
 
-  const categories = [...new Set(inventoryItems.map(i => i.category).filter(Boolean))] as string[];
+  const orderableItems = useMemo(() => {
+    const stockedProductIds = new Set(
+      inventoryItems.filter((item) => item.productId != null).map((item) => String(item.productId)),
+    );
+    const missingFromStock = supplierProducts
+      .filter((product) => !stockedProductIds.has(String(product.productId)))
+      .map((product) => ({
+        id: `catalog-${product.productId}`,
+        propertyId: Number(selectedProperty) || 0,
+        productId: product.productId,
+        name: product.productName || `Produto ${product.productId}`,
+        sku: product.productSku ?? null,
+        category: null,
+        unit: "un",
+        currentStock: 0,
+        minStock: 0,
+        maxStock: null,
+        unitCost: product.unitPrice ?? 0,
+      } satisfies ApiInventoryItem));
+    return [...inventoryItems, ...missingFromStock];
+  }, [inventoryItems, supplierProducts, selectedProperty]);
 
-  const filteredItems = inventoryItems.filter(item => {
+  const categories = [...new Set(orderableItems.map(i => i.category).filter(Boolean))] as string[];
+
+  const filteredItems = orderableItems.filter(item => {
     const matchesSearch = !searchQuery || item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (item.sku ?? "").toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
     const idForOrder = item.productId != null ? String(item.productId) : item.id;
     const matchesSupplierHistory =
+      !supplierOnly ||
       !selectedSupplier ||
       supplierLinkedProductIds.size === 0 ||
       supplierLinkedProductIds.has(idForOrder);
@@ -322,7 +357,7 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
     : "";
 
   const addItemToOrder = (itemId: string) => {
-    const item = inventoryItems.find(i => i.id === itemId || String(i.productId ?? "") === itemId);
+    const item = orderableItems.find(i => i.id === itemId || String(i.productId ?? "") === itemId);
     if (!item) return;
     const idForOrder = item.productId != null ? String(item.productId) : item.id;
     const existing = orderItems.find(oi => oi.itemId === idForOrder);
@@ -375,7 +410,7 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
   };
 
   const getOrderItemData = (itemId: string) =>
-    inventoryItems.find(i => i.id === itemId || String(i.productId ?? "") === itemId);
+    orderableItems.find(i => i.id === itemId || String(i.productId ?? "") === itemId);
 
   const getItemSubtotal = (item: OrderItem) => {
     const discountMultiplier = 1 - (item.discount / 100);
@@ -479,6 +514,8 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
     setNotes("");
     setSendEmailNotification(true);
     setExpandedItems([]);
+    setSupplierProducts([]);
+    setSupplierOnly(true);
     onOpenChange(false);
   };
 
@@ -515,8 +552,14 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
   // Render Success State
   if (isSuccess) {
     return (
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden">
+      <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Novo pedido de compra"
+        subtitle="Monte o pedido a partir do estoque baixo e do cadastro."
+        badge="Estoque"
+        maxWidthClass="sm:max-w-6xl"
+      >
           <div className="p-8 text-center">
             <div className="inline-flex items-center justify-center w-24 h-24 rounded-full bg-gradient-to-br from-emerald-500 to-green-600 mb-6 shadow-lg shadow-emerald-500/30">
               <CheckCircle2 className="w-12 h-12 text-white" />
@@ -605,171 +648,95 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
               </Button>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
+        
+      </LateralSheet>
     );
   }
 
+  const selectedPropertyName = properties.find((property) => String(property.id) === selectedProperty)?.name || "—";
+  const selectedSupplierName = suppliers.find((supplier) => String(supplier.id) === selectedSupplier)?.name || "—";
+
   return (
     <>
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl max-h-[95vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-full max-h-[95vh]">
-          {/* Left Sidebar - Wizard Steps */}
-          <div className="w-72 flex-shrink-0 bg-gradient-to-b from-violet-600 via-violet-500 to-purple-600 p-6 text-white hidden lg:flex flex-col relative overflow-hidden">
-            {/* Background pattern */}
-            <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.3) 1px, transparent 1px)", backgroundSize: "20px 20px" }} />
-            
-            <div className="relative z-10">
-              {/* Header */}
-              <div className="flex items-center gap-3 mb-8">
-                <div className="p-3 rounded-xl bg-white/20 backdrop-blur-sm">
-                  <ShoppingCart className="w-7 h-7" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-lg">Novo Pedido</h2>
-                  <p className="text-sm opacity-80">Compra centralizada</p>
-                </div>
-              </div>
-
-              {/* Steps Navigation */}
-              <div className="space-y-2">
-                {steps.map((step) => {
-                  const Icon = step.icon;
-                  const isActive = currentStep === step.id;
-                  const isCompleted = currentStep > step.id;
-                  
-                  return (
-                    <button
-                      key={step.id}
-                      onClick={() => {
-                        if (isCompleted || currentStep === step.id) {
-                          setCurrentStep(step.id);
-                        }
-                      }}
-                      disabled={!isCompleted && currentStep !== step.id}
-                      className={cn(
-                        "w-full flex items-center gap-3 p-3 rounded-xl transition-all text-left",
-                        isActive && "bg-white/25 backdrop-blur-sm shadow-lg",
-                        isCompleted && "bg-white/10 opacity-90 cursor-pointer hover:bg-white/15",
-                        !isActive && !isCompleted && "opacity-50 cursor-not-allowed"
-                      )}
-                    >
-                      <div className={cn(
-                        "w-10 h-10 rounded-xl flex items-center justify-center transition-all",
-                        isActive && "bg-white text-violet-600",
-                        isCompleted && "bg-white/30",
-                        !isActive && !isCompleted && "bg-white/10"
-                      )}>
-                        {isCompleted ? (
-                          <Check className="w-5 h-5" />
-                        ) : (
-                          <Icon className="w-5 h-5" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs opacity-70">Etapa {step.id}</p>
-                        <p className="font-medium text-sm truncate">{step.name}</p>
-                      </div>
-                      {isActive && (
-                        <ChevronRight className="w-5 h-5" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Progress */}
-              <div className="mt-8 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                <div className="flex justify-between text-sm mb-2">
-                  <span>Progresso</span>
-                  <span className="font-bold">{Math.round(progress)}%</span>
-                </div>
-                <div className="h-2 bg-white/20 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-white rounded-full transition-all duration-500"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Order Preview */}
-              {orderItems.length > 0 && (
-                <div className="mt-6 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Boxes className="w-4 h-4" />
-                    <span className="font-medium text-sm">Resumo do Pedido</span>
-                  </div>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="opacity-80">Itens:</span>
-                      <span className="font-bold">{totalItems}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="opacity-80">Total:</span>
-                      <span className="font-bold">R$ {totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
-                    </div>
-                    {totalDiscount > 0 && (
-                      <div className="flex justify-between text-emerald-300">
-                        <span className="opacity-80">Desconto:</span>
-                        <span className="font-bold">-R$ {totalDiscount.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Tips */}
-              <div className="mt-6 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                <div className="flex items-center gap-2 mb-2">
-                  <Sparkles className="w-4 h-4" />
-                  <span className="font-medium text-sm">Dica</span>
-                </div>
-                <p className="text-xs opacity-80">
-                  {currentStep === 1 && "Selecione as propriedades e o fornecedor para continuar."}
-                  {currentStep === 2 && "Adicione os produtos ao pedido. Use os filtros para encontrar itens."}
-                  {currentStep === 3 && "Defina a data e o local de entrega do pedido."}
-                  {currentStep === 4 && "Escolha a forma de pagamento preferida."}
-                  {currentStep === 5 && "Revise todas as informações antes de confirmar."}
-                </p>
-              </div>
+    <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Novo pedido de compra"
+        subtitle="Monte o pedido a partir do estoque baixo e do cadastro."
+        badge="Estoque · pedido"
+        progress={progress}
+        headerMeta={`Etapa ${currentStep} de ${steps.length}`}
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+        sidebar={
+          <div className="flex h-full flex-col">
+            <LateralSheetStepNav
+              steps={steps.map((step) => ({ id: step.id, title: step.name, description: step.description, icon: step.icon }))}
+              currentIndex={currentStep - 1}
+              onStepClick={(index) => {
+                if (index + 1 <= currentStep) setCurrentStep(index + 1);
+              }}
+            />
+            <div className="mt-auto">
+              <LateralSheetSummary
+                rows={[
+                  { label: "Propriedade", value: selectedPropertyName },
+                  { label: "Fornecedor", value: selectedSupplierName },
+                  { label: "Itens", value: totalItems },
+                  { label: "Total", value: `R$ ${totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, emphasis: true },
+                ]}
+              />
             </div>
           </div>
-
-          {/* Right Content Area */}
-          <div className="flex-1 flex flex-col min-w-0">
-            {/* Mobile Header */}
-            <DialogHeader className="p-6 pb-0 lg:hidden">
-              <DialogTitle className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-violet-500/10">
-                  <ShoppingCart className="w-5 h-5 text-violet-600" />
-                </div>
-                <div>
-                  <span className="block">Novo Pedido de Compra</span>
-                  <span className="text-sm font-normal text-muted-foreground">
-                    Etapa {currentStep} de {steps.length}: {steps[currentStep - 1].name}
-                  </span>
-                </div>
-              </DialogTitle>
-            </DialogHeader>
-
-            {/* Mobile Progress */}
-            <div className="px-6 py-3 lg:hidden">
-              <div className="flex gap-1">
-                {steps.map((s) => (
-                  <div
-                    key={s.id}
-                    className={cn(
-                      "flex-1 h-1.5 rounded-full transition-all",
-                      s.id <= currentStep ? "bg-violet-500" : "bg-muted"
-                    )}
-                  />
-                ))}
-              </div>
+        }
+        mobileNav={
+          <div className="flex gap-2 px-3 py-2">
+            {steps.map((step) => (
+              <span
+                key={step.id}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                  currentStep === step.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500",
+                )}
+              >
+                {step.name}
+              </span>
+            ))}
+          </div>
+        }
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <Button
+              variant="outline"
+              className="h-11 rounded-xl"
+              onClick={currentStep === 1 ? handleClose : handlePrevious}
+            >
+              {currentStep === 1 ? "Cancelar" : "Voltar"}
+            </Button>
+            <Button
+              onClick={handleNext}
+              disabled={!canProceed() || submitting}
+              className="h-11 min-w-[160px] rounded-xl bg-slate-900 hover:bg-slate-800"
+            >
+              {currentStep === steps.length
+                ? submitting
+                  ? "Salvando..."
+                  : requestQuote
+                    ? "Solicitar cotação"
+                    : "Confirmar pedido"
+                : "Continuar"}
+            </Button>
+          </div>
+        }
+      >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="border-b border-slate-200 bg-slate-50 px-6 py-3">
+              <p className="text-sm font-semibold text-slate-900">{steps[currentStep - 1].name}</p>
+              <p className="text-xs text-slate-500">{steps[currentStep - 1].description}</p>
             </div>
 
             {/* Content */}
-            <ScrollArea className="flex-1 px-6">
+            <ScrollArea className="min-h-0 flex-1 px-6">
               <div className="py-6 space-y-6">
                 {/* Step 1: Supplier Selection */}
                 {currentStep === 1 && (
@@ -922,9 +889,14 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
                           })}
                         </div>
                       )}
-                      {!loadingSuppliers && suppliers.length === 0 && (
+                      {!loadingSuppliers && !selectedProperty && (
+                        <div className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4">
+                          <p className="text-sm text-slate-600">Selecione a propriedade destinatária para ver os fornecedores vinculados.</p>
+                        </div>
+                      )}
+                      {!loadingSuppliers && selectedProperty && suppliers.length === 0 && (
                         <div className="mt-2 rounded-xl border border-dashed p-4">
-                          <p className="text-sm text-muted-foreground mb-3">Nenhum fornecedor cadastrado.</p>
+                          <p className="text-sm text-muted-foreground mb-3">Nenhum fornecedor vinculado a esta propriedade.</p>
                           <Button
                             type="button"
                             variant="outline"
@@ -962,9 +934,22 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
                               <span>Carregando histórico de produtos do fornecedor...</span>
                             </div>
                           ) : supplierLinkedProductIds.size > 0 ? (
-                            <p className="text-sm text-blue-700 dark:text-blue-300">
-                              Exibindo produtos já vinculados ao fornecedor selecionado ({supplierLinkedProductIds.size} produtos).
-                            </p>
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                              <p className="text-sm text-blue-700 dark:text-blue-300">
+                                {supplierOnly
+                                  ? `Mostrando ${supplierLinkedProductIds.size} produto(s) vinculados a este fornecedor, inclusive os que ainda não estão no estoque.`
+                                  : `Mostrando todo o estoque da propriedade. ${supplierLinkedProductIds.size} produto(s) já estão vinculados a este fornecedor.`}
+                              </p>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="shrink-0"
+                                onClick={() => setSupplierOnly((current) => !current)}
+                              >
+                                {supplierOnly ? "Ver todo o estoque" : "Somente do fornecedor"}
+                              </Button>
+                            </div>
                           ) : (
                             <p className="text-sm text-blue-700 dark:text-blue-300">
                               Este fornecedor ainda não tem produtos vinculados. Ao salvar este pedido, os produtos serão vinculados automaticamente.
@@ -1059,9 +1044,14 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
                                     <p className="text-xs text-muted-foreground">{item.sku ?? item.id}</p>
                                   </div>
                                 </div>
-                                {item.category && (
-                                  <Badge variant="secondary" className="text-xs">{item.category}</Badge>
-                                )}
+                                <div className="flex flex-col items-end gap-1">
+                                  {item.category && (
+                                    <Badge variant="secondary" className="text-xs">{item.category}</Badge>
+                                  )}
+                                  {item.id.startsWith("catalog-") && (
+                                    <Badge variant="outline" className="text-[10px]">Fora do estoque</Badge>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="flex items-center justify-between text-sm mb-3">
@@ -1148,7 +1138,13 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
                     </div>
                     )}
                     {!loadingInventoryItems && filteredItems.length === 0 && selectedProperty && (
-                      <p className="text-sm text-muted-foreground py-4">Nenhum item de estoque nesta propriedade.</p>
+                      <p className="text-sm text-muted-foreground py-4">
+                        {inventoryItems.length === 0 && supplierProducts.length === 0
+                          ? "Nenhum item de estoque nesta propriedade."
+                          : supplierOnly && supplierLinkedProductIds.size > 0
+                            ? "Nenhum produto vinculado a este fornecedor corresponde à busca. Use “Ver todo o estoque” para escolher outros itens."
+                            : "Nenhum item corresponde à busca."}
+                      </p>
                     )}
                     </>
                     )}
@@ -1509,53 +1505,9 @@ export function NewOrderModal({ open, onOpenChange, onSuccess }: NewOrderModalPr
               </div>
             </ScrollArea>
 
-            {/* Footer */}
-            <div className="p-6 pt-0">
-              <Separator className="mb-4" />
-              <div className="flex items-center justify-between">
-                <Button
-                  variant="outline"
-                  onClick={currentStep === 1 ? handleClose : handlePrevious}
-                  className="gap-2"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  {currentStep === 1 ? "Cancelar" : "Voltar"}
-                </Button>
-                
-                <div className="hidden lg:flex items-center gap-2 text-sm text-muted-foreground">
-                  <span>Etapa {currentStep} de {steps.length}</span>
-                </div>
-
-                <Button
-                  onClick={handleNext}
-                  disabled={!canProceed() || submitting}
-                  className="gap-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700"
-                >
-                  {currentStep === steps.length ? (
-                    submitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Salvando...
-                      </>
-                    ) : (
-                      <>
-                        <PackageCheck className="w-4 h-4" />
-                        {requestQuote ? "Solicitar Cotação" : "Confirmar Pedido"}
-                      </>
-                    )
-                  ) : (
-                    <>
-                      Continuar
-                      <ChevronRight className="w-4 h-4" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      
+      </LateralSheet>
     <SupplierModal
       open={supplierModalOpen}
       onOpenChange={setSupplierModalOpen}

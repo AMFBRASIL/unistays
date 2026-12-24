@@ -1,5 +1,5 @@
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { useState, useCallback, useEffect } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,6 +76,7 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [loadingProperties, setLoadingProperties] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [linkedKeys, setLinkedKeys] = useState<Set<string>>(new Set());
   
   const [formData, setFormData] = useState({
     productId: "",
@@ -105,6 +106,20 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
     }
   }, []);
 
+  const fetchLinkedItems = useCallback(async () => {
+    try {
+      const res = await api.getInventoryItems({});
+      const list = (res?.data as { items?: Array<{ productId?: number | null; propertyId?: number }> })?.items ?? [];
+      const keys = new Set<string>();
+      for (const item of list) {
+        if (item.productId && item.propertyId) keys.add(`${item.propertyId}:${item.productId}`);
+      }
+      setLinkedKeys(keys);
+    } catch {
+      setLinkedKeys(new Set());
+    }
+  }, []);
+
   const fetchProperties = useCallback(async () => {
     setLoadingProperties(true);
     try {
@@ -122,8 +137,9 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
     if (open) {
       fetchProducts();
       fetchProperties();
+      void fetchLinkedItems();
     }
-  }, [open, fetchProducts, fetchProperties]);
+  }, [open, fetchProducts, fetchProperties, fetchLinkedItems]);
 
   const selectedProduct = products.find(p => String(p.id) === formData.productId);
   const selectedProperty = properties.find(p => String(p.id) === formData.propertyId);
@@ -161,6 +177,10 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
   const handleSubmit = async () => {
     if (!formData.productId || !formData.propertyId) {
       toast.error("Selecione o produto e a propriedade.");
+      return;
+    }
+    if (linkedKeys.has(`${formData.propertyId}:${formData.productId}`)) {
+      toast.error("Este produto já está no estoque desta propriedade. Use Adicionar estoque ou Movimentação.");
       return;
     }
     setSubmitting(true);
@@ -216,8 +236,14 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
 
   if (showSuccess) {
     return (
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden">
+      <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Novo item de estoque"
+        subtitle="Vincule um produto ao estoque da propriedade."
+        badge="Estoque"
+        maxWidthClass="sm:max-w-6xl"
+      >
           <div className="p-8 text-center space-y-6">
             <div className="mx-auto w-20 h-20 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg">
               <CheckCircle className="h-10 w-10 text-white" />
@@ -286,89 +312,80 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
               </Button>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
+        
+      </LateralSheet>
     );
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-[85vh]">
-          {/* Sidebar */}
-          <div className="w-72 bg-gradient-to-b from-cyan-600 via-cyan-700 to-blue-800 p-6 flex flex-col text-white shrink-0">
-            <div className="flex items-center gap-3 mb-8">
-              <div className="p-3 rounded-2xl bg-white/20 backdrop-blur-sm">
-                <Package className="h-7 w-7" />
-              </div>
-              <div>
-                <h2 className="font-bold text-lg">Novo Item de Estoque</h2>
-                <p className="text-cyan-200 text-sm">Vincular produto</p>
-              </div>
+    <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Novo item de estoque"
+        subtitle="Vincule um produto ao estoque da propriedade."
+        badge="Estoque · cadastro"
+        progress={progress}
+        headerMeta={`Etapa ${currentStep} de ${steps.length}`}
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+        sidebar={
+          <div className="flex h-full flex-col">
+            <LateralSheetStepNav
+              steps={steps}
+              currentIndex={currentStep - 1}
+              onStepClick={(index) => {
+                if (index + 1 <= currentStep) setCurrentStep(index + 1);
+              }}
+            />
+            <div className="mt-auto">
+              <LateralSheetSummary
+                rows={[
+                  { label: "Produto", value: selectedProduct?.name || "—" },
+                  { label: "SKU", value: selectedProduct?.code ?? selectedProduct?.sku ?? "—" },
+                  { label: "Estoque inicial", value: formData.currentStock || "0", emphasis: true },
+                ]}
+              />
             </div>
-
-            {/* Progress bar */}
-            <div className="mb-8">
-              <div className="flex justify-between text-xs text-cyan-200 mb-2">
-                <span>Progresso</span>
-                <span>{Math.round(progress)}%</span>
-              </div>
-              <div className="h-2 bg-white/20 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-white rounded-full transition-all duration-500"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Steps */}
-            <nav className="flex-1 space-y-2">
-              {steps.map((step) => {
-                const Icon = step.icon;
-                const isActive = step.id === currentStep;
-                const isCompleted = step.id < currentStep;
-                
-                return (
-                  <button
-                    key={step.id}
-                    onClick={() => step.id <= currentStep && setCurrentStep(step.id)}
-                    disabled={step.id > currentStep}
-                    className={cn(
-                      "w-full flex items-center gap-3 p-3 rounded-xl transition-all text-left",
-                      isActive && "bg-white/20 backdrop-blur-sm",
-                      isCompleted && "opacity-90",
-                      !isActive && !isCompleted && "opacity-50"
-                    )}
-                  >
-                    <div className={cn(
-                      "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
-                      isActive && "bg-white text-cyan-600",
-                      isCompleted && "bg-emerald-400 text-white",
-                      !isActive && !isCompleted && "bg-white/20"
-                    )}>
-                      {isCompleted ? <CheckCircle className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
-                    </div>
-                    <div>
-                      <p className="font-medium text-sm">{step.title}</p>
-                      <p className="text-xs text-cyan-200">{step.description}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Selected Product Preview */}
-            {selectedProduct && (
-              <div className="mt-6 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                <p className="text-xs text-cyan-200 mb-2">Produto Selecionado</p>
-                <p className="font-semibold text-sm">{selectedProduct.name}</p>
-                <p className="text-xs text-cyan-200">SKU: {selectedProduct.code ?? selectedProduct.sku}</p>
-              </div>
-            )}
           </div>
-
-          {/* Main Content */}
-          <div className="flex-1 flex flex-col min-w-0">
+        }
+        mobileNav={
+          <div className="flex gap-2 px-3 py-2">
+            {steps.map((step) => (
+              <span
+                key={step.id}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                  currentStep === step.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500",
+                )}
+              >
+                {step.title}
+              </span>
+            ))}
+          </div>
+        }
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <Button variant="outline" className="h-11 rounded-xl" onClick={handleClose}>
+              Cancelar
+            </Button>
+            <div className="flex gap-2">
+              {currentStep > 1 && (
+                <Button variant="outline" className="h-11 rounded-xl" onClick={() => setCurrentStep(currentStep - 1)}>
+                  Voltar
+                </Button>
+              )}
+              <Button
+                onClick={handleNext}
+                disabled={!canProceed() || submitting}
+                className="h-11 min-w-[140px] rounded-xl bg-slate-900 hover:bg-slate-800"
+              >
+                {currentStep === steps.length ? (submitting ? "Salvando..." : "Finalizar") : "Próximo"}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* Header */}
             <div className="px-6 py-4 border-b bg-muted/30">
               <div className="flex items-center justify-between">
@@ -383,7 +400,7 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
             </div>
 
             {/* Content */}
-            <ScrollArea className="flex-1 p-6">
+            <ScrollArea className="min-h-0 flex-1 p-6">
               {/* Step 1: Select Product */}
               {currentStep === 1 && (
                 <div className="space-y-6">
@@ -554,6 +571,11 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
                         </p>
                       </div>
                     </div>
+                    {formData.productId && formData.propertyId && linkedKeys.has(`${formData.propertyId}:${formData.productId}`) ? (
+                      <p className="mt-3 text-sm text-amber-700">
+                        Este produto já existe nesta propriedade. O cadastro novo será bloqueado para evitar duplicidade.
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="grid grid-cols-2 gap-6">
@@ -766,53 +788,8 @@ export function NewInventoryItemModal({ open, onOpenChange, onSuccess }: NewInve
               )}
             </ScrollArea>
 
-            {/* Footer */}
-            <div className="flex items-center justify-between gap-4 p-6 border-t bg-muted/30">
-              <Button variant="outline" onClick={handleClose} size="lg">
-                <X className="h-4 w-4 mr-2" />
-                Cancelar
-              </Button>
-              
-              <div className="flex items-center gap-3">
-                {currentStep > 1 && (
-                  <Button 
-                    variant="outline" 
-                    onClick={() => setCurrentStep(currentStep - 1)}
-                    size="lg"
-                  >
-                    Voltar
-                  </Button>
-                )}
-                <Button 
-                  onClick={handleNext}
-                  disabled={!canProceed() || submitting}
-                  size="lg"
-                  className="min-w-[140px] bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700"
-                >
-                  {currentStep === steps.length ? (
-                    submitting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Salvando...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle className="h-4 w-4 mr-2" />
-                        Finalizar
-                      </>
-                    )
-                  ) : (
-                    <>
-                      Próximo
-                      <ChevronRight className="h-4 w-4 ml-2" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      
+      </LateralSheet>
   );
 }

@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -18,22 +9,30 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  ArrowRightLeft,
+  LateralSheet,
+  LateralSheetSummary,
+} from "@/components/registrations/LateralSheet";
+import {
   CheckCircle2,
   Loader2,
   PackagePlus,
-  Sparkles,
   AlertCircle,
+  ScanSearch,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { buildImportRows, countRowsByConfidence } from "@/lib/nfeItemMatcher";
+import {
+  buildImportRows,
+  countRowsByRegistration,
+} from "@/lib/nfeItemMatcher";
 import type {
+  CatalogProductOption,
   ImportRowAction,
   InventoryItemOption,
   NFeImportRow,
   ParsedNFe,
+  RegistrationStatus,
 } from "@/types/nfeImport";
 
 interface ImportNFeMappingModalProps {
@@ -43,19 +42,19 @@ interface ImportNFeMappingModalProps {
   onSuccess?: () => void;
 }
 
-const confidenceStyles = {
-  exact: "bg-emerald-500/10 text-emerald-700 border-emerald-500/20",
-  high: "bg-cyan-500/10 text-cyan-700 border-cyan-500/20",
-  partial: "bg-amber-500/10 text-amber-700 border-amber-500/20",
-  none: "bg-rose-500/10 text-rose-700 border-rose-500/20",
+const registrationStyles: Record<RegistrationStatus, string> = {
+  registered: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  divergent: "border-amber-200 bg-amber-50 text-amber-700",
+  missing: "border-rose-200 bg-rose-50 text-rose-700",
 };
 
-const confidenceLabels = {
-  exact: "Match exato",
-  high: "Alta confiança",
-  partial: "Revisar",
-  none: "Sem match",
+const registrationLabels: Record<RegistrationStatus, string> = {
+  registered: "Cadastrado",
+  divergent: "Divergente",
+  missing: "Não cadastrado",
 };
+
+type ConferenceFilter = "all" | RegistrationStatus | "ignored";
 
 export function ImportNFeMappingModal({
   open,
@@ -65,17 +64,22 @@ export function ImportNFeMappingModal({
 }: ImportNFeMappingModalProps) {
   const [rows, setRows] = useState<NFeImportRow[]>([]);
   const [inventory, setInventory] = useState<InventoryItemOption[]>([]);
+  const [products, setProducts] = useState<CatalogProductOption[]>([]);
   const [properties, setProperties] = useState<Array<{ id: number; name: string }>>([]);
   const [propertyId, setPropertyId] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [filter, setFilter] = useState<ConferenceFilter>("all");
+  const [search, setSearch] = useState("");
+  const [confirmPending, setConfirmPending] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [itemsRes, propsRes] = await Promise.all([
+      const [itemsRes, propsRes, productsRes] = await Promise.all([
         api.getInventoryItems({}),
         api.getProperties(),
+        api.getProducts(),
       ]);
 
       const itemsRaw =
@@ -92,6 +96,7 @@ export function ImportNFeMappingModal({
         propertyId: Number(item.propertyId),
         propertyName: item.propertyName ? String(item.propertyName) : undefined,
         currentStock: Number(item.currentStock ?? 0),
+        productId: item.productId != null ? Number(item.productId) : null,
       }));
 
       const propsRaw =
@@ -99,13 +104,39 @@ export function ImportNFeMappingModal({
           ? ((propsRes.data as { properties?: Array<{ id: number; name: string }> }).properties ?? [])
           : [];
 
-      setInventory(inventoryOptions);
-      setProperties(propsRaw);
-      if (propsRaw.length > 0) {
-        setPropertyId(String(propsRaw[0].id));
-      }
+      const productsRaw =
+        (productsRes?.data as { products?: unknown[] })?.products ?? productsRes?.data ?? [];
+      const productOptions: CatalogProductOption[] = (Array.isArray(productsRaw) ? productsRaw : []).map(
+        (raw) => {
+          const product = raw as Record<string, unknown>;
+          return {
+            id: Number(product.id),
+            name: String(product.name ?? ""),
+            code: (product.code as string | null | undefined) ?? (product.sku as string | null | undefined) ?? null,
+            barcode: (product.barcode as string | null | undefined) ?? null,
+            unit:
+              typeof product.unit === "string"
+                ? product.unit
+                : ((product.unit as { abbreviation?: string; symbol?: string } | null)?.abbreviation
+                  ?? (product.unit as { abbreviation?: string; symbol?: string } | null)?.symbol
+                  ?? (product.unitAbbreviation as string | null | undefined)
+                  ?? null),
+          };
+        },
+      );
 
-      setRows(buildImportRows(parsed, inventoryOptions));
+      setInventory(inventoryOptions);
+      setProducts(productOptions);
+      setProperties(propsRaw);
+      const initialProperty = propsRaw[0] ? String(propsRaw[0].id) : "";
+      setPropertyId(initialProperty);
+      const scopedInventory = initialProperty
+        ? inventoryOptions.filter((item) => item.propertyId === Number(initialProperty))
+        : inventoryOptions;
+      setRows(buildImportRows(parsed, scopedInventory, productOptions));
+    } catch {
+      toast.error("Não foi possível conferir os itens da nota com o cadastro.");
+      setRows([]);
     } finally {
       setLoading(false);
     }
@@ -117,8 +148,17 @@ export function ImportNFeMappingModal({
     }
   }, [open, loadData]);
 
-  const stats = useMemo(() => countRowsByConfidence(rows), [rows]);
-  const selectedCount = rows.filter((row) => row.include).length;
+  const rematchForProperty = (nextPropertyId: string) => {
+    setPropertyId(nextPropertyId);
+    const scoped = nextPropertyId
+      ? inventory.filter((item) => item.propertyId === Number(nextPropertyId))
+      : inventory;
+    setRows(buildImportRows(parsed, scoped, products));
+  };
+
+  const registrationStats = useMemo(() => countRowsByRegistration(rows), [rows]);
+  const ignoredCount = rows.filter((row) => row.action === "skip" || !row.include).length;
+  const selectedCount = rows.filter((row) => row.include && row.action !== "skip").length;
 
   const inventoryForProperty = useMemo(() => {
     const pid = Number(propertyId);
@@ -126,7 +166,25 @@ export function ImportNFeMappingModal({
     return inventory.filter((item) => item.propertyId === pid);
   }, [inventory, propertyId]);
 
+  const visibleRows = useMemo(() => {
+    return rows
+      .map((row, index) => ({ row, index }))
+      .filter(({ row }) => {
+        const query = search.trim().toLowerCase();
+        const matchesSearch =
+          !query ||
+          row.nfeItem.description.toLowerCase().includes(query) ||
+          row.nfeItem.code.toLowerCase().includes(query) ||
+          (row.nfeItem.ean ?? "").toLowerCase().includes(query);
+        if (!matchesSearch) return false;
+        if (filter === "all") return true;
+        if (filter === "ignored") return row.action === "skip" || !row.include;
+        return row.registrationStatus === filter;
+      });
+  }, [rows, filter, search]);
+
   const updateRow = (index: number, patch: Partial<NFeImportRow>) => {
+    setConfirmPending(false);
     setRows((current) =>
       current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)),
     );
@@ -135,13 +193,14 @@ export function ImportNFeMappingModal({
   const handleActionChange = (index: number, action: ImportRowAction) => {
     updateRow(index, {
       action,
-      inventoryItemId: action === "link" ? rows[index].inventoryItemId : null,
+      include: action !== "skip",
+      inventoryItemId: action === "link" ? rows[index].inventoryItemId : action === "create" ? null : rows[index].inventoryItemId,
     });
   };
 
   const handleInventoryChange = (index: number, value: string) => {
     if (value === "create") {
-      updateRow(index, { action: "create", inventoryItemId: null, matchConfidence: "none", matchLabel: "Será criado no estoque" });
+      updateRow(index, { action: "create", inventoryItemId: null, matchConfidence: "none", matchLabel: "Será criado no estoque", include: true });
       return;
     }
     if (value === "skip") {
@@ -157,6 +216,25 @@ export function ImportNFeMappingModal({
     });
   };
 
+  const applyBulk = (mode: "ignore-missing" | "import-registered" | "ignore-all" | "include-all") => {
+    setConfirmPending(false);
+    setRows((current) =>
+      current.map((row) => {
+        if (mode === "ignore-missing" && row.registrationStatus === "missing") {
+          return { ...row, action: "skip", include: false };
+        }
+        if (mode === "import-registered" && row.registrationStatus !== "missing") {
+          return { ...row, action: row.inventoryItemId ? "link" : "create", include: true };
+        }
+        if (mode === "ignore-all") return { ...row, action: "skip", include: false };
+        if (mode === "include-all") {
+          return { ...row, action: row.inventoryItemId ? "link" : "create", include: true };
+        }
+        return row;
+      }),
+    );
+  };
+
   const handleImport = async () => {
     const pid = Number(propertyId);
     if (!pid) {
@@ -170,7 +248,15 @@ export function ImportNFeMappingModal({
       return;
     }
 
+    const pendingReview = toImport.filter((row) => row.registrationStatus !== "registered");
+    if (pendingReview.length > 0 && !confirmPending) {
+      setConfirmPending(true);
+      toast.message(`${pendingReview.length} item(ns) ainda estão divergentes ou sem cadastro. Confirme a importação para continuar.`);
+      return;
+    }
+
     setImporting(true);
+    setConfirmPending(false);
     try {
       const reference = `NF-e ${parsed.number ?? parsed.accessKey?.slice(-8) ?? ""}`.trim();
       let created = 0;
@@ -181,6 +267,7 @@ export function ImportNFeMappingModal({
 
         if (row.action === "create" || !itemId) {
           const createRes = await api.createInventoryItem({
+            productId: row.productId ?? undefined,
             propertyId: pid,
             name: row.nfeItem.description,
             sku: row.nfeItem.code || null,
@@ -220,7 +307,7 @@ export function ImportNFeMappingModal({
       }
 
       toast.success(
-        `Importação concluída: ${linked} vinculado(s), ${created} criado(s), ${toImport.length} entrada(s) no estoque.`,
+        `Importação concluída: ${linked} vinculado(s), ${created} criado(s), ${ignoredCount} ignorado(s).`,
       );
       onSuccess?.();
     } catch (error) {
@@ -231,98 +318,182 @@ export function ImportNFeMappingModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl max-h-[95vh] p-0 gap-0 overflow-hidden">
-        <DialogHeader className="px-6 pt-6 pb-4 border-b">
-          <DialogTitle className="flex items-center gap-2">
-            <ArrowRightLeft className="w-5 h-5 text-cyan-600" />
-            De-para: NF-e × Estoque
-          </DialogTitle>
-        </DialogHeader>
-
-        <div className="px-6 py-4 space-y-4">
-          <div className="grid md:grid-cols-5 gap-3">
-            {(Object.keys(stats) as Array<keyof typeof stats>).map((key) => (
-              <Card key={key}>
-                <CardContent className="p-3">
-                  <p className="text-xs text-muted-foreground">{confidenceLabels[key]}</p>
-                  <p className="text-xl font-bold">{stats[key]}</p>
-                </CardContent>
-              </Card>
+    <LateralSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Conferência da nota fiscal"
+      subtitle="Compare os itens da NF-e/XML com o cadastro e o estoque antes de dar entrada."
+      badge="Estoque · conferência"
+      badgeIcon={ScanSearch}
+      maxWidthClass="sm:max-w-6xl"
+      sidebar={
+        <div className="flex h-full flex-col">
+          <div className="space-y-2 p-4">
+            {(
+              [
+                ["all", "Todos", rows.length],
+                ["registered", "Cadastrados", registrationStats.registered],
+                ["divergent", "Divergentes", registrationStats.divergent],
+                ["missing", "Não cadastrados", registrationStats.missing],
+                ["ignored", "Ignorados", ignoredCount],
+              ] as Array<[ConferenceFilter, string, number]>
+            ).map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setFilter(id)}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm",
+                  filter === id ? "bg-white shadow-sm ring-1 ring-slate-200" : "hover:bg-white/80",
+                )}
+              >
+                <span>{label}</span>
+                <span className="font-semibold text-slate-700">{count}</span>
+              </button>
             ))}
-            <Card className="md:col-span-1 border-cyan-500/30 bg-cyan-500/5">
-              <CardContent className="p-3">
-                <p className="text-xs text-muted-foreground">Selecionados</p>
-                <p className="text-xl font-bold text-cyan-700">{selectedCount}</p>
-              </CardContent>
-            </Card>
           </div>
+          <div className="mt-auto">
+            <LateralSheetSummary
+              rows={[
+                { label: "Nota", value: parsed.number || "—" },
+                { label: "Itens", value: parsed.items.length },
+                { label: "Selecionados", value: selectedCount, emphasis: true },
+                { label: "Ignorados", value: ignoredCount },
+              ]}
+            />
+          </div>
+        </div>
+      }
+      footer={
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-2 text-xs text-slate-500">
+            <AlertCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Itens ignorados não entram no estoque.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" className="h-11 rounded-xl" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => void handleImport()}
+              disabled={importing || loading || selectedCount === 0}
+              className="h-11 gap-2 rounded-xl bg-slate-900 hover:bg-slate-800"
+            >
+              {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />}
+              {confirmPending ? `Confirmar ${selectedCount} item(ns)` : `Importar ${selectedCount} item(ns)`}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <div className="space-y-4 p-4 sm:p-5">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {[
+            { label: "Cadastrados", value: registrationStats.registered, tone: "text-emerald-700" },
+            { label: "Divergentes", value: registrationStats.divergent, tone: "text-amber-700" },
+            { label: "Não cadastrados", value: registrationStats.missing, tone: "text-rose-700" },
+            { label: "Ignorados", value: ignoredCount, tone: "text-slate-700" },
+          ].map((card) => (
+            <div key={card.label} className="rounded-2xl border border-slate-200 bg-white px-3 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">{card.label}</p>
+              <p className={cn("mt-1 text-2xl font-bold", card.tone)}>{card.value}</p>
+            </div>
+          ))}
+        </div>
 
-          <div className="flex flex-col md:flex-row md:items-center gap-3">
-            <div className="flex-1">
-              <p className="text-sm font-medium mb-1">Propriedade de destino</p>
-              <Select value={propertyId} onValueChange={setPropertyId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione a propriedade" />
-                </SelectTrigger>
-                <SelectContent>
-                  {properties.map((property) => (
-                    <SelectItem key={property.id} value={String(property.id)}>
-                      {property.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="text-sm text-muted-foreground flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-cyan-600" />
-              Matches automáticos por SKU, EAN e nome
-            </div>
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Propriedade de destino</p>
+            <Select value={propertyId} onValueChange={rematchForProperty}>
+              <SelectTrigger className="h-11 rounded-xl border-slate-200 bg-white">
+                <SelectValue placeholder="Selecione a propriedade" />
+              </SelectTrigger>
+              <SelectContent>
+                {properties.map((property) => (
+                  <SelectItem key={property.id} value={String(property.id)}>
+                    {property.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="h-10 rounded-xl" onClick={() => applyBulk("ignore-missing")}>
+              Ignorar não cadastrados
+            </Button>
+            <Button variant="outline" className="h-10 rounded-xl" onClick={() => applyBulk("import-registered")}>
+              Importar cadastrados
+            </Button>
           </div>
         </div>
 
-        <ScrollArea className="flex-1 max-h-[52vh] px-6">
-          {loading ? (
-            <div className="py-16 flex items-center justify-center">
-              <Loader2 className="w-8 h-8 animate-spin text-cyan-600" />
-            </div>
-          ) : (
-            <table className="w-full text-sm border rounded-xl overflow-hidden">
-              <thead className="bg-muted/50">
-                <tr className="text-left">
-                  <th className="px-3 py-2 w-10" />
-                  <th className="px-3 py-2">Item da NF-e</th>
-                  <th className="px-3 py-2 w-36">Match</th>
-                  <th className="px-3 py-2">Item no sistema</th>
-                  <th className="px-3 py-2 w-28">Qtd NF</th>
-                  <th className="px-3 py-2 w-36">Ação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, index) => (
-                  <tr key={`${row.nfeItem.lineNumber}-${row.nfeItem.code}`} className="border-t align-top">
-                    <td className="px-3 py-3">
-                      <Checkbox
-                        checked={row.include}
-                        onCheckedChange={(checked) =>
-                          updateRow(index, { include: checked === true })
-                        }
-                      />
-                    </td>
-                    <td className="px-3 py-3">
-                      <p className="font-medium">{row.nfeItem.description}</p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Cód: {row.nfeItem.code || "—"}
-                        {row.nfeItem.ncm ? ` • NCM ${row.nfeItem.ncm}` : ""}
-                      </p>
-                    </td>
-                    <td className="px-3 py-3">
-                      <Badge variant="outline" className={cn("text-xs", confidenceStyles[row.matchConfidence])}>
-                        {confidenceLabels[row.matchConfidence]}
-                      </Badge>
-                      <p className="text-xs text-muted-foreground mt-1">{row.matchLabel}</p>
-                    </td>
-                    <td className="px-3 py-3">
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Buscar item da nota por nome, código ou EAN"
+          className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none ring-offset-white focus:ring-2 focus:ring-slate-300"
+        />
+
+        {loading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-8 w-8 animate-spin text-slate-500" />
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {visibleRows.map(({ row, index }) => (
+              <article key={`${row.nfeItem.lineNumber}-${row.nfeItem.code}`} className="rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    checked={row.include && row.action !== "skip"}
+                    onCheckedChange={(checked) =>
+                      updateRow(index, {
+                        include: checked === true,
+                        action: checked === true ? (row.inventoryItemId ? "link" : "create") : "skip",
+                      })
+                    }
+                  />
+                  <div className="min-w-0 flex-1 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900">{row.nfeItem.description}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Cód: {row.nfeItem.code || "—"}
+                          {row.nfeItem.ean ? ` · EAN ${row.nfeItem.ean}` : ""}
+                          {row.nfeItem.ncm ? ` · NCM ${row.nfeItem.ncm}` : ""}
+                        </p>
+                      </div>
+                      <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-semibold", registrationStyles[row.registrationStatus])}>
+                        {registrationLabels[row.registrationStatus]}
+                      </span>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <div className="rounded-xl bg-slate-50 px-3 py-2">
+                        <p className="text-[10px] uppercase tracking-wide text-slate-500">Na nota</p>
+                        <p className="text-sm font-medium text-slate-800">
+                          {row.nfeItem.quantity} {row.nfeItem.unit}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 px-3 py-2">
+                        <p className="text-[10px] uppercase tracking-wide text-slate-500">Cadastro</p>
+                        <p className="text-sm font-medium text-slate-800">{row.catalogName || row.registrationLabel}</p>
+                        {row.catalogName ? <p className="text-xs text-slate-500">{row.registrationLabel}</p> : null}
+                      </div>
+                      <div className="rounded-xl bg-slate-50 px-3 py-2">
+                        <p className="text-[10px] uppercase tracking-wide text-slate-500">Estoque</p>
+                        <p className="text-sm font-medium text-slate-800">{row.matchLabel}</p>
+                      </div>
+                    </div>
+
+                    {row.divergences.length > 0 ? (
+                      <ul className="space-y-1 text-xs text-amber-700">
+                        {row.divergences.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+
+                    <div className="grid gap-2 sm:grid-cols-2">
                       <Select
                         value={
                           row.action === "create"
@@ -335,14 +506,14 @@ export function ImportNFeMappingModal({
                         }
                         onValueChange={(value) => handleInventoryChange(index, value)}
                       >
-                        <SelectTrigger className="h-9">
+                        <SelectTrigger className="h-10 rounded-xl">
                           <SelectValue placeholder="Selecionar item" />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="create">
                             <span className="flex items-center gap-2">
-                              <PackagePlus className="w-4 h-4" />
-                              Criar novo item
+                              <PackagePlus className="h-4 w-4" strokeWidth={1.5} />
+                              Criar no estoque
                             </span>
                           </SelectItem>
                           <SelectItem value="skip">Ignorar item</SelectItem>
@@ -354,56 +525,27 @@ export function ImportNFeMappingModal({
                           ))}
                         </SelectContent>
                       </Select>
-                    </td>
-                    <td className="px-3 py-3">
-                      {row.nfeItem.quantity} {row.nfeItem.unit}
-                    </td>
-                    <td className="px-3 py-3">
                       <Select
                         value={row.action}
                         onValueChange={(value) => handleActionChange(index, value as ImportRowAction)}
                       >
-                        <SelectTrigger className="h-9">
+                        <SelectTrigger className="h-10 rounded-xl">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="link">Vincular existente</SelectItem>
-                          <SelectItem value="create">Criar + entrada</SelectItem>
+                          <SelectItem value="create">Criar e dar entrada</SelectItem>
                           <SelectItem value="skip">Ignorar</SelectItem>
                         </SelectContent>
                       </Select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </ScrollArea>
-
-        <div className="border-t px-6 py-4 flex items-center justify-between gap-3">
-          <div className="text-sm text-muted-foreground flex items-center gap-2">
-            <AlertCircle className="w-4 h-4" />
-            Revise itens com match parcial antes de importar
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={() => void handleImport()}
-              disabled={importing || loading || selectedCount === 0}
-              className="gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 text-white"
-            >
-              {importing ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4" />
-              )}
-              Importar {selectedCount} item(ns)
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        )}
+      </div>
+    </LateralSheet>
   );
 }

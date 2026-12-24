@@ -1,5 +1,5 @@
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
 import { useState, useEffect, useCallback } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,6 +53,7 @@ interface NewMovementModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  preset?: { propertyId: string; itemId: string } | null;
 }
 
 type MovementType = "entrada" | "saida" | "ajuste";
@@ -104,7 +105,7 @@ const movementTypeToApi = (t: MovementType): 'in' | 'out' | 'adjustment' => {
   return "adjustment";
 };
 
-export function NewMovementModal({ open, onOpenChange, onSuccess }: NewMovementModalProps) {
+export function NewMovementModal({ open, onOpenChange, onSuccess, preset }: NewMovementModalProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const [showSuccess, setShowSuccess] = useState(false);
   
@@ -165,6 +166,20 @@ export function NewMovementModal({ open, onOpenChange, onSuccess }: NewMovementM
   useEffect(() => {
     if (open) fetchProperties();
   }, [open, fetchProperties]);
+
+  useEffect(() => {
+    if (!open || !preset) return;
+    setSelectedPropertyId(preset.propertyId);
+    setSelectedMovementType("entrada");
+    setCurrentStep(3);
+  }, [open, preset]);
+
+  useEffect(() => {
+    if (!open || !preset || inventoryItems.length === 0) return;
+    const itemId = Number(preset.itemId);
+    if (!inventoryItems.some((item) => Number(item.id) === itemId)) return;
+    setSelectedProducts([{ itemId, quantity: 1 }]);
+  }, [open, preset, inventoryItems]);
 
   useEffect(() => {
     if (open && selectedPropertyId) {
@@ -327,8 +342,14 @@ export function NewMovementModal({ open, onOpenChange, onSuccess }: NewMovementM
   // Success Screen
   if (showSuccess) {
     return (
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden">
+      <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Nova movimentação"
+        subtitle="Registre entrada, saída ou ajuste com saldo atualizado."
+        badge="Estoque"
+        maxWidthClass="sm:max-w-6xl"
+      >
           <div className="p-8 text-center space-y-6">
             <div className={cn(
               "mx-auto w-20 h-20 rounded-full bg-gradient-to-br flex items-center justify-center shadow-lg",
@@ -393,121 +414,96 @@ export function NewMovementModal({ open, onOpenChange, onSuccess }: NewMovementM
               <Button 
                 size="lg" 
                 onClick={handleClose}
-                className={cn("gap-2 bg-gradient-to-r", movementConfig?.gradient || "from-cyan-500 to-blue-600")}
+                className="gap-2 bg-slate-900 hover:bg-slate-800"
               >
                 <CheckCircle className="h-4 w-4" />
                 Concluir
               </Button>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
+        
+      </LateralSheet>
     );
   }
 
   return (
     <>
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh] p-0 gap-0 overflow-hidden">
-        <div className="flex h-[85vh]">
-          {/* Sidebar */}
-          <div className={cn(
-            "w-72 bg-gradient-to-b p-6 flex flex-col text-white shrink-0",
-            getGradientClass()
-          )}>
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-3 rounded-2xl bg-white/20 backdrop-blur-sm">
-                {selectedMovementType === "entrada" ? <ArrowDown className="h-7 w-7" /> :
-                 selectedMovementType === "saida" ? <ArrowUp className="h-7 w-7" /> :
-                 selectedMovementType === "ajuste" ? <RefreshCw className="h-7 w-7" /> :
-                 <Package className="h-7 w-7" />}
-              </div>
-              <div>
-                <h2 className="font-bold text-lg">Nova Movimentação</h2>
-                <p className="text-white/70 text-sm">
-                  {selectedMovementType ? movementConfig?.label : "Registrar operação"}
-                </p>
-              </div>
+    <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Nova movimentação"
+        subtitle="Registre entrada, saída ou ajuste com saldo atualizado."
+        badge="Estoque · movimentação"
+        progress={progress}
+        headerMeta={`Etapa ${currentStep} de ${steps.length}`}
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+        sidebar={
+          <div className="flex h-full flex-col">
+            <LateralSheetStepNav
+              steps={steps}
+              currentIndex={currentStep - 1}
+              onStepClick={(index) => {
+                if (index + 1 <= currentStep) setCurrentStep(index + 1);
+              }}
+            />
+            <div className="mt-auto">
+              <LateralSheetSummary
+                rows={[
+                  { label: "Tipo", value: movementConfig?.label || "—" },
+                  { label: "Produtos", value: selectedProducts.length },
+                  { label: "Unidades", value: totalItems, emphasis: true },
+                ]}
+              />
             </div>
-
-            {/* Movement Type Badge */}
-            {selectedMovementType && (
-              <div className="p-3 rounded-xl bg-white/10 backdrop-blur-sm mb-6">
-                <div className="flex items-center gap-3">
-                  {movementConfig && <movementConfig.icon className="h-5 w-5" />}
-                  <div>
-                    <p className="text-xs text-white/70">Tipo</p>
-                    <p className="font-semibold text-sm">{movementConfig?.label}</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Progress bar */}
-            <div className="mb-6">
-              <div className="flex justify-between text-xs text-white/70 mb-2">
-                <span>Progresso</span>
-                <span>{Math.round(progress)}%</span>
-              </div>
-              <div className="h-2 bg-white/20 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-white rounded-full transition-all duration-500"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Steps */}
-            <nav className="flex-1 space-y-2">
-              {steps.map((step) => {
-                const Icon = step.icon;
-                const isActive = step.id === currentStep;
-                const isCompleted = step.id < currentStep;
-                
-                return (
-                  <button
-                    key={step.id}
-                    onClick={() => step.id <= currentStep && setCurrentStep(step.id)}
-                    disabled={step.id > currentStep}
-                    className={cn(
-                      "w-full flex items-center gap-3 p-3 rounded-xl transition-all text-left",
-                      isActive && "bg-white/20 backdrop-blur-sm",
-                      isCompleted && "opacity-90",
-                      !isActive && !isCompleted && "opacity-50"
-                    )}
-                  >
-                    <div className={cn(
-                      "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
-                      isActive && "bg-white text-slate-700",
-                      isCompleted && "bg-emerald-400 text-white",
-                      !isActive && !isCompleted && "bg-white/20"
-                    )}>
-                      {isCompleted ? <CheckCircle className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
-                    </div>
-                    <div>
-                      <p className="font-medium text-sm">{step.title}</p>
-                      <p className="text-xs text-white/70">{step.description}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Selection Summary */}
-            {selectedProducts.length > 0 && (
-              <div className="mt-6 p-4 rounded-xl bg-white/10 backdrop-blur-sm">
-                <p className="text-xs text-white/70 mb-1">Selecionados</p>
-                <div className="flex items-baseline gap-2">
-                  <p className="font-bold text-2xl">{selectedProducts.length}</p>
-                  <p className="text-sm text-white/70">produto(s)</p>
-                </div>
-                <p className="text-sm text-white/70 mt-1">{totalItems} unidades</p>
-              </div>
-            )}
           </div>
-
-          {/* Main Content */}
-          <div className="flex-1 flex flex-col min-w-0">
+        }
+        mobileNav={
+          <div className="flex gap-2 px-3 py-2">
+            {steps.map((step) => (
+              <span
+                key={step.id}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                  currentStep === step.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500",
+                )}
+              >
+                {step.title}
+              </span>
+            ))}
+          </div>
+        }
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <Button
+              variant="outline"
+              className="h-11 rounded-xl"
+              onClick={currentStep === 1 ? handleClose : () => setCurrentStep((prev) => prev - 1)}
+            >
+              {currentStep === 1 ? "Cancelar" : "Voltar"}
+            </Button>
+            <Button
+              onClick={handleNext}
+              disabled={!canProceed() || submitting}
+              className="h-11 min-w-[160px] rounded-xl bg-slate-900 hover:bg-slate-800"
+            >
+              {currentStep === steps.length ? (
+                submitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Registrando...
+                  </>
+                ) : (
+                  "Registrar"
+                )
+              ) : (
+                "Próximo"
+              )}
+            </Button>
+          </div>
+        }
+      >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* Header */}
             <div className="px-6 py-4 border-b bg-muted/30">
               <div className="flex items-center justify-between">
@@ -522,7 +518,7 @@ export function NewMovementModal({ open, onOpenChange, onSuccess }: NewMovementM
             </div>
 
             {/* Content */}
-            <ScrollArea className="flex-1 p-6">
+            <ScrollArea className="min-h-0 flex-1 p-6">
               {/* Step 1: Movement Type */}
               {currentStep === 1 && (
                 <div className="space-y-6">
@@ -1053,56 +1049,9 @@ export function NewMovementModal({ open, onOpenChange, onSuccess }: NewMovementM
               </div>
             )}
 
-            {/* Footer */}
-            <div className="flex items-center justify-between gap-4 p-6 border-t bg-muted/30">
-              <Button 
-                variant="outline" 
-                onClick={currentStep === 1 ? handleClose : () => setCurrentStep(prev => prev - 1)} 
-                size="lg"
-              >
-                {currentStep === 1 ? (
-                  <>
-                    <X className="h-4 w-4 mr-2" />
-                    Cancelar
-                  </>
-                ) : (
-                  "Voltar"
-                )}
-              </Button>
-              
-              <Button 
-                onClick={handleNext}
-                disabled={!canProceed() || submitting}
-                size="lg"
-                className={cn(
-                  "min-w-[160px] bg-gradient-to-r",
-                  movementConfig?.gradient || "from-cyan-500 to-blue-600"
-                )}
-              >
-                {currentStep === steps.length ? (
-                  submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Registrando...
-                    </>
-                  ) : (
-                  <>
-                    <CheckCircle className="h-4 w-4 mr-2" />
-                    Registrar
-                  </>
-                  )
-                ) : (
-                  <>
-                    Próximo
-                    <ChevronRight className="h-4 w-4 ml-2" />
-                  </>
-                )}
-              </Button>
-            </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      
+      </LateralSheet>
 
     <AlertDialog open={errorModal.open} onOpenChange={(open) => !open && setErrorModal((m) => ({ ...m, open: false }))}>
       <AlertDialogContent>

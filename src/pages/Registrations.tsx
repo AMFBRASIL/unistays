@@ -3,14 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { INTEGRATION_HEADER_IMAGE } from "@/components/integrations/integrationUi";
 import {
   MapPin,
   Search,
-  Plus,
   Filter,
   BedDouble,
   Building2,
@@ -110,7 +107,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Contratos",
     description: "Modelos contratuais com variaveis dinamicas por modulo",
     count: 0,
-    color: "text-violet-400",
+    color: "text-violet-600",
     bgColor: "bg-violet-500/10",
   },
   {
@@ -119,7 +116,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Tipos de Quarto",
     description: "Categorias e tipos de acomodação",
     count: 8,
-    color: "text-blue-400",
+    color: "text-blue-600",
     bgColor: "bg-blue-500/10",
   },
 
@@ -129,7 +126,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Empresas",
     description: "Empresas e agências parceiras",
     count: 34,
-    color: "text-violet-400",
+    color: "text-violet-600",
     bgColor: "bg-violet-500/10",
   },
   {
@@ -138,7 +135,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Canais de Venda",
     description: "OTAs, agências e canal direto",
     count: 0,
-    color: "text-rose-400",
+    color: "text-rose-600",
     bgColor: "bg-rose-500/10",
   },
   {
@@ -147,7 +144,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Integração de Pagamentos",
     description: "Efí, Cielo ou Mercado Pago — métodos do provedor ativo valem no sistema inteiro",
     count: 0,
-    color: "text-emerald-400",
+    color: "text-emerald-600",
     bgColor: "bg-emerald-500/10",
   },
   {
@@ -156,7 +153,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Fornecedores",
     description: "Fornecedores e prestadores",
     count: 22,
-    color: "text-orange-400",
+    color: "text-orange-600",
     bgColor: "bg-orange-500/10",
   },
   {
@@ -165,7 +162,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Planos Tarifários",
     description: "Tarifas e políticas de preço",
     count: 12,
-    color: "text-pink-400",
+    color: "text-pink-600",
     bgColor: "bg-pink-500/10",
   },
   {
@@ -174,7 +171,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Promoções",
     description: "Ofertas e descontos especiais",
     count: 5,
-    color: "text-rose-400",
+    color: "text-rose-600",
     bgColor: "bg-rose-500/10",
   },
   {
@@ -183,7 +180,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Temporadas",
     description: "Períodos sazonais e feriados",
     count: 8,
-    color: "text-teal-400",
+    color: "text-teal-600",
     bgColor: "bg-teal-500/10",
   },
   {
@@ -192,7 +189,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Extras e Serviços",
     description: "Serviços adicionais disponíveis",
     count: 15,
-    color: "text-indigo-400",
+    color: "text-indigo-600",
     bgColor: "bg-indigo-500/10",
   },
   {
@@ -201,7 +198,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Refeições",
     description: "Opções de alimentação",
     count: 4,
-    color: "text-yellow-400",
+    color: "text-yellow-600",
     bgColor: "bg-yellow-500/10",
   },
   {
@@ -210,7 +207,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Estacionamento",
     description: "Vagas e tipos de estacionamento",
     count: 3,
-    color: "text-slate-400",
+    color: "text-slate-600",
     bgColor: "bg-slate-500/10",
   },
   {
@@ -219,7 +216,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Amenidades",
     description: "Comodidades dos quartos",
     count: 28,
-    color: "text-sky-400",
+    color: "text-sky-600",
     bgColor: "bg-sky-500/10",
   },
   {
@@ -228,7 +225,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Políticas",
     description: "Regras e políticas do hotel",
     count: 6,
-    color: "text-red-400",
+    color: "text-red-600",
     bgColor: "bg-red-500/10",
   },
   {
@@ -237,7 +234,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Documentos",
     description: "Tipos de documentos aceitos",
     count: 5,
-    color: "text-gray-400",
+    color: "text-gray-600",
     bgColor: "bg-gray-500/10",
   },
   {
@@ -246,7 +243,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Configurações Gerais",
     description: "Parâmetros do sistema",
     count: 12,
-    color: "text-purple-400",
+    color: "text-purple-600",
     bgColor: "bg-purple-500/10",
   },
   {
@@ -255,7 +252,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Template de Emails",
     description: "Templates de e-mail transacionais",
     count: 8,
-    color: "text-indigo-400",
+    color: "text-indigo-600",
     bgColor: "bg-indigo-500/10",
   },
   {
@@ -264,7 +261,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "IA",
     description: "Configuração de Inteligência Artificial",
     count: 1,
-    color: "text-purple-400",
+    color: "text-purple-600",
     bgColor: "bg-purple-500/10",
   },
   // Web
@@ -274,7 +271,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Web Check-in",
     description: "Cadastro de webcheckin do cliente",
     count: 1,
-    color: "text-cyan-400",
+    color: "text-cyan-600",
     bgColor: "bg-cyan-500/10",
   },
   {
@@ -283,7 +280,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Parametrização DayUse",
     description: "Configurações do módulo DayUse",
     count: 8,
-    color: "text-sky-400",
+    color: "text-sky-600",
     bgColor: "bg-sky-500/10",
   },
   {
@@ -292,7 +289,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Motor de Reserva",
     description: "Parametrização do motor de reservas",
     count: 15,
-    color: "text-blue-400",
+    color: "text-blue-600",
     bgColor: "bg-blue-500/10",
   },
   // Financeiro
@@ -302,7 +299,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Contas Bancárias",
     description: "Contas por propriedade para recebimento",
     count: 0,
-    color: "text-emerald-400",
+    color: "text-emerald-600",
     bgColor: "bg-emerald-500/10",
   },
   {
@@ -311,7 +308,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Plano de Conta",
     description: "Estrutura de contas financeiras",
     count: 42,
-    color: "text-emerald-400",
+    color: "text-emerald-600",
     bgColor: "bg-emerald-500/10",
   },
   {
@@ -320,7 +317,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Categorias Financeiras",
     description: "Categorias para receitas e despesas na tela Financeiro",
     count: 0,
-    color: "text-teal-400",
+    color: "text-teal-600",
     bgColor: "bg-teal-500/10",
   },
   // Fiscal
@@ -330,7 +327,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Parâmetros de Nota Fiscal",
     description: "Configurações de emissão de NF",
     count: 6,
-    color: "text-orange-400",
+    color: "text-orange-600",
     bgColor: "bg-orange-500/10",
   },
   {
@@ -339,7 +336,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Parâmetros Fiscais",
     description: "Configurações fiscais e tributárias",
     count: 12,
-    color: "text-amber-400",
+    color: "text-amber-600",
     bgColor: "bg-amber-500/10",
   },
   // Estoque
@@ -349,7 +346,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Configuração de Estoque",
     description: "Parâmetros e regras de estoque",
     count: 8,
-    color: "text-violet-400",
+    color: "text-violet-600",
     bgColor: "bg-violet-500/10",
   },
   {
@@ -358,7 +355,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Locais de Estoque",
     description: "Locais de armazenamento físico",
     count: 0,
-    color: "text-violet-400",
+    color: "text-violet-600",
     bgColor: "bg-violet-500/10",
   },
   // Produtos
@@ -368,7 +365,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Produtos",
     description: "Cadastro completo para desktop",
     count: 156,
-    color: "text-pink-400",
+    color: "text-pink-600",
     bgColor: "bg-pink-500/10",
   },
   {
@@ -377,7 +374,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Produtos Mobile",
     description: "Tela mobile: lista, câmera, XML, PDF e foto",
     count: 156,
-    color: "text-sky-400",
+    color: "text-sky-600",
     bgColor: "bg-sky-500/10",
   },
   {
@@ -386,7 +383,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Unidades",
     description: "Unidades de medida",
     count: 12,
-    color: "text-rose-400",
+    color: "text-rose-600",
     bgColor: "bg-rose-500/10",
   },
   {
@@ -395,7 +392,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Categorias de Produtos",
     description: "Categorias simples para produtos",
     count: 6,
-    color: "text-pink-400",
+    color: "text-pink-600",
     bgColor: "bg-pink-500/10",
   },
   {
@@ -404,7 +401,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Config. de Produtos",
     description: "Configurações gerais de produtos",
     count: 5,
-    color: "text-purple-400",
+    color: "text-purple-600",
     bgColor: "bg-purple-500/10",
   },
   // Armazenamento
@@ -414,7 +411,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Armazenamento",
     description: "Configurações de armazenamento de arquivos",
     count: 1,
-    color: "text-slate-400",
+    color: "text-slate-600",
     bgColor: "bg-slate-500/10",
   },
   // Manutenção
@@ -424,7 +421,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Equipamentos",
     description: "Cadastro e controle de equipamentos",
     count: 8,
-    color: "text-blue-400",
+    color: "text-blue-600",
     bgColor: "bg-blue-500/10",
   },
   // Integrações
@@ -434,7 +431,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Configuração de E-mail",
     description: "SMTP, API e templates de envio",
     count: 1,
-    color: "text-blue-400",
+    color: "text-blue-600",
     bgColor: "bg-blue-500/10",
   },
   {
@@ -443,7 +440,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "OAuth Google",
     description: "Autenticação via Google",
     count: 1,
-    color: "text-red-400",
+    color: "text-red-600",
     bgColor: "bg-red-500/10",
   },
   {
@@ -452,7 +449,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Webhooks",
     description: "Endpoints de notificação",
     count: 3,
-    color: "text-orange-400",
+    color: "text-orange-600",
     bgColor: "bg-orange-500/10",
   },
   {
@@ -461,7 +458,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "API REST",
     description: "Chaves de API e documentação",
     count: 2,
-    color: "text-violet-400",
+    color: "text-violet-600",
     bgColor: "bg-violet-500/10",
   },
   {
@@ -470,7 +467,7 @@ const registrationCategories: RegistrationCategory[] = [
     title: "Apps Conectados",
     description: "Integrações com serviços externos",
     count: 5,
-    color: "text-cyan-400",
+    color: "text-cyan-600",
     bgColor: "bg-cyan-500/10",
   },
 ];
@@ -727,171 +724,127 @@ export default function Registrations() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-4 md:space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-              Cadastros Geral
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Gerencie todos os cadastros do sistema em um só lugar
-            </p>
+      <div className="w-full space-y-5 pb-8">
+        <div
+          className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-white shadow-xl"
+          style={{
+            backgroundImage: `linear-gradient(135deg, rgba(15,23,42,.92) 0%, rgba(15,23,42,.78) 48%, rgba(12,74,110,.72) 100%), url("${INTEGRATION_HEADER_IMAGE}")`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+          }}
+        >
+          <div className="relative space-y-5 p-5 sm:p-7">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-100">
+                Cadastros · catálogo
+              </span>
+              <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">Cadastros Geral</h1>
+              <p className="mt-1 max-w-2xl text-sm text-slate-300">
+                Gerencie todos os cadastros do sistema em um só lugar, com acesso rápido a cada módulo.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {[
+                { label: "Categorias", value: registrationCategories.length, icon: Layers },
+                { label: "Registros", value: totalRecords.toLocaleString(), icon: FileText },
+                { label: "Completude", value: "98%", icon: Sparkles },
+                { label: "Status", value: "Ativo", icon: Settings2 },
+              ].map((kpi) => (
+                <div key={kpi.label} className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3">
+                  <div className="flex items-center gap-2 text-slate-300">
+                    <kpi.icon className="h-4 w-4" strokeWidth={1.5} />
+                    <p className="text-[10px] uppercase tracking-wider">{kpi.label}</p>
+                  </div>
+                  <p className="mt-1 text-2xl font-bold">{kpi.value}</p>
+                </div>
+              ))}
+            </div>
           </div>
-
         </div>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card className="bg-card/50 backdrop-blur-xl border-white/10">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-emerald-500/10">
-                  <Layers className="h-5 w-5 text-emerald-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{registrationCategories.length}</p>
-                  <p className="text-xs text-muted-foreground">Categorias</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur-xl border-white/10">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-blue-500/10">
-                  <FileText className="h-5 w-5 text-blue-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{totalRecords.toLocaleString()}</p>
-                  <p className="text-xs text-muted-foreground">Registros Totais</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur-xl border-white/10">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-violet-500/10">
-                  <Sparkles className="h-5 w-5 text-violet-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">98%</p>
-                  <p className="text-xs text-muted-foreground">Completude</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur-xl border-white/10">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-500/10">
-                  <Settings2 className="h-5 w-5 text-amber-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">Ativo</p>
-                  <p className="text-xs text-muted-foreground">Status Sistema</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filters and Search */}
-        <Card className="bg-card/50 backdrop-blur-xl border-white/10">
-          <CardContent className="p-4">
-            <div className="flex flex-col md:flex-row gap-4">
-              {/* Search */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-3">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={1.5} />
                 <Input
                   placeholder="Buscar cadastros..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10 bg-background/50 border-white/10"
+                  className="h-11 rounded-xl border-slate-200 bg-white pl-9"
                 />
               </div>
-
-              {/* Filter Buttons */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible">
-                <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
-                {filterOptions.map((filter) => (
-                  <Button
-                    key={filter.id}
-                    variant={activeFilter === filter.id ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setActiveFilter(filter.id)}
-                    className={cn(
-                      "h-10 shrink-0",
-                      activeFilter === filter.id
-                        ? "bg-gradient-to-r from-emerald-500 to-cyan-500 text-white border-0"
-                        : "border-white/10 hover:bg-white/5",
-                    )}
-                  >
-                    {filter.label}
-                  </Button>
-                ))}
-              </div>
+              <p className="px-1 text-sm text-slate-500 sm:shrink-0">{filteredCategories.length} no filtro</p>
             </div>
-          </CardContent>
-        </Card>
+            <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
+              <Filter className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.5} />
+              {filterOptions.map((filter) => (
+                <button
+                  key={filter.id}
+                  type="button"
+                  onClick={() => setActiveFilter(filter.id)}
+                  className={cn(
+                    "inline-flex h-9 shrink-0 items-center rounded-full border px-3 text-sm font-medium transition",
+                    activeFilter === filter.id
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50",
+                  )}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
 
-        {/* Categories Grid */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {filteredCategories.map((category) => (
-            <Card
+            <button
               key={category.id}
+              type="button"
               onClick={() => handleCategoryClick(category.id)}
               className={cn(
-                "bg-card/50 backdrop-blur-xl border-white/10 hover:border-white/20 transition-all duration-300 cursor-pointer group hover:shadow-lg hover:shadow-emerald-500/5",
-                category.id === "products-mobile" && "border-sky-400/40 ring-1 ring-sky-400/20",
+                "group flex h-full flex-col rounded-2xl border bg-white p-4 text-left shadow-[0_1px_0_rgba(15,23,42,0.04)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm",
+                category.id === "products-mobile" ? "border-sky-200" : "border-slate-200",
               )}
             >
-              <CardContent className="p-4 sm:p-5">
-                <div className="flex items-start justify-between mb-4">
-                  <div className={`p-3 rounded-xl ${category.bgColor}`}>
-                    <category.icon className={`h-6 w-6 ${category.color}`} />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {category.id === "products-mobile" ? (
-                      <Badge className="border-0 bg-sky-500 text-white">MOBILE</Badge>
-                    ) : null}
-                    {category.id === "products" ? (
-                      <Badge className="hidden border-0 bg-white/10 text-muted-foreground sm:inline-flex">Desktop</Badge>
-                    ) : null}
-                    <Badge variant="secondary" className="bg-white/5 text-muted-foreground border-0">
-                      {category.count}
-                    </Badge>
-                  </div>
+              <div className="flex items-start justify-between gap-3">
+                <div className={cn("flex h-10 w-10 items-center justify-center rounded-xl ring-1 ring-slate-200/70", category.bgColor)}>
+                  <category.icon className={cn("h-[18px] w-[18px]", category.color)} strokeWidth={1.5} />
                 </div>
-                <h3 className="font-semibold text-foreground mb-1 group-hover:text-emerald-400 transition-colors">
-                  {category.title}
-                </h3>
-                <p className="text-sm text-muted-foreground mb-3 sm:mb-4">
-                  {category.description}
-                </p>
-                <div className="flex items-center text-sm text-emerald-400 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                  <span>Acessar</span>
-                  <ChevronRight className="h-4 w-4 ml-1 group-hover:translate-x-1 transition-transform" />
+                <div className="flex items-center gap-1.5">
+                  {category.id === "products-mobile" ? (
+                    <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-700">
+                      Mobile
+                    </span>
+                  ) : null}
+                  {category.id === "products" ? (
+                    <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:inline-flex">
+                      Desktop
+                    </span>
+                  ) : null}
+                  <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                    {category.count}
+                  </span>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+              <h3 className="mt-4 text-[15px] font-semibold tracking-tight text-slate-900">{category.title}</h3>
+              <p className="mt-1 line-clamp-2 text-sm leading-5 text-slate-500">{category.description}</p>
+              <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-medium text-slate-500 transition group-hover:text-slate-800">
+                <span>Acessar</span>
+                <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" strokeWidth={1.5} />
+              </div>
+            </button>
           ))}
         </div>
 
-        {/* Empty State */}
         {filteredCategories.length === 0 && (
-          <Card className="bg-card/50 backdrop-blur-xl border-white/10">
-            <CardContent className="p-12 text-center">
-              <Search className="h-12 w-12 text-muted-foreground mx-auto mb-4 opacity-50" />
-              <h3 className="text-lg font-semibold text-foreground mb-2">
-                Nenhum cadastro encontrado
-              </h3>
-              <p className="text-muted-foreground">
-                Tente ajustar os filtros ou termo de busca
-              </p>
-            </CardContent>
-          </Card>
+          <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-5 py-14 text-center">
+            <Search className="mx-auto h-8 w-8 text-slate-300" strokeWidth={1.5} />
+            <h3 className="mt-3 font-semibold text-slate-800">Nenhum cadastro encontrado</h3>
+            <p className="mt-1 text-sm text-slate-500">Ajuste a busca ou o filtro.</p>
+          </div>
         )}
       </div>
 

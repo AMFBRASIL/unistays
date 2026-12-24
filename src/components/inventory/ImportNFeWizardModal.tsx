@@ -1,22 +1,19 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  LateralSheet,
+  LateralSheetStepNav,
+  LateralSheetSummary,
+} from "@/components/registrations/LateralSheet";
 import {
   FileText,
   FileCode2,
   Upload,
   ChevronLeft,
   ChevronRight,
-  CheckCircle2,
   Loader2,
   Sparkles,
   Building2,
@@ -162,70 +159,87 @@ export function ImportNFeWizardModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="max-w-6xl max-h-[95vh] p-0 gap-0 overflow-hidden">
-          <div className="grid lg:grid-cols-[260px_1fr] min-h-[640px]">
-            <aside className="hidden lg:flex flex-col border-r bg-muted/30 p-5">
-              <div className="mb-6">
-                <Badge className="mb-2 bg-cyan-600">Importação NF-e</Badge>
-                <h3 className="font-semibold text-lg">Entrada no estoque</h3>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Leia a nota fiscal e importe os itens com de-para inteligente.
-                </p>
-              </div>
-
-              <div className="space-y-3 flex-1">
-                {wizardSteps.map((item) => {
-                  const active = step === item.id;
-                  const done = step > item.id;
-                  return (
-                    <div
-                      key={item.id}
-                      className={cn(
-                        "rounded-xl border p-3 transition-colors",
-                        active && "border-cyan-500 bg-cyan-500/10",
-                        done && "border-emerald-500/40 bg-emerald-500/5",
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={cn(
-                            "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold",
-                            active && "bg-cyan-600 text-white",
-                            done && "bg-emerald-600 text-white",
-                            !active && !done && "bg-muted text-muted-foreground",
-                          )}
-                        >
-                          {done ? <CheckCircle2 className="w-4 h-4" /> : item.id}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">{item.title}</p>
-                          <p className="text-xs text-muted-foreground">{item.description}</p>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-4">
-                <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
-                  <span>Progresso</span>
-                  <span>{Math.round(progressValue)}%</span>
-                </div>
-                <Progress value={progressValue} className="h-2" />
-              </div>
-            </aside>
-
-            <div className="flex flex-col min-h-0">
-              <DialogHeader className="px-6 pt-6 pb-4 border-b">
-                <DialogTitle className="flex items-center gap-2">
-                  <ScanLine className="w-5 h-5 text-cyan-600" />
-                  Importar NF-e para o estoque
-                </DialogTitle>
-              </DialogHeader>
-
-              <ScrollArea className="flex-1 px-6 py-5">
+      <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Importar NF-e para o estoque"
+        subtitle="Leia o XML ou DANFE e confira o cadastro antes da entrada."
+        badge="Estoque · importação"
+        badgeIcon={ScanLine}
+        progress={progressValue}
+        headerMeta={`Etapa ${step} de ${wizardSteps.length}`}
+        maxWidthClass="sm:max-w-6xl"
+        sidebar={
+          <div className="flex h-full flex-col">
+            <LateralSheetStepNav
+              steps={wizardSteps.map((item) => ({ id: item.id, title: item.title, description: item.description }))}
+              currentIndex={step - 1}
+              onStepClick={(index) => {
+                if (index + 1 < step || index + 1 === step) setStep(index + 1);
+              }}
+            />
+            <div className="mt-auto">
+              <LateralSheetSummary
+                rows={[
+                  { label: "Origem", value: source === "xml" ? "XML" : "PDF" },
+                  { label: "Arquivo", value: file?.name || "—" },
+                  { label: "Itens", value: parsed?.items.length ?? "—", emphasis: true },
+                ]}
+              />
+            </div>
+          </div>
+        }
+        mobileNav={
+          <div className="flex gap-2 px-3 py-2">
+            {wizardSteps.map((item) => (
+              <span
+                key={item.id}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                  step === item.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500",
+                )}
+              >
+                {item.title}
+              </span>
+            ))}
+          </div>
+        }
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <Button variant="outline" className="h-11 rounded-xl" onClick={() => handleClose(false)}>
+              Cancelar
+            </Button>
+            <div className="flex items-center gap-2">
+              {step > 1 && step !== 3 && (
+                <Button variant="outline" className="h-11 rounded-xl gap-1" onClick={goBack}>
+                  <ChevronLeft className="w-4 h-4" />
+                  Voltar
+                </Button>
+              )}
+              {step < 4 ? (
+                <Button
+                  onClick={goNext}
+                  disabled={!canNext || parsing}
+                  className="h-11 gap-1 rounded-xl bg-slate-900 hover:bg-slate-800"
+                >
+                  {step === 2 ? "Ler documento" : "Continuar"}
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              ) : (
+                <Button
+                  onClick={goNext}
+                  disabled={!parsed}
+                  className="h-11 gap-1 rounded-xl bg-slate-900 hover:bg-slate-800"
+                >
+                  Conferir cadastro
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              )}
+            </div>
+          </div>
+        }
+      >
+              <div className="px-4 py-5 sm:px-6">
                 {step === 1 && (
                   <div className="space-y-4">
                     <p className="text-sm text-muted-foreground">
@@ -398,12 +412,15 @@ export function ImportNFeWizardModal({
                       </Card>
                     </div>
 
-                    <Card>
+                    <Card className="overflow-hidden">
                       <CardContent className="p-0">
-                        <div className="px-4 py-3 border-b font-medium">Prévia dos itens encontrados</div>
-                        <ScrollArea className="max-h-[280px]">
+                        <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+                          <p className="font-medium">Prévia dos itens encontrados</p>
+                          <p className="text-xs text-muted-foreground">{parsed.items.length} itens</p>
+                        </div>
+                        <div className="max-h-[min(58vh,560px)] overflow-y-auto overscroll-contain">
                           <table className="w-full text-sm">
-                            <thead className="bg-muted/40 sticky top-0">
+                            <thead className="sticky top-0 z-10 bg-white">
                               <tr className="text-left">
                                 <th className="px-4 py-2">Código</th>
                                 <th className="px-4 py-2">Descrição</th>
@@ -436,49 +453,13 @@ export function ImportNFeWizardModal({
                               ))}
                             </tbody>
                           </table>
-                        </ScrollArea>
+                        </div>
                       </CardContent>
                     </Card>
                   </div>
                 )}
-              </ScrollArea>
-
-              <div className="border-t px-6 py-4 flex items-center justify-between gap-3">
-                <Button variant="outline" onClick={() => handleClose(false)}>
-                  Cancelar
-                </Button>
-                <div className="flex items-center gap-2">
-                  {step > 1 && step !== 3 && (
-                    <Button variant="outline" onClick={goBack} className="gap-1">
-                      <ChevronLeft className="w-4 h-4" />
-                      Voltar
-                    </Button>
-                  )}
-                  {step < 4 ? (
-                    <Button
-                      onClick={goNext}
-                      disabled={!canNext || parsing}
-                      className="gap-1 bg-gradient-to-r from-cyan-500 to-blue-600 text-white"
-                    >
-                      {step === 2 ? "Ler documento" : "Continuar"}
-                      <ChevronRight className="w-4 h-4" />
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={goNext}
-                      disabled={!parsed}
-                      className="gap-1 bg-gradient-to-r from-cyan-500 to-blue-600 text-white"
-                    >
-                      Mapear itens
-                      <ChevronRight className="w-4 h-4" />
-                    </Button>
-                  )}
-                </div>
               </div>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      </LateralSheet>
 
       {parsed && (
         <ImportNFeMappingModal

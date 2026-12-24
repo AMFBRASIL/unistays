@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LateralSheet, LateralSheetStepNav, LateralSheetSummary } from "@/components/registrations/LateralSheet";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,8 +83,6 @@ interface InventoryItem {
   status: "pending" | "counted" | "divergent" | "adjusted";
 }
 
-const countCategoryOptions = ["Enxoval", "Amenities", "Frigobar", "Limpeza"];
-const countLocationOptions = ["Almoxarifado Central", "Depósito A", "Depósito B", "Frigobar"];
 
 const steps = [
   { id: 1, title: "Configuração", icon: ClipboardCheck },
@@ -213,22 +211,32 @@ export function InventoryCountModal({ open, onOpenChange, onSuccess }: Inventory
     return item.countedStock - item.systemStock;
   };
 
-  const categoriesForFilter = ["Todos", ...new Set(items.map(i => i.category).filter(Boolean))];
+  const countCategoryOptions = useMemo(
+    () => Array.from(new Set(items.map((item) => item.category).filter(Boolean))),
+    [items],
+  );
+  const countLocationOptions = useMemo(
+    () => Array.from(new Set(items.map((item) => item.location).filter(Boolean))),
+    [items],
+  );
+  const categoriesForFilter = ["Todos", ...countCategoryOptions];
 
   const filteredItems = items.filter(item => {
     const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          item.sku.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = filterCategory === "Todos" || item.category === filterCategory;
+    const matchesSetupCategory = countConfig.selectedCategories.length === 0 || countConfig.selectedCategories.includes(item.category);
+    const matchesSetupLocation = countConfig.selectedLocations.length === 0 || countConfig.selectedLocations.includes(item.location);
     const matchesStatus = filterStatus === "Todos" || 
                          (filterStatus === "Pendentes" && item.status === "pending") ||
                          (filterStatus === "Contados" && (item.status === "counted" || item.status === "divergent")) ||
                          (filterStatus === "Divergentes" && item.status === "divergent");
-    return matchesSearch && matchesCategory && matchesStatus;
+    return matchesSearch && matchesCategory && matchesSetupCategory && matchesSetupLocation && matchesStatus;
   });
 
   const divergentItems = items.filter(item => item.status === "divergent");
   const countedItems = items.filter(item => item.countedStock !== null);
-  const progress = (countedItems.length / items.length) * 100;
+  const progress = items.length === 0 ? 0 : (countedItems.length / items.length) * 100;
 
   const totalDivergencePositive = divergentItems
     .filter(item => getDivergence(item) > 0)
@@ -360,121 +368,90 @@ export function InventoryCountModal({ open, onOpenChange, onSuccess }: Inventory
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-6xl max-h-[90vh] p-0 gap-0 overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="relative px-6 py-5 border-b bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 flex-shrink-0">
-          <div className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none">
-            <svg viewBox="0 0 200 200" className="w-full h-full text-indigo-500">
-              <circle cx="150" cy="50" r="80" fill="currentColor" opacity="0.3" />
-              <circle cx="180" cy="80" r="50" fill="currentColor" opacity="0.2" />
-            </svg>
-          </div>
-          
-          <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-10">
-            <ClipboardCheck className="h-24 w-24 text-indigo-500" />
-          </div>
-
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-3 text-xl">
-              <div className="p-3 rounded-2xl shadow-lg bg-gradient-to-br from-indigo-500 to-purple-500">
-                <ClipboardCheck className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <span className="block">Contagem de Inventário</span>
-                <span className="text-sm font-normal text-indigo-600">
-                  Realize a contagem física e ajustes de estoque
-                </span>
-              </div>
-            </DialogTitle>
-          </DialogHeader>
-
-          {/* Progress Bar */}
-          {!showSuccess && (
-            <div className="mt-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs text-muted-foreground">
-                  Etapa {currentStep} de {steps.length}
-                </span>
-                <span className="text-xs font-medium text-indigo-600">
-                  {Math.round((currentStep / steps.length) * 100)}% concluído
-                </span>
-              </div>
-              <Progress 
-                value={(currentStep / steps.length) * 100} 
-                className="h-2 [&>div]:bg-gradient-to-r [&>div]:from-indigo-500 [&>div]:to-purple-500"
+    <LateralSheet
+        open={open}
+        onOpenChange={handleClose}
+        title="Contagem de inventário"
+        subtitle="Confira o físico, compare com o sistema e ajuste divergências."
+        badge="Estoque · contagem"
+        badgeIcon={ClipboardCheck}
+        progress={showSuccess ? 100 : (currentStep / steps.length) * 100}
+        headerMeta={showSuccess ? "Concluída" : `Etapa ${currentStep} de ${steps.length}`}
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+        sidebar={
+          showSuccess ? undefined : (
+            <div className="flex h-full flex-col">
+              <LateralSheetStepNav
+                steps={steps.map((step) => ({ id: step.id, title: step.title, icon: step.icon }))}
+                currentIndex={currentStep - 1}
+                onStepClick={(index) => {
+                  if (index + 1 < currentStep) setCurrentStep(index + 1);
+                }}
               />
-            </div>
-          )}
-        </div>
-
-        {/* Main Content */}
-        <div className="flex flex-1 min-h-0">
-          {/* Left Sidebar - Steps */}
-          {!showSuccess && (
-            <div className="w-64 border-r p-4 flex-shrink-0 bg-muted/30">
-              <div className="space-y-2">
-                {steps.map((step) => {
-                  const StepIcon = step.icon;
-                  const isActive = currentStep === step.id;
-                  const isCompleted = currentStep > step.id;
-                  
-                  return (
-                    <button
-                      key={step.id}
-                      onClick={() => isCompleted && setCurrentStep(step.id)}
-                      disabled={!isCompleted && !isActive}
-                      className={cn(
-                        "w-full p-4 rounded-xl text-left transition-all flex items-center gap-3",
-                        isActive && "bg-gradient-to-r from-indigo-500 to-purple-500 text-white shadow-lg",
-                        isCompleted && "bg-indigo-500/10 text-indigo-600 hover:bg-indigo-500/20 cursor-pointer",
-                        !isActive && !isCompleted && "bg-muted text-muted-foreground opacity-50"
-                      )}
-                    >
-                      <div className={cn(
-                        "w-10 h-10 rounded-lg flex items-center justify-center",
-                        isActive && "bg-white/20",
-                        isCompleted && "bg-indigo-500/20",
-                        !isActive && !isCompleted && "bg-muted-foreground/20"
-                      )}>
-                        {isCompleted ? (
-                          <CheckCircle className="h-5 w-5" />
-                        ) : (
-                          <StepIcon className="h-5 w-5" />
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-medium text-sm">{step.title}</p>
-                        <p className={cn(
-                          "text-xs",
-                          isActive ? "text-white/70" : "text-muted-foreground"
-                        )}>
-                          Etapa {step.id}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="mt-auto">
+                <LateralSheetSummary
+                  rows={[
+                    { label: "Contagem", value: countConfig.name || "—" },
+                    { label: "Itens", value: items.length },
+                    { label: "Contados", value: `${countedItems.length} de ${items.length}`, emphasis: true },
+                  ]}
+                />
               </div>
-
-              {/* Counting Progress */}
-              {currentStep === 2 && (
-                <div className="mt-6 p-4 rounded-xl border bg-card">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Calculator className="h-4 w-4 text-indigo-500" />
-                    <span className="font-medium text-sm">Progresso</span>
-                  </div>
-                  <Progress value={progress} className="h-2 mb-2 [&>div]:bg-indigo-500" />
-                  <p className="text-xs text-muted-foreground">
-                    {countedItems.length} de {items.length} itens contados
-                  </p>
-                </div>
-              )}
             </div>
-          )}
-
-          {/* Right Content Area */}
-          <ScrollArea className="flex-1 min-h-0" style={{ maxHeight: 'calc(90vh - 220px)' }}>
+          )
+        }
+        mobileNav={
+          showSuccess ? undefined : (
+            <div className="flex gap-2 px-3 py-2">
+              {steps.map((step) => (
+                <span
+                  key={step.id}
+                  className={cn(
+                    "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                    currentStep === step.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500",
+                  )}
+                >
+                  {step.title}
+                </span>
+              ))}
+            </div>
+          )
+        }
+        footer={
+          showSuccess ? undefined : (
+            <div className="flex items-center justify-between gap-3">
+              <Button variant="outline" className="h-11 rounded-xl" onClick={handleClose}>
+                Cancelar
+              </Button>
+              <div className="flex gap-2">
+                {currentStep > 1 && (
+                  <Button variant="outline" className="h-11 rounded-xl" onClick={() => setCurrentStep((prev) => prev - 1)}>
+                    Voltar
+                  </Button>
+                )}
+                {currentStep < 4 ? (
+                  <Button
+                    onClick={handleNext}
+                    disabled={!canProceed()}
+                    className="h-11 min-w-[160px] rounded-xl bg-slate-900 hover:bg-slate-800"
+                  >
+                    Próximo
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={handleSubmit}
+                    className="h-11 min-w-[180px] rounded-xl bg-slate-900 hover:bg-slate-800"
+                  >
+                    Finalizar inventário
+                  </Button>
+                )}
+              </div>
+            </div>
+          )
+        }
+      >
+          <ScrollArea className="min-h-0 flex-1">
             <div className="p-6 pb-10">
               {/* Success State */}
               {showSuccess ? (
@@ -642,7 +619,7 @@ export function InventoryCountModal({ open, onOpenChange, onSuccess }: Inventory
                           <div className="space-y-3">
                             <Label>Categorias</Label>
                             <div className="grid grid-cols-2 gap-2">
-                              {countCategoryOptions.map((cat) => (
+                              {(countCategoryOptions.length ? countCategoryOptions : ["Sem categoria"]).map((cat) => (
                                 <div 
                                   key={cat}
                                   className={cn(
@@ -675,7 +652,7 @@ export function InventoryCountModal({ open, onOpenChange, onSuccess }: Inventory
                           <div className="space-y-3">
                             <Label>Localizações</Label>
                             <div className="grid grid-cols-2 gap-2">
-                              {countLocationOptions.map((loc) => (
+                              {(countLocationOptions.length ? countLocationOptions : ["Sem local"]).map((loc) => (
                                 <div 
                                   key={loc}
                                   className={cn(
@@ -1164,51 +1141,7 @@ export function InventoryCountModal({ open, onOpenChange, onSuccess }: Inventory
               )}
             </div>
           </ScrollArea>
-        </div>
-
-        {/* Footer */}
-        {!showSuccess && (
-          <div className="flex justify-between gap-3 p-6 border-t bg-muted/30 flex-shrink-0">
-            <Button variant="outline" onClick={handleClose} size="lg">
-              <X className="h-4 w-4 mr-2" />
-              Cancelar
-            </Button>
-            
-            <div className="flex gap-3">
-              {currentStep > 1 && (
-                <Button 
-                  variant="outline" 
-                  onClick={() => setCurrentStep(prev => prev - 1)}
-                  size="lg"
-                >
-                  <ArrowLeft className="h-4 w-4 mr-2" />
-                  Voltar
-                </Button>
-              )}
-              {currentStep < 4 ? (
-                <Button 
-                  onClick={handleNext}
-                  disabled={!canProceed()}
-                  size="lg"
-                  className="min-w-[180px] bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600"
-                >
-                  Próximo
-                  <ArrowRight className="h-4 w-4 ml-2" />
-                </Button>
-              ) : (
-                <Button 
-                  onClick={handleSubmit}
-                  size="lg"
-                  className="min-w-[180px] bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-600 hover:to-green-600"
-                >
-                  <Save className="h-4 w-4 mr-2" />
-                  Finalizar Inventário
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+      
+      </LateralSheet>
   );
 }

@@ -1,10 +1,5 @@
+import { LateralSheet } from "@/components/registrations/LateralSheet";
 import { useEffect, useState } from "react";
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-  } from "@/components/ui/dialog";
   import { Button } from "@/components/ui/button";
   import { Badge } from "@/components/ui/badge";
   import { ScrollArea } from "@/components/ui/scroll-area";
@@ -161,7 +156,7 @@ import {
     const currentStep = statusConf.step;
 
     const items = detail?.items ?? [];
-    const totalItems = items.reduce((acc, item) => acc + Number(item.quantity || 0), 0);
+    const totalUnits = items.reduce((acc, item) => acc + Number(item.quantity || 0), 0);
     const subtotal = items.reduce((acc, item) => acc + Number(item.total || 0), 0);
   
     const handleCopyProtocol = () => {
@@ -170,81 +165,66 @@ import {
     };
 
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-4xl max-h-[90vh] p-0 gap-0 overflow-hidden">
-          {/* Header */}
-          <div className="bg-gradient-to-r from-violet-500 to-purple-600 p-6 text-white relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2" />
-            <div className="absolute bottom-0 left-0 w-40 h-40 bg-white/10 rounded-full translate-y-1/2 -translate-x-1/2" />
-  
-            <DialogHeader className="relative">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                  <FileText className="w-7 h-7" />
-                </div>
-                <div className="flex-1">
-                  <DialogTitle className="text-2xl font-bold text-white">
-                    Detalhes do Pedido
-                  </DialogTitle>
-                  <div className="flex items-center gap-3 mt-2">
-                    <span className="font-mono text-lg">{detail?.orderNumber ?? order.protocol}</span>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-white/80 hover:text-white hover:bg-white/20" onClick={handleCopyProtocol}>
-                      <Copy className="w-4 h-4" />
-                    </Button>
-                    <Badge className={cn("ml-2", statusConf.color)}>
-                      {statusConf.label}
-                    </Badge>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button variant="ghost" size="icon" className="text-white/80 hover:text-white hover:bg-white/20">
-                    <Printer className="w-5 h-5" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="text-white/80 hover:text-white hover:bg-white/20">
-                    <Download className="w-5 h-5" />
-                  </Button>
-                </div>
-              </div>
-            </DialogHeader>
-  
-            {/* Status Timeline */}
-            <div className="mt-6 relative">
-              <div className="flex items-center justify-between">
-                {statusFlow.map((status, index) => {
-                  const conf = orderStatusConfig[status];
-                  const isCompleted = currentStep > conf.step;
-                  const isCurrent = currentStep === conf.step;
-                  
-                  return (
-                    <div key={status} className="flex items-center flex-1">
-                      <div className="flex flex-col items-center flex-shrink-0">
-                        <div className={cn(
-                          "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all",
-                          isCompleted && "bg-white text-violet-600",
-                          isCurrent && "bg-white/30 ring-2 ring-white",
-                          !isCompleted && !isCurrent && "bg-white/10"
-                        )}>
-                          {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : index + 1}
-                        </div>
-                        <span className="text-[10px] text-white/70 mt-1 text-center max-w-[60px] leading-tight">
-                          {conf.label}
-                        </span>
+      <LateralSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Detalhes do pedido"
+        subtitle="Acompanhe itens, valores e andamento."
+        badge="Estoque"
+        maxWidthClass="sm:max-w-6xl"
+        contentClassName="flex h-full min-h-0 flex-col overflow-hidden"
+        footer={
+          <div className="flex justify-end">
+            <Button variant="outline" className="h-11 rounded-xl" onClick={() => onOpenChange(false)}>
+              Fechar
+            </Button>
+          </div>
+        }
+      >
+          <div className="border-b border-slate-200 bg-slate-50 px-6 py-4">
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-sm font-semibold text-slate-900">{detail?.orderNumber ?? order.protocol}</span>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleCopyProtocol}>
+                <Copy className="w-4 h-4" />
+              </Button>
+              <Badge className={cn(statusConf.color)}>
+                {statusConf.label}
+              </Badge>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              {statusFlow.map((status, index) => {
+                const conf = orderStatusConfig[status];
+                const isCompleted = currentStep > conf.step;
+                const isCurrent = currentStep === conf.step;
+                return (
+                  <div key={status} className="flex items-center flex-1">
+                    <div className="flex flex-col items-center flex-shrink-0">
+                      <div className={cn(
+                        "flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold",
+                        isCompleted && "bg-emerald-100 text-emerald-700",
+                        isCurrent && "bg-slate-900 text-white",
+                        !isCompleted && !isCurrent && "bg-slate-200 text-slate-500"
+                      )}>
+                        {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : index + 1}
                       </div>
-                      {index < statusFlow.length - 1 && (
-                        <div className={cn(
-                          "flex-1 h-0.5 mx-1",
-                          isCompleted ? "bg-white" : "bg-white/20"
-                        )} />
-                      )}
+                      <span className="mt-1 max-w-[60px] text-center text-[10px] leading-tight text-slate-500">
+                        {conf.label}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
+                    {index < statusFlow.length - 1 && (
+                      <div className={cn(
+                        "mx-1 h-0.5 flex-1",
+                        isCompleted ? "bg-emerald-300" : "bg-slate-200"
+                      )} />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
   
           {/* Content */}
-          <ScrollArea className="flex-1 max-h-[calc(90vh-280px)]">
+          <ScrollArea className="min-h-0 flex-1">
             <div className="p-6 space-y-6">
               {loading && (
                 <div className="text-sm text-muted-foreground">Carregando detalhes do pedido...</div>
@@ -359,7 +339,7 @@ import {
                 <CardContent className="p-4">
                   <h3 className="font-semibold mb-4 flex items-center gap-2">
                     <Package className="w-4 h-4 text-muted-foreground" />
-                    Itens do Pedido ({totalItems || order.totalItems} itens)
+                    Itens do pedido ({items.length} {items.length === 1 ? "item" : "itens"} · {totalUnits} un.)
                   </h3>
                   
                   <div className="border rounded-lg overflow-hidden">
@@ -424,15 +404,8 @@ import {
               </div>
             </div>
           </ScrollArea>
-  
-          {/* Footer */}
-          <div className="border-t p-4 flex justify-end gap-3">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Fechar
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        
+      </LateralSheet>
     );
   }
   
