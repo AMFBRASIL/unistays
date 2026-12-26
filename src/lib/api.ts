@@ -60,6 +60,44 @@ export interface ApiResponse<T> {
   };
 }
 
+export interface ReportsOverview {
+  filters: {
+    startDate: string;
+    endDate: string;
+    propertyId: number | null;
+    propertyName: string;
+  };
+  reports: number;
+  properties: number;
+  units: number;
+  occupancy: number;
+  revenue: number;
+  roomNights: number;
+  cancellations: number;
+}
+
+export interface GeneratedReport {
+  type: string;
+  title: string;
+  generatedAt: string;
+  filters: {
+    startDate: string;
+    endDate: string;
+    propertyId: number | null;
+    propertyName: string;
+  };
+  kpis: Array<{ key: string; label: string; value: string; hint?: string }>;
+  series: Array<Record<string, string | number>>;
+  seriesKeys: Array<{ key: string; label: string; format?: 'text' | 'number' | 'money' | 'percent' | 'date' }>;
+  breakdowns: Array<{
+    title: string;
+    rows: Array<{ label: string; value: number; secondary?: number; share?: number; meta?: string }>;
+  }>;
+  columns: Array<{ key: string; label: string; format?: 'text' | 'number' | 'money' | 'percent' | 'date' }>;
+  rows: Array<Record<string, string | number>>;
+  notes: string[];
+}
+
 export interface LoginResponse {
   user: {
     id: number;
@@ -4475,6 +4513,27 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  }
+
+  async getReportsOverview(params?: { startDate?: string; endDate?: string; propertyId?: string | number }): Promise<ApiResponse<ReportsOverview>> {
+    const query = new URLSearchParams();
+    if (params?.startDate) query.set('startDate', params.startDate);
+    if (params?.endDate) query.set('endDate', params.endDate);
+    if (params?.propertyId && params.propertyId !== 'all') query.set('propertyId', String(params.propertyId));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<ReportsOverview>(`/reports/overview${suffix}`, { method: 'GET' });
+  }
+
+  async generateReport(
+    type: string,
+    params?: { startDate?: string; endDate?: string; propertyId?: string | number },
+  ): Promise<ApiResponse<GeneratedReport>> {
+    const query = new URLSearchParams();
+    if (params?.startDate) query.set('startDate', params.startDate);
+    if (params?.endDate) query.set('endDate', params.endDate);
+    if (params?.propertyId && params.propertyId !== 'all') query.set('propertyId', String(params.propertyId));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<GeneratedReport>(`/reports/${encodeURIComponent(type)}${suffix}`, { method: 'GET' });
   }
 
 }
