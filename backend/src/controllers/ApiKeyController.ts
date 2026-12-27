@@ -10,7 +10,14 @@ import {
   publicApiBaseUrl,
   sanitizePermissions,
 } from '@/services/publicApi/catalog';
-import { generateApiKey, mapApiKeyRow, type ApiKeyEnvironment } from '@/services/publicApi/apiKeyService';
+import {
+  decryptApiKeySecret,
+  encryptApiKeySecret,
+  generateApiKey,
+  hashApiKey,
+  mapApiKeyRow,
+  type ApiKeyEnvironment,
+} from '@/services/publicApi/apiKeyService';
 import { ensureApiKeySchema } from '@/services/publicApi/ensureApiKeySchema';
 import { runDomainCheck } from '@/services/publicApi/domainCheck';
 
@@ -284,9 +291,9 @@ export class ApiKeyController {
       const generated = generateApiKey(input.environment);
       const result = await AppDataSource.query(
         `INSERT INTO api_keys
-          (uuid, name, description, environment, key_prefix, key_hash, key_last4, permissions, property_ids,
+          (uuid, name, description, environment, key_prefix, key_hash, key_last4, secret_enc, permissions, property_ids,
            allowed_ips, require_user_token, rate_limit, is_active, expires_at, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
         [
           uuidv4(),
           input.name,
@@ -295,6 +302,7 @@ export class ApiKeyController {
           generated.prefix,
           generated.hash,
           generated.last4,
+          encryptApiKeySecret(generated.plain),
           JSON.stringify(input.permissions),
           input.propertyIds ? JSON.stringify(input.propertyIds) : null,
           input.allowedIps ? JSON.stringify(input.allowedIps) : null,
@@ -356,10 +364,37 @@ export class ApiKeyController {
       const current = await loadKey(id);
       const generated = generateApiKey(current.environment);
       await AppDataSource.query(
-        `UPDATE api_keys SET key_prefix = ?, key_hash = ?, key_last4 = ?, rotated_at = NOW() WHERE id = ?`,
-        [generated.prefix, generated.hash, generated.last4, id],
+        `UPDATE api_keys
+            SET key_prefix = ?, key_hash = ?, key_last4 = ?, secret_enc = ?, rotated_at = NOW(),
+                revealed_at = NULL, revealed_by = NULL
+          WHERE id = ?`,
+        [generated.prefix, generated.hash, generated.last4, encryptApiKeySecret(generated.plain), id],
       );
       res.json({ success: true, data: { key: await loadKey(id), secret: generated.plain } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async reveal(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const id = keyId(req);
+      const rows = await AppDataSource.query(
+        `SELECT key_hash, secret_enc FROM api_keys WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
+        [id],
+      );
+      const row = rows?.[0];
+      if (!row) throw new AppError('Chave de API não encontrada.', 404);
+      if (!row.secret_enc) {
+        throw new AppError('Esta chave foi criada antes do cofre de chaves. Rotacione para poder copiá-la daqui em diante.', 409);
+      }
+      const secret = decryptApiKeySecret(String(row.secret_enc));
+      if (!secret || hashApiKey(secret) !== row.key_hash) {
+        throw new AppError('Não foi possível abrir esta chave neste servidor (cofre diferente). Rotacione para gerar uma nova.', 409);
+      }
+      await AppDataSource.query(`UPDATE api_keys SET revealed_at = NOW(), revealed_by = ? WHERE id = ?`, [req.userId ?? null, id]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ success: true, data: { secret } });
     } catch (error) {
       next(error);
     }

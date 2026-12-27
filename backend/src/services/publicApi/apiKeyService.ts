@@ -24,6 +24,8 @@ export interface ApiKeyRecord {
   lastUsedIp: string | null;
   totalRequests: number;
   rotatedAt: string | null;
+  hasSecret: boolean;
+  revealedAt: string | null;
   createdBy: number | null;
   createdByName: string | null;
   createdAt: string;
@@ -70,6 +72,8 @@ export function mapApiKeyRow(row: Record<string, any>): ApiKeyRecord {
     lastUsedIp: row.last_used_ip ?? null,
     totalRequests: Number(row.total_requests) || 0,
     rotatedAt: toIso(row.rotated_at),
+    hasSecret: Boolean(row.secret_enc),
+    revealedAt: toIso(row.revealed_at),
     createdBy: row.created_by != null ? Number(row.created_by) : null,
     createdByName: row.created_by_name ?? null,
     createdAt: toIso(row.created_at) || new Date().toISOString(),
@@ -89,6 +93,31 @@ export function generateApiKey(environment: ApiKeyEnvironment) {
     prefix: plain.slice(0, 13),
     last4: plain.slice(-4),
   };
+}
+
+function vaultKey(): Buffer {
+  const base = process.env.API_KEY_VAULT_SECRET || env.JWT_SECRET;
+  return crypto.createHmac('sha256', base).update('unistays-api-key-vault').digest();
+}
+
+export function encryptApiKeySecret(plain: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', vaultKey(), iv);
+  const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  return ['v1', iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), data.toString('base64url')].join(':');
+}
+
+/** Retorna null se o segredo foi cifrado com outra chave de cofre (ex.: outro ambiente). */
+export function decryptApiKeySecret(stored: string): string | null {
+  const [version, iv, tag, data] = String(stored || '').split(':');
+  if (version !== 'v1' || !iv || !tag || !data) return null;
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', vaultKey(), Buffer.from(iv, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
 }
 
 export async function findApiKeyByPlain(plain: string): Promise<ApiKeyRecord | null> {

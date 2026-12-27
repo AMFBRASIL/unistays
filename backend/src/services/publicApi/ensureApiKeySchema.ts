@@ -77,18 +77,21 @@ export async function ensureApiKeySchema(): Promise<void> {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
 
-    const logColumns: Array<[string, string]> = [
-      ['request_id', 'request_id VARCHAR(36) NULL AFTER id'],
+    const extraColumns: Array<[string, string, string]> = [
+      ['api_request_logs', 'request_id', 'request_id VARCHAR(36) NULL AFTER id'],
+      ['api_keys', 'secret_enc', 'secret_enc VARCHAR(255) NULL AFTER key_last4'],
+      ['api_keys', 'revealed_at', 'revealed_at DATETIME NULL AFTER rotated_at'],
+      ['api_keys', 'revealed_by', 'revealed_by INT UNSIGNED NULL AFTER revealed_at'],
     ];
-    for (const [name, ddl] of logColumns) {
+    for (const [table, name, ddl] of extraColumns) {
       const exists = await AppDataSource.query(
         `SELECT 1 FROM information_schema.COLUMNS
-          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'api_request_logs' AND COLUMN_NAME = ? LIMIT 1`,
-        [name],
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+        [table, name],
       );
       if (!exists?.length) {
         try {
-          await AppDataSource.query(`ALTER TABLE api_request_logs ADD COLUMN ${ddl}`);
+          await AppDataSource.query(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
         } catch (error: any) {
           if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
         }

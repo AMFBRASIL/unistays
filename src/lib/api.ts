@@ -109,6 +109,8 @@ export interface ApiKeyItem {
   lastUsedIp: string | null;
   totalRequests: number;
   rotatedAt: string | null;
+  hasSecret?: boolean;
+  revealedAt?: string | null;
   createdBy: number | null;
   createdByName: string | null;
   createdAt: string;
@@ -4702,6 +4704,10 @@ class ApiClient {
 
   async rotateApiKey(id: number): Promise<ApiResponse<{ key: ApiKeyItem; secret: string }>> {
     return this.request<{ key: ApiKeyItem; secret: string }>(`/api-keys/${id}/rotate`, { method: 'POST' });
+  }
+
+  async revealApiKey(id: number): Promise<ApiResponse<{ secret: string }>> {
+    return this.request<{ secret: string }>(`/api-keys/${id}/reveal`, { method: 'POST' });
   }
 
   async deleteApiKey(id: number): Promise<ApiResponse<{ id: number }>> {

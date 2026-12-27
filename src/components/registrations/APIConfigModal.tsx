@@ -11,7 +11,10 @@ import {
   ClipboardCheck,
   Cloud,
   Code2,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   FlaskConical,
   Gauge,
   Globe2,
@@ -823,6 +826,7 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
               proxyUrl={PROXY_URL}
               endpointId={consoleEndpoint}
               onEndpointChange={setConsoleEndpoint}
+              keys={keys}
             />
           ) : null}
 
@@ -1400,6 +1404,54 @@ function KeyCard({
   onLogs: () => void;
 }) {
   const state = keyState(apiKey);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [loadingSecret, setLoadingSecret] = useState(false);
+
+  useEffect(() => {
+    setSecret(null);
+    setVisible(false);
+  }, [apiKey.keyPrefix, apiKey.keyLast4]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const timer = window.setTimeout(() => setVisible(false), 30000);
+    return () => window.clearTimeout(timer);
+  }, [visible]);
+
+  const fetchSecret = async () => {
+    if (secret) return secret;
+    setLoadingSecret(true);
+    const response = await api.revealApiKey(apiKey.id);
+    setLoadingSecret(false);
+    if (!response.success || !response.data) {
+      toast.error(response.error?.message || "Não foi possível abrir a chave.");
+      return null;
+    }
+    setSecret(response.data.secret);
+    return response.data.secret;
+  };
+
+  const toggleVisible = async () => {
+    if (visible) {
+      setVisible(false);
+      return;
+    }
+    if (await fetchSecret()) setVisible(true);
+  };
+
+  const copySecret = async () => {
+    const value = await fetchSecret();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success("Chave copiada para a área de transferência");
+    } catch {
+      setVisible(true);
+      toast.error("Não foi possível copiar automaticamente. A chave foi exibida para copiar manualmente.");
+    }
+  };
+
   return (
     <div
       className={cn(
@@ -1429,9 +1481,49 @@ function KeyCard({
               {apiKey.environment === "sandbox" ? "Sandbox" : "Produção"}
             </span>
           </div>
-          <p className="mt-0.5 font-mono text-xs text-zinc-500">
-            {apiKey.keyPrefix}••••••••••••{apiKey.keyLast4}
-          </p>
+          <div className="mt-1 flex min-w-0 items-center gap-1">
+            <p
+              className={cn(
+                "min-w-0 font-mono text-xs",
+                visible && secret ? "select-all break-all rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-800" : "truncate text-zinc-500",
+              )}
+            >
+              {visible && secret ? secret : `${apiKey.keyPrefix}••••••••••••${apiKey.keyLast4}`}
+            </p>
+            {apiKey.hasSecret ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void toggleVisible()}
+                  disabled={loadingSecret}
+                  title={visible ? "Ocultar chave" : "Mostrar chave"}
+                  className="shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50"
+                >
+                  {loadingSecret ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : visible ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copySecret()}
+                  disabled={loadingSecret}
+                  title="Copiar chave"
+                  className="shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+              </>
+            ) : null}
+          </div>
+          {!apiKey.hasSecret ? (
+            <p className="mt-0.5 text-[10px] text-zinc-400">
+              Criada antes do cofre de chaves — use <button type="button" onClick={onRotate} className="font-semibold text-zinc-600 underline-offset-2 hover:underline">Rotacionar</button> para poder copiá-la depois.
+            </p>
+          ) : null}
           {apiKey.description ? <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{apiKey.description}</p> : null}
         </div>
         <div className="flex flex-col items-end gap-1">
@@ -1489,6 +1581,7 @@ function KeyCard({
         Criada em {formatDateTime(apiKey.createdAt)}
         {apiKey.createdByName ? ` por ${apiKey.createdByName}` : ""}
         {apiKey.rotatedAt ? ` · rotacionada em ${formatDateTime(apiKey.rotatedAt)}` : ""}
+        {apiKey.revealedAt ? ` · copiada/exibida em ${formatDateTime(apiKey.revealedAt)}` : ""}
       </p>
     </div>
   );
@@ -1806,7 +1899,7 @@ function ReviewStep({
     <div className="space-y-5">
       <SectionTitle
         title="Revisão"
-        description={editing ? "Confira as alterações antes de salvar." : "A chave completa aparece uma única vez, logo após gerar."}
+        description={editing ? "Confira as alterações antes de salvar." : "A chave completa aparece logo após gerar e pode ser copiada depois pela lista de chaves."}
       />
       <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
         <div className="flex items-center gap-4 border-b border-zinc-100 bg-zinc-50/70 px-4 py-3">
@@ -2013,7 +2106,7 @@ function SecretView({ secret, baseUrl }: { secret: { value: string; key: ApiKeyI
       <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
-          Copie agora: por segurança a Unistays guarda só um hash e <strong>não mostra esta chave de novo</strong>. Se perder, use “Rotacionar” para gerar outra.
+          A chave fica guardada criptografada. Administradores podem <strong>mostrar ou copiar</strong> de novo pela lista de chaves ou carregá-la no Console. Se ela vazar, use “Rotacionar”.
           {secret.rotated ? " A chave anterior já parou de funcionar." : ""}
         </p>
       </div>

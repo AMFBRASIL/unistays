@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { PublicApiCatalog } from "@/lib/api";
+import { toast } from "sonner";
+import { api, type ApiKeyItem, type PublicApiCatalog } from "@/lib/api";
 import { CodeBlock, MethodBadge, sampleBody } from "./apiConfigShared";
 
 interface ConsoleResult {
@@ -23,13 +24,34 @@ export function ApiConsole({
   proxyUrl,
   endpointId,
   onEndpointChange,
+  keys = [],
 }: {
   catalog: PublicApiCatalog;
   officialUrl: string;
   proxyUrl: string;
   endpointId: string;
   onEndpointChange: (id: string) => void;
+  keys?: ApiKeyItem[];
 }) {
+  const [savedKeyId, setSavedKeyId] = useState("");
+  const [loadingKey, setLoadingKey] = useState(false);
+  const usableKeys = keys.filter((k) => k.isActive && k.hasSecret);
+
+  const loadSavedKey = async (id: string) => {
+    setSavedKeyId(id);
+    if (!id) return;
+    setLoadingKey(true);
+    const response = await api.revealApiKey(Number(id));
+    setLoadingKey(false);
+    if (!response.success || !response.data) {
+      toast.error(response.error?.message || "Não foi possível carregar a chave.");
+      setSavedKeyId("");
+      return;
+    }
+    setApiKey(response.data.secret);
+    setBearer("");
+    toast.success("Chave carregada no console");
+  };
   const endpoint = catalog.endpoints.find((e) => e.id === endpointId) || catalog.endpoints[0];
   const [target, setTarget] = useState<"proxy" | "official">("proxy");
   const [apiKey, setApiKey] = useState("");
@@ -164,12 +186,34 @@ export function ApiConsole({
           </div>
 
           <div className="space-y-1.5 sm:col-span-2">
-            <Label className="text-xs">X-API-Key</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-xs">X-API-Key</Label>
+              {usableKeys.length ? (
+                <Select value={savedKeyId} onValueChange={(v) => void loadSavedKey(v)}>
+                  <SelectTrigger className="h-7 w-auto min-w-[190px] gap-1.5 border-zinc-300 text-xs">
+                    {loadingKey ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                    <SelectValue placeholder="Usar chave cadastrada…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {usableKeys.map((k) => (
+                      <SelectItem key={k.id} value={String(k.id)}>
+                        <span className="text-xs">
+                          {k.name} <span className="text-zinc-400">· {k.environment === "sandbox" ? "sandbox" : "produção"}</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+            </div>
             <div className="relative">
               <Input
                 type={showKey ? "text" : "password"}
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  setSavedKeyId("");
+                }}
                 placeholder="usk_live_…"
                 autoComplete="off"
                 className="h-10 pr-10 font-mono text-xs"
@@ -182,7 +226,9 @@ export function ApiConsole({
                 {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <p className="text-[11px] text-zinc-500">A chave fica só nesta tela e não é salva.</p>
+            <p className="text-[11px] text-zinc-500">
+              Escolha uma chave cadastrada ou cole uma chave. Ela fica só nesta tela e some ao fechar.
+            </p>
           </div>
 
           {endpoint.auth !== "key" ? (
