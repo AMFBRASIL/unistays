@@ -140,6 +140,40 @@ const guestRegistrationMulter: RequestHandler = multer({
   { name: 'signature', maxCount: 1 },
 ]) as unknown as RequestHandler;
 
+const appMulter: RequestHandler = multer({
+  storage,
+  fileFilter: ((_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+    if (['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif'].includes(file.mimetype)) {
+      cb(null, true);
+      return;
+    }
+    cb(new AppError('Envie as fotos em JPG, PNG ou WEBP.', 400));
+  }) as any,
+  limits: { fileSize: env.UPLOAD_MAX_SIZE, files: 7, fields: 30 },
+}).fields([
+  { name: 'photo', maxCount: 1 },
+  { name: 'photos', maxCount: 5 },
+  { name: 'signature', maxCount: 1 },
+]) as unknown as RequestHandler;
+
+/** App mobile: foto da solicitação, fotos do termo de entrada/saída e assinatura (PNG). */
+export const appUpload = (req: Request, res: Response, next: NextFunction) => {
+  appMulter(req, res, (err: unknown) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) {
+      const maxMb = Math.round(env.UPLOAD_MAX_SIZE / (1024 * 1024));
+      const message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? `Cada foto pode ter no máximo ${maxMb} MB.`
+          : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE'
+            ? 'Envie no máximo 5 fotos.'
+            : 'Não foi possível receber as fotos. Tente novamente.';
+      return next(new AppError(message, 400));
+    }
+    next(err);
+  });
+};
+
 /** Cadastro do portal do hóspede: frente/verso do documento + selfie, com erros do multer em português. */
 export const guestRegistrationUpload = (req: Request, res: Response, next: NextFunction) => {
   guestRegistrationMulter(req, res, (err: unknown) => {

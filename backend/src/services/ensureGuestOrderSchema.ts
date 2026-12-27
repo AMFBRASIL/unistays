@@ -93,6 +93,23 @@ export async function ensureGuestOrderSchema(): Promise<void> {
       'stock_reserved',
       'stock_reserved TINYINT(1) NOT NULL DEFAULT 0 AFTER proof_ai_json',
     );
+
+    // App mobile (app.unistays.com.br): cartão na entrega, etapas finas do pedido e local de entrega
+    try {
+      await AppDataSource.query(`
+        ALTER TABLE guest_orders
+        MODIFY COLUMN charge_type ENUM('pix','room','card') NOT NULL DEFAULT 'pix'
+      `);
+    } catch (e) {
+      console.warn('[ensureGuestOrderSchema] ALTER charge_type enum:', e);
+    }
+    await addColumnIfMissing('guest_orders', 'app_stage', 'app_stage TINYINT UNSIGNED NULL AFTER stock_reserved');
+    await addColumnIfMissing('guest_orders', 'app_meta', 'app_meta JSON NULL AFTER app_stage');
+    await addColumnIfMissing(
+      'guest_orders',
+      'app_visitor_token',
+      'app_visitor_token VARCHAR(64) NULL AFTER app_meta, ADD KEY idx_guest_orders_visitor (app_visitor_token)',
+    );
   } catch (error) {
     console.error('[ensureGuestOrderSchema] Falha:', error);
   }

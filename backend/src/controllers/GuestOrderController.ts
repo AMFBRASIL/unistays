@@ -19,8 +19,47 @@ import {
   type GuestOrderImageSize,
 } from '@/services/guestOrderImage';
 import type { GuestAuthRequest } from '@/middlewares/guestAuth.middleware';
+import jwt from 'jsonwebtoken';
+import { env } from '@/config/env';
 
 type OrderItemInput = { productId: number; quantity: number };
+
+/** Detalhes extras enviados pelo app mobile: local de entrega, forma de pagamento e preparo por item. */
+export function sanitizeAppMeta(raw: unknown): string | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const lines = (Array.isArray(src.lines) ? src.lines.slice(0, 60) : [])
+    .map((line: any) => ({
+      productId: Number(line?.productId) || 0,
+      quantity: Math.max(0, Math.floor(Number(line?.quantity) || 0)),
+      preparation: text(line?.preparation, 60) || null,
+      notes: text(line?.notes, 300) || null,
+    }))
+    .filter((line) => line.productId > 0 && line.quantity > 0);
+  return JSON.stringify({
+    location: text(src.location, 120) || null,
+    payment: text(src.payment, 40) || null,
+    lines,
+  });
+}
+
+/** Hóspede logado (opcional) em rotas públicas: liga o pedido PIX/cartão à conta dele. */
+function optionalGuestId(req: Request): number | null {
+  const header = String(req.headers.authorization || '');
+  if (!header.startsWith('Bearer ')) return null;
+  try {
+    const decoded = jwt.verify(header.slice(7), env.JWT_SECRET) as { guestId?: number; type?: string };
+    return decoded?.type === 'guest' && Number(decoded.guestId) > 0 ? Number(decoded.guestId) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeVisitorToken(raw: unknown): string | null {
+  const value = String(raw || '').trim().toLowerCase();
+  return /^[a-f0-9]{32}$/.test(value) ? value : null;
+}
 
 function slugify(input: string): string {
   return String(input || '')
@@ -322,6 +361,10 @@ export class GuestOrderController {
       const guestPhone = String(req.body?.guestPhone || '').trim() || null;
       const notes = String(req.body?.notes || '').trim() || null;
       const rawItems = Array.isArray(req.body?.items) ? (req.body.items as OrderItemInput[]) : [];
+      const payByCard = String(req.body?.paymentMethod || '').trim().toLowerCase() === 'card';
+      const appMeta = sanitizeAppMeta(req.body?.appMeta);
+      const visitorToken = sanitizeVisitorToken(req.header('x-visitor-token') || req.body?.visitorToken);
+      const guestId = optionalGuestId(req);
 
       const slug = String(req.body?.slug || '').trim();
       if ((!propertyId || Number.isNaN(propertyId)) && !slug) {
@@ -341,19 +384,6 @@ export class GuestOrderController {
         throw new AppError('Pedidos públicos estão desativados para este empreendimento.', 403);
       }
 
-      let unitId: number | null = null;
-      let resolvedUnitNumber: string | null = unitNumber || null;
-      if (unitNumber) {
-        const units = await AppDataSource.query(
-          `SELECT id, number, name FROM units
-           WHERE property_id = ? AND number = ? AND deleted_at IS NULL LIMIT 1`,
-          [resolvedPropertyId, unitNumber],
-        );
-        if (!units?.length) throw new AppError(`Unidade "${unitNumber}" não encontrada.`, 404);
-        unitId = Number(units[0].id);
-        resolvedUnitNumber = String(units[0].number);
-      }
-
       const qtyByProduct = new Map<number, number>();
       for (const it of rawItems) {
         const pid = Number(it.productId);
@@ -365,7 +395,15 @@ export class GuestOrderController {
 
       const ids = [...qtyByProduct.keys()];
       const placeholders = ids.map(() => '?').join(',');
-      const productRows = await AppDataSource.query(
+      const [units, productRows, checkout] = await Promise.all([
+        unitNumber
+          ? AppDataSource.query(
+              `SELECT id, number, name FROM units
+               WHERE property_id = ? AND number = ? AND deleted_at IS NULL LIMIT 1`,
+              [resolvedPropertyId, unitNumber],
+            )
+          : Promise.resolve(null),
+        AppDataSource.query(
         `
         SELECT p.id, p.name, p.sale_price AS salePrice, p.image_url AS imageUrl,
           IFNULL(p.track_inventory, 1) AS trackStock,
@@ -376,8 +414,18 @@ export class GuestOrderController {
         FROM products p
         WHERE p.status = 'active' AND p.deleted_at IS NULL AND p.id IN (${placeholders})
       `,
-        [resolvedPropertyId, ...ids],
-      );
+          [resolvedPropertyId, ...ids],
+        ),
+        payByCard ? Promise.resolve(null) : PaymentService.getSystemCheckoutOptions(),
+      ]);
+
+      let unitId: number | null = null;
+      let resolvedUnitNumber: string | null = unitNumber || null;
+      if (unitNumber) {
+        if (!units?.length) throw new AppError(`Unidade "${unitNumber}" não encontrada.`, 404);
+        unitId = Number(units[0].id);
+        resolvedUnitNumber = String(units[0].number);
+      }
 
       if (!productRows?.length || productRows.length !== ids.length) {
         throw new AppError('Um ou mais produtos não estão disponíveis.', 400);
@@ -411,8 +459,53 @@ export class GuestOrderController {
       const placeLabel = resolvedUnitNumber ? `Unidade ${resolvedUnitNumber}` : 'Convidado';
       const description = `Pedido ${orderNumber} · ${placeLabel} · ${guestName}`.slice(0, 140);
 
-      const checkout = await PaymentService.getSystemCheckoutOptions();
-      if (!checkout.pixAvailable || !checkout.enabledMethodTypes.includes('pix')) {
+      // Cartão na entrega (app): entra na fila aguardando a equipe confirmar o pagamento na maquininha
+      if (payByCard) {
+        await AppDataSource.query(
+          `
+          INSERT INTO guest_orders (
+            uuid, order_number, property_id, unit_id, unit_number,
+            guest_name, guest_phone, items_json, total_amount, status, charge_type,
+            notes, app_meta, app_visitor_token, guest_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_proof', 'card', ?, ?, ?, ?)
+        `,
+          [
+            orderUuid,
+            orderNumber,
+            resolvedPropertyId,
+            unitId,
+            resolvedUnitNumber,
+            guestName,
+            guestPhone,
+            JSON.stringify(items),
+            total,
+            notes,
+            appMeta,
+            visitorToken,
+            guestId,
+          ],
+        );
+        const created = await AppDataSource.query(`SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`, [orderUuid]);
+        if (created?.[0]) await this.reserveStockForOrder(created[0]);
+        res.status(201).json({
+          success: true,
+          data: {
+            orderUuid,
+            orderNumber,
+            status: 'awaiting_proof',
+            chargeType: 'card',
+            total,
+            guestName,
+            unitNumber: resolvedUnitNumber,
+            propertyName,
+            items,
+            pix: null,
+          },
+        });
+        return;
+      }
+
+      if (!checkout?.pixAvailable || !checkout.enabledMethodTypes.includes('pix')) {
         throw new AppError(
           'PIX indisponível neste empreendimento. Ative uma Integração de Pagamentos em Cadastros, habilite PIX e configure a chave ou a Efí.',
           503,
@@ -423,7 +516,7 @@ export class GuestOrderController {
       let txid: string | undefined;
       let brCode = '';
 
-      if (await PaymentService.isPixImmediateAvailable()) {
+      if (checkout.pixMode === 'immediate') {
         const charge = await PaymentService.createPixImmediateCharge({
           amount: total,
           description,
@@ -471,8 +564,8 @@ export class GuestOrderController {
         INSERT INTO guest_orders (
           uuid, order_number, property_id, unit_id, unit_number,
           guest_name, guest_phone, items_json, total_amount, status, charge_type,
-          pix_provider, pix_txid, pix_br_code, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', 'pix', ?, ?, ?, ?)
+          pix_provider, pix_txid, pix_br_code, notes, app_meta, app_visitor_token, guest_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', 'pix', ?, ?, ?, ?, ?, ?, ?)
       `,
         [
           orderUuid,
@@ -488,6 +581,9 @@ export class GuestOrderController {
           txid || null,
           brCode,
           notes,
+          appMeta,
+          visitorToken,
+          guestId,
         ],
       );
 
@@ -573,6 +669,7 @@ export class GuestOrderController {
       const propertyId = parseInt(String(req.body?.propertyId || ''), 10);
       const slug = String(req.body?.slug || '').trim();
       const notes = String(req.body?.notes || '').trim() || null;
+      const appMeta = sanitizeAppMeta(req.body?.appMeta);
       const rawItems = Array.isArray(req.body?.items) ? (req.body.items as OrderItemInput[]) : [];
       if (!rawItems.length) throw new AppError('Adicione pelo menos um item.', 400);
 
@@ -684,8 +781,8 @@ export class GuestOrderController {
         INSERT INTO guest_orders (
           uuid, order_number, property_id, reservation_id, guest_id,
           unit_id, unit_number, guest_name, items_json, total_amount,
-          status, charge_type, transaction_id, notes, paid_at, stock_reserved
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'room', ?, ?, NOW(), 0)
+          status, charge_type, transaction_id, notes, paid_at, stock_reserved, app_meta
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'room', ?, ?, NOW(), 0, ?)
       `,
         [
           orderUuid,
@@ -700,6 +797,7 @@ export class GuestOrderController {
           total,
           transactionId,
           notes,
+          appMeta,
         ],
       );
 
@@ -960,7 +1058,7 @@ export class GuestOrderController {
   }
 
   /** Devolve estoque ao cancelar (somente se havia reserva). */
-  private async restoreStockForOrder(order: any): Promise<void> {
+  async restoreStockForOrder(order: any): Promise<void> {
     if (Number(order.stock_reserved) !== 1) return;
     const items = this.parseOrderItems(order);
 
@@ -1012,7 +1110,7 @@ export class GuestOrderController {
     await this.reserveStockForOrder(order);
   }
 
-  private async markPaidAndFinance(order: any): Promise<void> {
+  async markPaidAndFinance(order: any): Promise<void> {
     const current = String(order.status);
     if (current !== 'pending_payment' && current !== 'awaiting_proof') return;
 
@@ -1033,11 +1131,17 @@ export class GuestOrderController {
       financialCategoryId = fallback?.[0]?.id ? Number(fallback[0].id) : null;
     }
 
+    const isCard = String(order.charge_type) === 'card';
     const pmRows = await AppDataSource.query(
-      `SELECT id FROM payment_methods
-       WHERE is_active = 1
-         AND (LOWER(type) = 'pix' OR LOWER(code) = 'pix')
-       ORDER BY id ASC LIMIT 1`,
+      isCard
+        ? `SELECT id FROM payment_methods
+           WHERE is_active = 1
+             AND (LOWER(type) IN ('credit_card','debit_card','card') OR LOWER(code) LIKE '%cart%' OR LOWER(code) LIKE '%card%')
+           ORDER BY id ASC LIMIT 1`
+        : `SELECT id FROM payment_methods
+           WHERE is_active = 1
+             AND (LOWER(type) = 'pix' OR LOWER(code) = 'pix')
+           ORDER BY id ASC LIMIT 1`,
     ).catch(() => []);
     const paymentMethodId = pmRows?.[0]?.id ? Number(pmRows[0].id) : null;
 
@@ -1070,7 +1174,9 @@ export class GuestOrderController {
           paymentDate: new Date(),
           dueDate: new Date(),
           propertyId: Number(order.property_id),
-          notes: `Guest Order PIX | provider: ${order.pix_provider || '-'} | txid: ${order.pix_txid || '-'}`,
+          notes: isCard
+            ? 'Guest Order cartão na entrega (app)'
+            : `Guest Order PIX | provider: ${order.pix_provider || '-'} | txid: ${order.pix_txid || '-'}`,
         });
         const saved = await txRepo.save(tx);
         transactionId = saved.id;

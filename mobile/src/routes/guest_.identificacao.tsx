@@ -1,0 +1,3 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { IdentificationScreen } from '@/components/unistays/guest/guest-information';
+export const Route=createFileRoute('/guest_/identificacao')({head:()=>({meta:[{title:'Acessar hospedagem — Unistays Guests'},{name:'description',content:'Acessar hospedagem no Ibiunature Aqua.'},{property:'og:title',content:'Acessar hospedagem — Unistays Guests'},{property:'og:description',content:'Sua hospedagem, do seu jeito.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:IdentificationScreen});

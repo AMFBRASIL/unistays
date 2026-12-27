@@ -27,6 +27,7 @@ import productGroupRoutes from '@/routes/productGroup.routes';
 import productConfigRoutes from '@/routes/productConfig.routes';
 import productCategoryRoutes from '@/routes/productCategory.routes';
 import productRoutes from '@/routes/product.routes';
+import appRoutes from '@/routes/app.routes';
 import unitRoutes from '@/routes/unit.routes';
 import uploadRoutes from '@/routes/upload.routes';
 import storageConfigRoutes from '@/routes/storageConfig.routes';
@@ -137,6 +138,7 @@ const allowedOrigins = new Set([
   'https://unistays-backend.vercel.app',
   'https://unistays.com.br',
   'https://www.unistays.com.br',
+  'https://app.unistays.com.br',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:4173',
@@ -163,7 +165,7 @@ const corsOptions: cors.CorsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Visitor-Token'],
 };
 
 // API pública (api.unistays.com.br/v1): consumida por apps e integrações de qualquer origem, autenticada por X-API-Key
@@ -304,6 +306,7 @@ app.use(`/api/${env.API_VERSION}/booking`, bookingRoutes);
 import guestOrderRoutes from '@/routes/guestOrder.routes';
 import guestOrderStaffRoutes from '@/routes/guestOrderStaff.routes';
 app.use(`/api/${env.API_VERSION}/public-orders`, guestOrderRoutes);
+app.use(`/api/${env.API_VERSION}/app`, appRoutes);
 app.use(`/api/${env.API_VERSION}/guest-orders`, guestOrderStaffRoutes);
 import bookingChannelRoutes from '@/routes/bookingChannel.routes';
 import integrationRoutes from '@/routes/integration.routes';

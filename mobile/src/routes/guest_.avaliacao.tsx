@@ -1,0 +1,3 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { ReviewScreen } from '@/components/unistays/guest/guest-review';
+export const Route=createFileRoute('/guest_/avaliacao')({head:()=>({meta:[{title:'Avaliar estadia — Unistays Guests'},{name:'description',content:'Avalie sua estadia e ajude a melhorar a experiência Unistays.'},{property:'og:title',content:'Avaliar estadia — Unistays Guests'},{property:'og:description',content:'Sua opinião faz parte da experiência.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:ReviewScreen});

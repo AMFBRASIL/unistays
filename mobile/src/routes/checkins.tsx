@@ -1,0 +1,3 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { CheckinRecords } from '@/components/unistays/checkin';
+export const Route=createFileRoute('/checkins')({head:()=>({meta:[{title:'Termos assinados | Unistays Manager'},{name:'description',content:'Consulte os termos de check-in e check-out assinados pelos hóspedes.'},{property:'og:title',content:'Termos assinados | Unistays Manager'},{property:'og:description',content:'Entradas e saídas com assinatura digital.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:CheckinRecords});

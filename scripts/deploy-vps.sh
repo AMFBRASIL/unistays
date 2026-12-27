@@ -81,6 +81,24 @@ npm run build
 [[ -f dist/index.html ]] || fail "Frontend: dist/index.html não gerado"
 
 # ---------------------------------------------------------------------------
+# App mobile — app.unistays.com.br (SPA TanStack, Vite 8 próprio em mobile/)
+# ---------------------------------------------------------------------------
+if [[ -d mobile ]]; then
+  log "Build app mobile..."
+  cd mobile
+  if command -v bun >/dev/null 2>&1; then
+    bun install --frozen-lockfile
+  else
+    npm install --no-audit --no-fund
+  fi
+  node node_modules/vite/bin/vite.js build
+  [[ -f dist/client/_shell.html ]] || fail "App mobile: dist/client/_shell.html não gerado"
+  cd "$PROJECT_DIR"
+else
+  log "AVISO: pasta mobile/ não encontrada — pulando build do app"
+fi
+
+# ---------------------------------------------------------------------------
 # Backend — Express/TypeORM
 # ---------------------------------------------------------------------------
 [[ -d backend ]] || fail "Pasta backend/ não encontrada"

@@ -1,0 +1,3 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { AccountScreen } from '@/components/unistays/guest/guest-commerce';
+export const Route=createFileRoute('/guest_/conta')({validateSearch:(s:Record<string,unknown>):{q?:string;category?:string}=>({...(typeof s['q']==='string'?{q:s['q']}:{}),...(typeof s['category']==='string'?{category:s['category']}: {})}),head:()=>({meta:[{title:'Minha conta — Unistays Guests'},{name:'description',content:'Minha conta da sua hospedagem no Ibiunature Aqua.'},{property:'og:title',content:'Minha conta — Unistays Guests'},{property:'og:description',content:'Sua hospedagem, do seu jeito.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:AccountScreen});
