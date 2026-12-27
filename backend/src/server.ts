@@ -78,6 +78,8 @@ import inventoryCountRoutes from '@/routes/inventoryCount.routes';
 import purchaseOrderRoutes from '@/routes/purchaseOrder.routes';
 import contractTemplateRoutes from '@/routes/contractTemplate.routes';
 import propertyBankAccountRoutes from '@/routes/propertyBankAccount.routes';
+import apiKeyRoutes from '@/routes/apiKey.routes';
+import publicApiRoutes from '@/routes/publicApi.routes';
 
 // ... (in app.use section)
 
@@ -118,6 +120,8 @@ const ensureDataSourceInitialized = async () => {
     await ensureGuestOrdersAdminPage();
     const { ensurePaymentIntegrationSchema } = await import('@/services/payments/ensurePaymentIntegrationSchema');
     await ensurePaymentIntegrationSchema();
+    const { ensureApiKeySchema } = await import('@/services/publicApi/ensureApiKeySchema');
+    await ensureApiKeySchema();
     workflowListenersRegistered = true;
   }
 };
@@ -157,8 +161,21 @@ const corsOptions: cors.CorsOptions = {
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
 };
 
-app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
+// API pública (api.unistays.com.br/v1): consumida por apps e integrações de qualquer origem, autenticada por X-API-Key
+const PUBLIC_API_PREFIXES = ['/v1', '/api/public/v1'];
+const isPublicApiPath = (pathname: string) =>
+  PUBLIC_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+const publicCors = cors({
+  origin: true,
+  credentials: false,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'X-Requested-With', 'X-Request-Id'],
+  exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After', 'X-Request-Id'],
+  maxAge: 86400,
+});
+const privateCors = cors(corsOptions);
+
+app.use((req, res, next) => (isPublicApiPath(req.path) ? publicCors : privateCors)(req, res, next));
 app.use((req, res, next) => {
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
@@ -216,7 +233,15 @@ app.use(async (_req, _res, next) => {
   }
 });
 
+// API pública versionada: https://api.unistays.com.br/v1 (mesmo servidor, subdomínio api)
+app.get('/', (req, res, next) => {
+  if (!String(req.hostname || '').startsWith('api.')) return next();
+  res.redirect(302, '/v1');
+});
+app.use(PUBLIC_API_PREFIXES, publicApiRoutes);
+
 // API Routes
+app.use(`/api/${env.API_VERSION}/api-keys`, apiKeyRoutes);
 app.use(`/api/${env.API_VERSION}/auth`, authRoutes);
 app.use(`/api/${env.API_VERSION}/users`, userRoutes);
 app.use(`/api/${env.API_VERSION}/properties`, propertyRoutes);
@@ -320,6 +345,7 @@ function registerFrontendStatic(app: express.Application): void {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     if (
       req.path.startsWith('/api/') ||
+      isPublicApiPath(req.path) ||
       req.path === '/health' ||
       req.path.startsWith('/uploads/') ||
       req.path === '/deploy-hook'

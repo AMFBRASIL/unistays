@@ -60,6 +60,130 @@ export interface ApiResponse<T> {
   };
 }
 
+export type PublicApiAction = 'read' | 'write' | 'delete';
+
+export interface PublicApiModuleInfo {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface PublicApiEndpointInfo {
+  id: string;
+  module: string;
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path: string;
+  action: PublicApiAction;
+  auth: 'key' | 'user' | 'guest';
+  mutates: boolean;
+  alwaysAllowed?: boolean;
+  summary: string;
+  description: string;
+  query?: string[];
+  body?: Record<string, string>;
+}
+
+export interface PublicApiCatalog {
+  baseUrl: string;
+  version: string;
+  modules: PublicApiModuleInfo[];
+  endpoints: PublicApiEndpointInfo[];
+}
+
+export interface ApiKeyItem {
+  id: number;
+  uuid: string;
+  name: string;
+  description: string | null;
+  environment: 'production' | 'sandbox';
+  keyPrefix: string;
+  keyLast4: string;
+  permissions: string[];
+  propertyIds: number[] | null;
+  allowedIps: string[] | null;
+  requireUserToken: boolean;
+  rateLimit: number;
+  isActive: boolean;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  lastUsedIp: string | null;
+  totalRequests: number;
+  rotatedAt: string | null;
+  createdBy: number | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  requestsToday?: number;
+  errorsToday?: number;
+}
+
+export interface ApiKeyPayload {
+  name: string;
+  description?: string | null;
+  environment?: 'production' | 'sandbox';
+  permissions: string[];
+  propertyIds?: number[] | null;
+  allowedIps?: string[] | null;
+  requireUserToken?: boolean;
+  rateLimit?: number;
+  expiresAt?: string | null;
+}
+
+export interface ApiKeyStats {
+  baseUrl: string;
+  keys: {
+    total: number;
+    active: number;
+    inactive: number;
+    expired: number;
+    sandbox: number;
+    expiringSoon?: number;
+    idle?: number;
+  };
+  today: {
+    requests: number;
+    errors: number;
+    serverErrors?: number;
+    denied?: number;
+    throttled?: number;
+    successRate: number;
+    avgLatency: number;
+    maxLatency?: number;
+  };
+  health?: { database: string; databaseLatency: number; serverTime: string; uptimeSeconds: number };
+  last7Days: Array<{ day: string; requests: number; errors: number }>;
+  topEndpoints: Array<{ endpointId: string; requests: number; errors: number; avgLatency: number }>;
+}
+
+export interface ApiDomainCheck {
+  host: string;
+  baseUrl: string;
+  checkedAt: string;
+  overall: 'online' | 'partial' | 'offline';
+  steps: Array<{ id: 'dns' | 'ssl' | 'api'; status: 'ok' | 'warn' | 'error'; title: string; detail: string }>;
+  dns: { addresses: string[]; cname: string[]; cloudflare: boolean; rootDomain: string; rootAddresses: string[] };
+  tls: { valid: boolean; subject: string | null; altNames: string[]; issuer: string | null; validTo: string | null; error: string | null };
+  api: { statusCode: number | null; latencyMs: number | null; version: string | null; servedBy: string | null };
+  hints: string[];
+}
+
+export interface ApiRequestLog {
+  id: number;
+  requestId: string | null;
+  userAgent: string | null;
+  apiKeyId: number | null;
+  keyName: string | null;
+  keyPrefix: string | null;
+  endpointId: string | null;
+  method: string;
+  path: string;
+  statusCode: number;
+  durationMs: number;
+  ip: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
 export interface ReportsOverview {
   filters: {
     startDate: string;
@@ -4536,6 +4660,57 @@ class ApiClient {
     return this.request<GeneratedReport>(`/reports/${encodeURIComponent(type)}${suffix}`, { method: 'GET' });
   }
 
+  async getPublicApiCatalog(): Promise<ApiResponse<PublicApiCatalog>> {
+    return this.request<PublicApiCatalog>('/api-keys/catalog', { method: 'GET' });
+  }
+
+  async getApiKeys(): Promise<ApiResponse<ApiKeyItem[]>> {
+    return this.request<ApiKeyItem[]>('/api-keys', { method: 'GET' });
+  }
+
+  async getApiKeyStats(): Promise<ApiResponse<ApiKeyStats>> {
+    return this.request<ApiKeyStats>('/api-keys/stats', { method: 'GET' });
+  }
+
+  async getApiDomainCheck(): Promise<ApiResponse<ApiDomainCheck>> {
+    return this.request<ApiDomainCheck>('/api-keys/domain-check', { method: 'GET' });
+  }
+
+  async getApiRequestLogs(params?: { keyId?: number; status?: 'errors' | 'success'; limit?: number }): Promise<ApiResponse<ApiRequestLog[]>> {
+    const query = new URLSearchParams();
+    if (params?.keyId) query.set('keyId', String(params.keyId));
+    if (params?.status) query.set('status', params.status);
+    if (params?.limit) query.set('limit', String(params.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<ApiRequestLog[]>(`/api-keys/logs${suffix}`, { method: 'GET' });
+  }
+
+  async createApiKey(data: ApiKeyPayload): Promise<ApiResponse<{ key: ApiKeyItem; secret: string }>> {
+    return this.request<{ key: ApiKeyItem; secret: string }>('/api-keys', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateApiKey(id: number, data: Partial<ApiKeyPayload>): Promise<ApiResponse<ApiKeyItem>> {
+    return this.request<ApiKeyItem>(`/api-keys/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  async setApiKeyStatus(id: number, active: boolean): Promise<ApiResponse<ApiKeyItem>> {
+    return this.request<ApiKeyItem>(`/api-keys/${id}/status`, { method: 'PATCH', body: JSON.stringify({ active }) });
+  }
+
+  async rotateApiKey(id: number): Promise<ApiResponse<{ key: ApiKeyItem; secret: string }>> {
+    return this.request<{ key: ApiKeyItem; secret: string }>(`/api-keys/${id}/rotate`, { method: 'POST' });
+  }
+
+  async deleteApiKey(id: number): Promise<ApiResponse<{ id: number }>> {
+    return this.request<{ id: number }>(`/api-keys/${id}`, { method: 'DELETE' });
+  }
+
 }
+
+/** Mesma API pública de api.unistays.com.br/v1, alcançável pelo backend atual (útil antes do DNS e em dev). */
+export const PUBLIC_API_PROXY_URL = API_BASE_URL.replace(/\/api\/v\d+$/i, '/api/public/v1');
 
 export const api = new ApiClient(API_BASE_URL);

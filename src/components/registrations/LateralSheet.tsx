@@ -39,6 +39,8 @@ interface LateralSheetProps {
   className?: string;
   contentClassName?: string;
   maxWidthClass?: string;
+  /** Paleta do header/sidebar: navy (padrão) ou graphite (preto suave) */
+  tone?: "navy" | "graphite";
 }
 
 /**
@@ -62,10 +64,15 @@ export function LateralSheet({
   className,
   contentClassName,
   maxWidthClass = "sm:max-w-5xl",
+  tone = "navy",
 }: LateralSheetProps) {
-  const headerBg = headerImage
-    ? `linear-gradient(135deg, rgba(15,23,42,.88) 0%, rgba(30,41,59,.82) 45%, rgba(12,74,110,.78) 100%), url("${headerImage}")`
-    : `linear-gradient(135deg, rgba(15,23,42,.97) 0%, rgba(30,41,59,.95) 50%, rgba(12,74,110,.92) 100%), ${HEADER_PATTERN}`;
+  const graphite = tone === "graphite";
+  const overlay = graphite
+    ? "linear-gradient(135deg, rgba(9,9,11,.94) 0%, rgba(24,24,27,.9) 55%, rgba(39,39,42,.86) 100%)"
+    : headerImage
+      ? "linear-gradient(135deg, rgba(15,23,42,.88) 0%, rgba(30,41,59,.82) 45%, rgba(12,74,110,.78) 100%)"
+      : "linear-gradient(135deg, rgba(15,23,42,.97) 0%, rgba(30,41,59,.95) 50%, rgba(12,74,110,.92) 100%)";
+  const headerBg = headerImage ? `${overlay}, url("${headerImage}")` : `${overlay}, ${HEADER_PATTERN}`;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -74,6 +81,7 @@ export function LateralSheet({
         className={cn(
           "!w-full max-w-full p-0 gap-0 flex flex-col overflow-hidden border-l border-slate-200 bg-white [&>button]:hidden",
           "h-[100dvh] max-h-[100dvh]",
+          graphite && "border-zinc-200 [--primary:240_6%_10%] [--primary-foreground:0_0%_100%] [--ring:240_4%_46%]",
           maxWidthClass,
           className
         )}
@@ -91,19 +99,30 @@ export function LateralSheet({
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1 sm:space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-sky-100 ring-1 ring-white/15">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium ring-1 ring-white/15",
+                  graphite ? "text-zinc-200" : "text-sky-100",
+                )}
+              >
                 {BadgeIcon ? <BadgeIcon className="h-3 w-3" /> : null}
                 {badge}
               </span>
               <h2 className="text-base font-semibold tracking-tight sm:text-2xl">{title}</h2>
-              {subtitle ? <p className="line-clamp-2 text-xs text-sky-200/90 sm:line-clamp-none sm:text-sm">{subtitle}</p> : null}
+              {subtitle ? (
+                <p className={cn("line-clamp-2 text-xs sm:line-clamp-none sm:text-sm", graphite ? "text-zinc-400" : "text-sky-200/90")}>
+                  {subtitle}
+                </p>
+              ) : null}
               {headerMeta ? (
-                <p className="text-[11px] font-medium text-slate-300 sm:hidden">{headerMeta}</p>
+                <p className={cn("text-[11px] font-medium sm:hidden", graphite ? "text-zinc-300" : "text-slate-300")}>{headerMeta}</p>
               ) : null}
             </div>
             <div className="flex shrink-0 items-start gap-2">
               {headerMeta ? (
-                <p className="hidden pt-1 text-right text-xs font-medium text-slate-300 sm:block">{headerMeta}</p>
+                <p className={cn("hidden pt-1 text-right text-xs font-medium sm:block", graphite ? "text-zinc-300" : "text-slate-300")}>
+                  {headerMeta}
+                </p>
               ) : null}
               {headerActions}
               <Button
@@ -119,7 +138,7 @@ export function LateralSheet({
           {progress != null && (
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15 sm:mt-4 sm:h-1">
               <div
-                className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                className={cn("h-full rounded-full transition-all duration-300", graphite ? "bg-white" : "bg-emerald-400")}
                 style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
               />
             </div>
@@ -128,7 +147,12 @@ export function LateralSheet({
 
         <div className="flex min-h-0 min-w-0 flex-1">
           {sidebar ? (
-            <aside className="hidden w-[260px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 md:flex">
+            <aside
+              className={cn(
+                "hidden w-[260px] shrink-0 flex-col border-r md:flex",
+                graphite ? "border-zinc-200/80 bg-zinc-50/80" : "border-slate-200 bg-slate-50",
+              )}
+            >
               {sidebar}
             </aside>
           ) : null}
