@@ -7,6 +7,7 @@ import {
   BedDouble,
   CalendarDays,
   Check,
+  ChevronDown,
   Clock,
   CreditCard,
   Eye,
@@ -92,6 +93,8 @@ interface FormState {
   email: string;
   phone: string;
   zipCode: string;
+  /** Endereço digitado à mão (sem CEP, CEP não encontrado ou CEP sem rua). */
+  addressManual: boolean;
   address: string;
   addressNumber: string;
   addressComplement: string;
@@ -137,6 +140,7 @@ const EMPTY_FORM: FormState = {
   email: "",
   phone: "",
   zipCode: "",
+  addressManual: false,
   address: "",
   addressNumber: "",
   addressComplement: "",
@@ -257,7 +261,6 @@ function validateStep(
     const age = ageFrom(f.birthDate);
     if (age === null || age > 120) e.birthDate = "Data inválida";
     else if (age < 18) e.birthDate = "O titular precisa ter 18 anos ou mais";
-    if (!f.gender) e.gender = "Selecione uma opção";
     if (f.isForeign) {
       if (f.nationality.trim().length < 3) e.nationality = "Informe sua nacionalidade";
       if (f.documentNumber.trim().length < 5) e.documentNumber = "Informe o número do passaporte";
@@ -268,16 +271,24 @@ function validateStep(
   if (step === "contact") {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = "E-mail inválido";
     if (onlyDigits(f.phone).length < 10) e.phone = "Celular com DDD";
-    if (!f.isForeign) {
-      if (onlyDigits(f.zipCode).length !== 8) e.zipCode = "CEP inválido";
-      if (!f.address.trim()) e.address = "Informe a rua";
-      if (!f.addressNumber.trim()) e.addressNumber = "Nº";
-      if (!f.addressNeighborhood.trim()) e.addressNeighborhood = "Informe o bairro";
-      if (!f.state) e.state = "UF";
+    if (f.isForeign) {
+      if (!f.city.trim()) e.city = "Informe a cidade";
+    } else {
+      const cep = onlyDigits(f.zipCode);
+      if (f.addressManual) {
+        if (cep && cep.length !== 8) e.zipCode = "CEP incompleto";
+        if (!f.address.trim()) e.address = "Informe a rua";
+        if (!f.city.trim()) e.city = "Informe a cidade";
+        if (!f.state) e.state = "UF";
+      } else if (cep.length !== 8) {
+        e.zipCode = "Informe o CEP";
+      } else if (!f.address.trim() || !f.city.trim() || !f.state) {
+        e.zipCode = "Aguarde a busca do CEP ou toque em “Não sei meu CEP”";
+      }
+      if ((f.addressManual || !e.zipCode) && !f.addressNumber.trim()) e.addressNumber = "Informe o número";
     }
-    if (!f.city.trim()) e.city = "Informe a cidade";
-    if (f.emergencyContactName.trim().length < 2) e.emergencyContactName = "Informe um contato";
-    if (onlyDigits(f.emergencyContactPhone).length < 10) e.emergencyContactPhone = "Telefone com DDD";
+    const emergencyPhone = onlyDigits(f.emergencyContactPhone);
+    if (emergencyPhone && emergencyPhone.length < 10) e.emergencyContactPhone = "Telefone com DDD";
   }
   if (step === "documents") {
     if (!p.documentFront) e.documentFront = "Fotografe a frente do documento";
@@ -307,21 +318,65 @@ function Field({
   children,
   className,
   htmlFor,
+  optional,
 }: {
   label: string;
   error?: string;
   children: React.ReactNode;
   className?: string;
   htmlFor?: string;
+  optional?: boolean;
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
       <Label htmlFor={htmlFor} className="text-[13px] font-medium text-slate-700">
         {label}
+        {optional && <span className="ml-1 font-normal text-slate-400">(opcional)</span>}
       </Label>
       {children}
       {error && <p className="text-xs font-medium text-red-600">{error}</p>}
     </div>
+  );
+}
+
+function OptionalSection({
+  title,
+  subtitle,
+  icon: Icon,
+  defaultOpen = false,
+  forceOpen = false,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  icon: React.ElementType;
+  defaultOpen?: boolean;
+  forceOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const expanded = open || forceOpen;
+  return (
+    <section className="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/60">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setOpen(!expanded)}
+        className="flex w-full items-center gap-3 p-4 text-left sm:p-5"
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+          <Icon className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-slate-900">
+            {title} <span className="text-xs font-normal text-slate-400">(opcional)</span>
+          </span>
+          <span className="block text-xs text-slate-500">{subtitle}</span>
+        </span>
+        <ChevronDown className={cn("h-5 w-5 shrink-0 text-slate-400 transition-transform", expanded && "rotate-180")} />
+      </button>
+      {expanded && <div className="space-y-4 border-t border-slate-100 p-4 sm:p-5">{children}</div>}
+    </section>
   );
 }
 
@@ -520,6 +575,12 @@ export default function GuestPortalRegister() {
   const stepKey: StepKey = STEPS[step].key;
   const dayUseState: DayUseState = { offer, quote, quoteError, quoteLoading };
   const contractState: ContractState = { loaded: Boolean(contract), signature };
+  const cepResolved =
+    !form.isForeign &&
+    !form.addressManual &&
+    onlyDigits(form.zipCode).length === 8 &&
+    Boolean(form.address.trim() && form.city.trim() && form.state);
+  const noAddressNumber = form.addressNumber.trim().toUpperCase() === "S/N";
 
   const contractStayType = form.stayType === "day_use" ? "day_use" : "apartment";
   useEffect(() => {
@@ -636,6 +697,7 @@ export default function GuestPortalRegister() {
           email: g.email || "",
           phone: maskPhone(g.phone || g.whatsapp || ""),
           zipCode: maskCep(g.zipCode || ""),
+          addressManual: !foreign && onlyDigits(g.zipCode || "").length !== 8 && Boolean(g.address || g.city),
           address: g.address || "",
           addressNumber: g.addressNumber || "",
           addressComplement: g.addressComplement || "",
@@ -700,20 +762,29 @@ export default function GuestPortalRegister() {
       const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
       const data = await res.json();
       if (data?.erro) {
-        setErrors((prev) => ({ ...prev, zipCode: "CEP não encontrado — preencha manualmente" }));
+        setForm((prev) =>
+          prev.addressManual
+            ? prev
+            : { ...prev, addressManual: true, address: "", addressNeighborhood: "", city: "", state: "" },
+        );
+        setErrors((prev) => ({ ...prev, zipCode: "CEP não encontrado. Confira o número ou preencha o endereço abaixo." }));
         return;
       }
+      const street = String(data.logradouro || "").trim();
       setForm((prev) => ({
         ...prev,
-        address: data.logradouro || prev.address,
-        addressNeighborhood: data.bairro || prev.addressNeighborhood,
-        city: data.localidade || prev.city,
-        state: data.uf || prev.state,
+        // CEP de cidade inteira não traz rua: só essa parte é digitada.
+        addressManual: !street,
+        address: street,
+        addressNeighborhood: String(data.bairro || "").trim(),
+        city: data.localidade || "",
+        state: data.uf || "",
         country: "Brasil",
       }));
       setErrors((prev) => ({ ...prev, zipCode: undefined, address: undefined, city: undefined, state: undefined }));
     } catch {
-      /* sem internet / ViaCEP fora: preenchimento manual */
+      setForm((prev) => ({ ...prev, addressManual: true }));
+      setErrors((prev) => ({ ...prev, zipCode: "Não conseguimos buscar o CEP agora. Preencha o endereço abaixo." }));
     } finally {
       setCepLoading(false);
     }
@@ -1424,94 +1495,90 @@ export default function GuestPortalRegister() {
           {stepKey === "stay" && renderStayStep()}
 
           {stepKey === "personal" && (
-            <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/60 sm:p-5">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Nome" error={errors.firstName} htmlFor="firstName">
-                  <Input
-                    id="firstName"
-                    autoComplete="given-name"
-                    className={inputCls(errors.firstName)}
-                    value={form.firstName}
-                    onChange={(e) => set("firstName", e.target.value)}
-                  />
-                </Field>
-                <Field label="Sobrenome" error={errors.lastName} htmlFor="lastName">
-                  <Input
-                    id="lastName"
-                    autoComplete="family-name"
-                    className={inputCls(errors.lastName)}
-                    value={form.lastName}
-                    onChange={(e) => set("lastName", e.target.value)}
-                  />
-                </Field>
-              </div>
-
-              <Field label="Data de nascimento" error={errors.birthDate} htmlFor="birthDate">
-                <Input
-                  id="birthDate"
-                  type="date"
-                  autoComplete="bday"
-                  max={new Date().toISOString().slice(0, 10)}
-                  className={inputCls(errors.birthDate)}
-                  value={form.birthDate}
-                  onChange={(e) => set("birthDate", e.target.value)}
-                />
-              </Field>
-
-              <Field label="Gênero" error={errors.gender}>
-                <ChipGroup options={GENDERS} value={form.gender} onChange={(v) => set("gender", v)} />
-              </Field>
-
-              <Field label="Nacionalidade">
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
-                  {[false, true].map((foreign) => (
-                    <button
-                      key={String(foreign)}
-                      type="button"
-                      onClick={() => {
-                        setForm((prev) => ({
-                          ...prev,
-                          isForeign: foreign,
-                          nationality: foreign ? "" : "Brasil",
-                          country: foreign ? "" : "Brasil",
-                          documentNumber: "",
-                        }));
-                        setErrors({});
-                      }}
-                      className={cn(
-                        "h-10 rounded-lg text-sm font-medium",
-                        form.isForeign === foreign ? "bg-white text-teal-800 shadow-sm" : "text-slate-500",
-                      )}
-                    >
-                      {foreign ? "Estrangeiro(a)" : "Brasileiro(a)"}
-                    </button>
-                  ))}
-                </div>
-              </Field>
-
-              {form.isForeign ? (
+            <>
+              <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/60 sm:p-5">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label="País de origem" error={errors.nationality} htmlFor="nationality">
+                  <Field label="Nome" error={errors.firstName} htmlFor="firstName">
                     <Input
-                      id="nationality"
-                      placeholder="Ex.: Argentina"
-                      className={inputCls(errors.nationality)}
-                      value={form.nationality}
-                      onChange={(e) => set("nationality", e.target.value)}
+                      id="firstName"
+                      autoComplete="given-name"
+                      className={inputCls(errors.firstName)}
+                      value={form.firstName}
+                      onChange={(e) => set("firstName", e.target.value)}
                     />
                   </Field>
-                  <Field label="Nº do passaporte" error={errors.documentNumber} htmlFor="passport">
+                  <Field label="Sobrenome" error={errors.lastName} htmlFor="lastName">
                     <Input
-                      id="passport"
-                      autoCapitalize="characters"
-                      className={cn(inputCls(errors.documentNumber), "uppercase")}
-                      value={form.documentNumber}
-                      onChange={(e) => set("documentNumber", e.target.value.toUpperCase())}
+                      id="lastName"
+                      autoComplete="family-name"
+                      className={inputCls(errors.lastName)}
+                      value={form.lastName}
+                      onChange={(e) => set("lastName", e.target.value)}
                     />
                   </Field>
                 </div>
-              ) : (
-                <>
+
+                <Field label="Data de nascimento" error={errors.birthDate} htmlFor="birthDate">
+                  <Input
+                    id="birthDate"
+                    type="date"
+                    autoComplete="bday"
+                    max={new Date().toISOString().slice(0, 10)}
+                    className={inputCls(errors.birthDate)}
+                    value={form.birthDate}
+                    onChange={(e) => set("birthDate", e.target.value)}
+                  />
+                </Field>
+
+                <Field label="Nacionalidade">
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+                    {[false, true].map((foreign) => (
+                      <button
+                        key={String(foreign)}
+                        type="button"
+                        onClick={() => {
+                          setForm((prev) => ({
+                            ...prev,
+                            isForeign: foreign,
+                            nationality: foreign ? "" : "Brasil",
+                            country: foreign ? "" : "Brasil",
+                            documentNumber: "",
+                          }));
+                          setErrors({});
+                        }}
+                        className={cn(
+                          "h-10 rounded-lg text-sm font-medium",
+                          form.isForeign === foreign ? "bg-white text-teal-800 shadow-sm" : "text-slate-500",
+                        )}
+                      >
+                        {foreign ? "Estrangeiro(a)" : "Brasileiro(a)"}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+
+                {form.isForeign ? (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Field label="País de origem" error={errors.nationality} htmlFor="nationality">
+                      <Input
+                        id="nationality"
+                        placeholder="Ex.: Argentina"
+                        className={inputCls(errors.nationality)}
+                        value={form.nationality}
+                        onChange={(e) => set("nationality", e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Nº do passaporte" error={errors.documentNumber} htmlFor="passport">
+                      <Input
+                        id="passport"
+                        autoCapitalize="characters"
+                        className={cn(inputCls(errors.documentNumber), "uppercase")}
+                        value={form.documentNumber}
+                        onChange={(e) => set("documentNumber", e.target.value.toUpperCase())}
+                      />
+                    </Field>
+                  </div>
+                ) : (
                   <Field label="CPF" error={errors.documentNumber} htmlFor="cpf">
                     <Input
                       id="cpf"
@@ -1522,6 +1589,19 @@ export default function GuestPortalRegister() {
                       onChange={(e) => set("documentNumber", maskCpf(e.target.value))}
                     />
                   </Field>
+                )}
+              </section>
+
+              <OptionalSection
+                title="Mais informações"
+                subtitle={form.isForeign ? "Gênero e profissão" : "Gênero, RG e profissão"}
+                icon={IdCard}
+                defaultOpen={Boolean(form.gender || form.rgNumber || form.occupation)}
+              >
+                <Field label="Gênero">
+                  <ChipGroup options={GENDERS} value={form.gender} onChange={(v) => set("gender", v)} />
+                </Field>
+                {!form.isForeign && (
                   <div className="grid grid-cols-[1fr_88px_80px] gap-2">
                     <Field label="RG" htmlFor="rg">
                       <Input
@@ -1556,19 +1636,18 @@ export default function GuestPortalRegister() {
                       </select>
                     </Field>
                   </div>
-                </>
-              )}
-
-              <Field label="Profissão" htmlFor="occupation">
-                <Input
-                  id="occupation"
-                  autoComplete="organization-title"
-                  className={inputCls()}
-                  value={form.occupation}
-                  onChange={(e) => set("occupation", e.target.value)}
-                />
-              </Field>
-            </section>
+                )}
+                <Field label="Profissão" htmlFor="occupation">
+                  <Input
+                    id="occupation"
+                    autoComplete="organization-title"
+                    className={inputCls()}
+                    value={form.occupation}
+                    onChange={(e) => set("occupation", e.target.value)}
+                  />
+                </Field>
+              </OptionalSection>
+            </>
           )}
 
           {stepKey === "contact" && (
@@ -1607,119 +1686,201 @@ export default function GuestPortalRegister() {
                 <h2 className="flex items-center gap-2 font-semibold text-slate-900">
                   <MapPin className="h-4 w-4 text-teal-700" /> Endereço
                 </h2>
-                {!form.isForeign && (
-                  <Field label="CEP" error={errors.zipCode} htmlFor="zipCode">
-                    <div className="relative">
+                {form.isForeign ? (
+                  <>
+                    <Field label="Endereço" optional htmlFor="address">
                       <Input
-                        id="zipCode"
-                        inputMode="numeric"
-                        autoComplete="postal-code"
-                        placeholder="00000-000"
-                        className={inputCls(errors.zipCode)}
-                        value={form.zipCode}
-                        onChange={(e) => {
-                          const v = maskCep(e.target.value);
-                          set("zipCode", v);
-                          if (onlyDigits(v).length === 8) void lookupCep(v);
-                        }}
-                      />
-                      {cepLoading && (
-                        <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-teal-700" />
-                      )}
-                    </div>
-                  </Field>
-                )}
-                <div className="grid grid-cols-[1fr_96px] gap-2">
-                  <Field label={form.isForeign ? "Endereço" : "Rua"} error={errors.address} htmlFor="address">
-                    <Input
-                      id="address"
-                      autoComplete="address-line1"
-                      className={inputCls(errors.address)}
-                      value={form.address}
-                      onChange={(e) => set("address", e.target.value)}
-                    />
-                  </Field>
-                  <Field label="Número" error={errors.addressNumber} htmlFor="addressNumber">
-                    <Input
-                      id="addressNumber"
-                      inputMode="numeric"
-                      className={inputCls(errors.addressNumber)}
-                      value={form.addressNumber}
-                      onChange={(e) => set("addressNumber", e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label="Complemento" htmlFor="addressComplement">
-                    <Input
-                      id="addressComplement"
-                      autoComplete="address-line2"
-                      placeholder="Apto, bloco…"
-                      className={inputCls()}
-                      value={form.addressComplement}
-                      onChange={(e) => set("addressComplement", e.target.value)}
-                    />
-                  </Field>
-                  <Field label="Bairro" error={errors.addressNeighborhood} htmlFor="addressNeighborhood">
-                    <Input
-                      id="addressNeighborhood"
-                      className={inputCls(errors.addressNeighborhood)}
-                      value={form.addressNeighborhood}
-                      onChange={(e) => set("addressNeighborhood", e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className={cn("grid gap-2", form.isForeign ? "grid-cols-2" : "grid-cols-[1fr_88px]")}>
-                  <Field label="Cidade" error={errors.city} htmlFor="city">
-                    <Input
-                      id="city"
-                      autoComplete="address-level2"
-                      className={inputCls(errors.city)}
-                      value={form.city}
-                      onChange={(e) => set("city", e.target.value)}
-                    />
-                  </Field>
-                  {form.isForeign ? (
-                    <Field label="País" htmlFor="country">
-                      <Input
-                        id="country"
-                        autoComplete="country-name"
+                        id="address"
+                        autoComplete="address-line1"
                         className={inputCls()}
-                        value={form.country}
-                        onChange={(e) => set("country", e.target.value)}
+                        value={form.address}
+                        onChange={(e) => set("address", e.target.value)}
                       />
                     </Field>
-                  ) : (
-                    <Field label="UF" error={errors.state} htmlFor="state">
-                      <select
-                        id="state"
-                        className={cn(
-                          "h-12 w-full rounded-xl border border-input bg-white px-2 text-base",
-                          errors.state && "border-red-400",
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field label="Cidade" error={errors.city} htmlFor="city">
+                        <Input
+                          id="city"
+                          autoComplete="address-level2"
+                          className={inputCls(errors.city)}
+                          value={form.city}
+                          onChange={(e) => set("city", e.target.value)}
+                        />
+                      </Field>
+                      <Field label="País" htmlFor="country">
+                        <Input
+                          id="country"
+                          autoComplete="country-name"
+                          className={inputCls()}
+                          value={form.country}
+                          onChange={(e) => set("country", e.target.value)}
+                        />
+                      </Field>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Field label="CEP" optional={form.addressManual} error={errors.zipCode} htmlFor="zipCode">
+                      <div className="relative">
+                        <Input
+                          id="zipCode"
+                          inputMode="numeric"
+                          autoComplete="postal-code"
+                          placeholder="00000-000"
+                          className={inputCls(errors.zipCode)}
+                          value={form.zipCode}
+                          onChange={(e) => {
+                            const v = maskCep(e.target.value);
+                            setForm((prev) =>
+                              prev.addressManual
+                                ? { ...prev, zipCode: v }
+                                : { ...prev, zipCode: v, address: "", addressNeighborhood: "", city: "", state: "" },
+                            );
+                            if (errors.zipCode) setErrors((prev) => ({ ...prev, zipCode: undefined }));
+                            if (onlyDigits(v).length === 8) void lookupCep(v);
+                          }}
+                        />
+                        {cepLoading && (
+                          <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-teal-700" />
                         )}
-                        value={form.state}
-                        onChange={(e) => set("state", e.target.value)}
-                      >
-                        <option value="">—</option>
-                        {UFS.map((uf) => (
-                          <option key={uf} value={uf}>
-                            {uf}
-                          </option>
-                        ))}
-                      </select>
+                      </div>
                     </Field>
-                  )}
-                </div>
+                    {!form.addressManual && !cepResolved && !cepLoading && (
+                      <div className="-mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span className="text-slate-500">Digite o CEP e completamos o endereço.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            set("addressManual", true);
+                            setErrors((prev) => ({ ...prev, zipCode: undefined }));
+                          }}
+                          className="font-semibold text-teal-700"
+                        >
+                          Não sei meu CEP
+                        </button>
+                      </div>
+                    )}
+
+                    {cepResolved && (
+                      <div className="flex items-start gap-3 rounded-xl border border-teal-100 bg-teal-50/70 p-3">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="font-medium text-slate-900">{form.address}</p>
+                          <p className="text-slate-600">
+                            {[form.addressNeighborhood, `${form.city}/${form.state}`].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => set("addressManual", true)}
+                          className="shrink-0 text-sm font-semibold text-teal-700"
+                        >
+                          Alterar
+                        </button>
+                      </div>
+                    )}
+
+                    {form.addressManual && (
+                      <>
+                        <Field label="Rua" error={errors.address} htmlFor="address">
+                          <Input
+                            id="address"
+                            autoComplete="address-line1"
+                            className={inputCls(errors.address)}
+                            value={form.address}
+                            onChange={(e) => set("address", e.target.value)}
+                          />
+                        </Field>
+                        <Field label="Bairro" optional htmlFor="addressNeighborhood">
+                          <Input
+                            id="addressNeighborhood"
+                            className={inputCls()}
+                            value={form.addressNeighborhood}
+                            onChange={(e) => set("addressNeighborhood", e.target.value)}
+                          />
+                        </Field>
+                        <div className="grid grid-cols-[1fr_88px] gap-2">
+                          <Field label="Cidade" error={errors.city} htmlFor="city">
+                            <Input
+                              id="city"
+                              autoComplete="address-level2"
+                              className={inputCls(errors.city)}
+                              value={form.city}
+                              onChange={(e) => set("city", e.target.value)}
+                            />
+                          </Field>
+                          <Field label="UF" error={errors.state} htmlFor="state">
+                            <select
+                              id="state"
+                              className={cn(
+                                "h-12 w-full rounded-xl border border-input bg-white px-2 text-base",
+                                errors.state && "border-red-400",
+                              )}
+                              value={form.state}
+                              onChange={(e) => set("state", e.target.value)}
+                            >
+                              <option value="">—</option>
+                              {UFS.map((uf) => (
+                                <option key={uf} value={uf}>
+                                  {uf}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        </div>
+                      </>
+                    )}
+
+                    {(cepResolved || form.addressManual) && (
+                      <>
+                        <div className="grid grid-cols-[112px_1fr] gap-2">
+                          <Field label="Número" error={errors.addressNumber} htmlFor="addressNumber">
+                            <Input
+                              id="addressNumber"
+                              inputMode="numeric"
+                              disabled={noAddressNumber}
+                              className={inputCls(errors.addressNumber)}
+                              value={form.addressNumber}
+                              onChange={(e) => set("addressNumber", e.target.value)}
+                            />
+                          </Field>
+                          <Field label="Complemento" optional htmlFor="addressComplement">
+                            <Input
+                              id="addressComplement"
+                              autoComplete="address-line2"
+                              placeholder="Apto, bloco, casa…"
+                              className={inputCls()}
+                              value={form.addressComplement}
+                              onChange={(e) => set("addressComplement", e.target.value)}
+                            />
+                          </Field>
+                        </div>
+                        <label className="flex w-fit items-center gap-2 text-sm text-slate-600">
+                          <Checkbox
+                            checked={noAddressNumber}
+                            onCheckedChange={(c) => set("addressNumber", c === true ? "S/N" : "")}
+                            className="h-5 w-5 border-slate-300 data-[state=checked]:border-teal-700 data-[state=checked]:bg-teal-700"
+                          />
+                          Endereço sem número
+                        </label>
+                      </>
+                    )}
+                  </>
+                )}
               </section>
 
-              <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/60 sm:p-5">
-                <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-                  <ShieldCheck className="h-4 w-4 text-teal-700" /> Contato de emergência
-                </h2>
-                <Field label="Nome" error={errors.emergencyContactName} htmlFor="emergencyContactName">
+              <OptionalSection
+                title="Mais informações"
+                subtitle="Contato de emergência e motivo da viagem"
+                icon={ShieldCheck}
+                defaultOpen={Boolean(form.emergencyContactName || form.emergencyContactPhone || form.travelPurpose)}
+                forceOpen={Boolean(errors.emergencyContactPhone)}
+              >
+                <p className="text-sm font-medium text-slate-800">Contato de emergência</p>
+                <Field label="Nome" htmlFor="emergencyContactName">
                   <Input
                     id="emergencyContactName"
-                    className={inputCls(errors.emergencyContactName)}
+                    className={inputCls()}
                     value={form.emergencyContactName}
                     onChange={(e) => set("emergencyContactName", e.target.value)}
                   />
@@ -1745,7 +1906,7 @@ export default function GuestPortalRegister() {
                     />
                   </Field>
                 </div>
-                <Field label="Motivo da viagem (opcional)">
+                <Field label="Motivo da viagem">
                   <ChipGroup
                     options={TRAVEL_PURPOSES}
                     value={form.travelPurpose}
@@ -1753,7 +1914,7 @@ export default function GuestPortalRegister() {
                     columns={3}
                   />
                 </Field>
-              </section>
+              </OptionalSection>
             </>
           )}
 
@@ -1867,7 +2028,14 @@ export default function GuestPortalRegister() {
                     ["E-mail", form.email],
                     [
                       "Endereço",
-                      [form.address, form.addressNumber, form.addressNeighborhood, form.city, form.state]
+                      [
+                        form.address,
+                        form.addressNumber,
+                        form.addressComplement,
+                        form.addressNeighborhood,
+                        [form.city, form.state].filter(Boolean).join("/"),
+                      ]
+                        .map((part) => part.trim())
                         .filter(Boolean)
                         .join(", "),
                     ],

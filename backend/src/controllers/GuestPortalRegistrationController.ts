@@ -135,7 +135,7 @@ function parseBody(body: Record<string, unknown>, opts: { requirePassword: boole
   const age = ageFrom(birthDate);
   if (age === null || age > 120) errors.push('Data de nascimento inválida');
   else if (age < 18) errors.push('O cadastro deve ser feito por um responsável maior de 18 anos');
-  if (!GENDERS.includes(gender)) errors.push('Selecione o gênero');
+  if (gender && !GENDERS.includes(gender)) errors.push('Gênero inválido');
   if (isBrazilian) {
     if (!isValidCpf(documentNumber)) errors.push('CPF inválido');
     if (rgState && !UF.has(rgState)) errors.push('UF do RG inválida');
@@ -143,11 +143,11 @@ function parseBody(body: Record<string, unknown>, opts: { requirePassword: boole
     errors.push('Número do passaporte inválido');
   }
   if (!city) errors.push('Informe a cidade');
-  if (isBrazilian && (!address || !addressNumber || !addressNeighborhood || !state)) {
-    errors.push('Endereço incompleto (rua, número, bairro e UF)');
+  if (isBrazilian && (!addressNumber || !state || (!address && digits(zipCode).length !== 8))) {
+    errors.push('Endereço incompleto (CEP, número, cidade e UF)');
   }
-  if (!emergencyContactName || emergencyContactPhone.length < 10) {
-    errors.push('Informe um contato de emergência com telefone');
+  if (emergencyContactPhone && emergencyContactPhone.length < 10) {
+    errors.push('Telefone do contato de emergência inválido (DDD + número)');
   }
   if (travelPurpose && !TRAVEL_PURPOSES.includes(travelPurpose)) errors.push('Motivo da viagem inválido');
   if (opts.requirePassword) {
@@ -175,7 +175,7 @@ function parseBody(body: Record<string, unknown>, opts: { requirePassword: boole
       phone,
       whatsapp,
       birthDate: birthDate as unknown as Date,
-      gender,
+      gender: orNull(gender),
       nationality: isBrazilian ? 'Brasil' : nationality,
       documentType,
       documentNumber,
@@ -188,8 +188,8 @@ function parseBody(body: Record<string, unknown>, opts: { requirePassword: boole
       city,
       state: orNull(state),
       country: orNull(country),
-      emergencyContactName,
-      emergencyContactPhone,
+      emergencyContactName: orNull(emergencyContactName),
+      emergencyContactPhone: orNull(emergencyContactPhone),
       emergencyContactRelation: orNull(emergencyContactRelation),
       marketingConsent: marketing,
       marketingEmail: marketing,

@@ -1,0 +1,247 @@
+CONTRATO DIGITAL DO CADASTRO DO HÓSPEDE — IBIUNATURE AQUA RESORT
+Contexto completo para IA (gerado a partir do código do sistema Unistays)
+=====================================================================
+
+1. O QUE É E PARA QUE SERVE
+---------------------------
+- Sistema: Unistays (PMS hoteleiro). Frontend React + Vite + Tailwind; backend Node + Express + TypeORM + MySQL.
+- Tela: pública, /guest-portal/cadastro (cadastro do hóspede pelo celular).
+- Propriedade: IBIUNATURE AQUA RESORT, Ibiúna/SP (propertyId = 10).
+- Função: substitui o termo em papel assinado na chegada. O texto é o mesmo do check-in digital de aqua.ibiunature.com.br/checkin.
+- Posição no fluxo: 6ª e última etapa do cadastro:
+    1. Estadia (tipo; se Day Use: data, pacote e pessoas)
+    2. Seus dados
+    3. Contato e endereço
+    4. Documento (fotos e selfie)
+    5. Acesso (senha)
+    6. CONTRATO E ASSINATURA
+- Resultado: o hóspede assina com o dedo na tela; o sistema grava uma cópia imutável do contrato assinado e envia por e-mail ao hóspede e à empresa.
+
+
+2. PARTES
+---------
+- LOCADOR: Hotel Unistays, CNPJ 23.250.168/0001-50, e-mail promautone@gmail.com.
+- LOCATÁRIO: o hóspede identificado no formulário (nome, e-mail, telefone e documento — CPF ou passaporte).
+- E-mail que recebe a cópia da empresa: contratos@ibiunature.com.br
+  (pode ser trocado pela variável de ambiente GUEST_CONTRACT_COPY_EMAIL).
+
+
+3. AS DUAS VERSÕES DO CONTRATO
+------------------------------
+O texto muda conforme o tipo de estadia escolhido na etapa 1.
+
+LOCAÇÃO DE APARTAMENTO (stayType = "apartment")
+- Título: Contrato de Locação por Temporada — IBIUNATURE AQUA RESORT
+- Subtítulo: Termo de cadastro e check-in digital, com as regras de utilização da unidade e do resort.
+- Cláusula 1 (objeto): locação por temporada de apartamento.
+- Resumo de regras: 15 regras.
+- Cláusula 14: "deste termo de check-in".
+- Declaração final: texto de hospedagem.
+
+DAY USE (stayType = "day_use")
+- Título: Termo de Day Use — IBIUNATURE AQUA RESORT
+- Subtítulo: Regras do Contrato de Locação por Temporada aplicadas ao uso diurno das áreas de lazer.
+- Cláusula 1 (objeto): uso diurno das áreas de lazer, sem pernoite.
+- Resumo de regras: 11 regras (saem as 4 que só valem com pernoite).
+- Cláusula 14: "deste termo de Day Use".
+- Declaração final: texto de visita/Day Use.
+
+As cláusulas 2 a 13 são iguais nas duas versões. No Day Use, as regras de apartamento continuam valendo pela cláusula 1, mas só se houver locação de unidade.
+
+Versão atual do texto: aqua-2026-12-v1 (constante AQUA_CONTRACT_VERSION).
+
+
+4. COMO APARECE NA TELA (ORDEM EXATA)
+-------------------------------------
+1. Título e subtítulo.
+2. Aviso em vermelho sobre a responsabilidade dos pais na piscina.
+3. Lista "Regras principais".
+4. Bloco recolhível com as 14 cláusulas ("14 cláusulas · leia antes de assinar").
+5. Campo de assinatura (canvas para assinar com o dedo ou o mouse, com botão "Limpar").
+6. Caixa de seleção com o texto da declaração.
+7. Botão para concluir o cadastro; durante o envio aparece um modal de "processando".
+
+
+5. TEXTO COMPLETO
+-----------------
+
+5.1 AVISO AOS PAIS (destaque em vermelho)
+
+Responsabilidade na piscina: crianças e adolescentes só podem permanecer na piscina e áreas aquáticas sob supervisão direta e contínua dos pais ou responsáveis legais. É proibido deixar menores desacompanhados. O IBIUNATURE AQUA RESORT não oferece monitoria infantil. Acidentes decorrentes de falta de supervisão são de responsabilidade exclusiva dos pais/responsáveis.
+
+
+5.2 REGRAS PRINCIPAIS
+(as marcadas com [SÓ APARTAMENTO] não aparecem na versão Day Use)
+
+1. PISCINA: pais/responsáveis são os únicos responsáveis pelas crianças — supervisão direta e contínua obrigatória; menores desacompanhados são proibidos
+2. O resort NÃO oferece monitoria infantil nem salva-vidas exclusivo por unidade
+3. Piscina somente até as 22h00
+4. Check-out impreterivelmente até as 12h00 [SÓ APARTAMENTO]
+5. Música/som somente até as 18h00
+6. Festas e eventos proibidos sem autorização
+7. Capacidade máxima da unidade deve ser respeitada [SÓ APARTAMENTO]
+8. Hóspede excedente (quando autorizado): valor informado pelos proprietários no dia [SÓ APARTAMENTO]
+9. Churrasqueira do apartamento: privativa [SÓ APARTAMENTO]
+10. Áreas externas e de lazer: compartilhadas
+11. Danos e avarias: responsabilidade de quem os causar
+12. Proibido fumar dentro do apartamento — se constatado na limpeza: multa de R$ 500,00 pela higienização
+13. Fumar na varanda é permitido, desde que NÃO se joguem bitucas na área externa nem no lago de peixes
+14. Pets de pequeno porte: permitidos · NÃO podem subir no sofá · não sujar o apartamento · tutor responsável por qualquer dano ou problema
+15. Regras do IBIUNATURE AQUA RESORT: cumprimento obrigatório
+
+
+5.3 CLÁUSULAS
+
+1. PARTES E OBJETO
+
+LOCADOR: Hotel Unistays, CNPJ 23.250.168/0001-50, e-mail promautone@gmail.com. LOCATÁRIO: o hóspede identificado neste formulário (nome, e-mail e telefone).
+
+[Versão apartamento] Objeto: locação por temporada de apartamento no IBIUNATURE AQUA RESORT (Ibiúna/SP), para hospedagem temporária do LOCATÁRIO e pessoas cadastradas, respeitado o limite de ocupação. A unidade é privativa; áreas externas e de lazer são compartilhadas. Não constitui residência permanente nem direito de permanência após o período contratado.
+
+[Versão Day Use] Objeto: uso diurno (Day Use) das áreas de lazer do IBIUNATURE AQUA RESORT (Ibiúna/SP), na data contratada, pelo LOCATÁRIO e pessoas cadastradas, sem pernoite. As regras deste termo sobre áreas comuns, piscina, crianças, animais, fumo e conduta aplicam-se integralmente; as relativas à unidade/apartamento aplicam-se apenas se houver locação de unidade.
+
+2. CHECK-IN, CHECK-OUT E PERMANÊNCIA
+
+O horário de saída (check-out) deve ser rigorosamente respeitado — em regra até as 12h00 — para limpeza, vistoria e preparação da unidade. Prorrogação só com autorização expressa do LOCADOR, sujeita a disponibilidade e cobrança adicional. Permanência não autorizada após o horário poderá gerar cobrança proporcional ou de nova diária, sem prejuízo de perdas e danos.
+
+3. CAPACIDADE, HÓSPEDES E VISITANTES
+
+A capacidade máxima da unidade (adultos + crianças) deve ser respeitada. Pessoas além do limite sem autorização do LOCADOR não são permitidas. Hóspedes excedentes ou não informados que pernoitem poderão gerar cobrança adicional por pessoa/dia — o valor será analisado e informado pelos proprietários no dia, pois varia conforme a temporada e a disponibilidade —, além da retirada imediata quando ultrapassada a capacidade ou houver risco. Visitantes seguem as normas de identificação do resort; não têm autorização automática para pernoitar. É proibido usar visitantes para festa, evento ou reunião incompatível com a reserva. O LOCATÁRIO responde por todas as pessoas vinculadas à reserva.
+
+4. INVENTÁRIO, VISTORIA, CHAVE E AVARIAS
+
+O apartamento é entregue com móveis, equipamentos e utensílios em funcionamento (TV, eletrodomésticos, sofá, mesa/cadeiras, geladeira, louças, chave, cafeteira, camas etc., conforme unidade). Divergências ou defeitos devem ser comunicados na entrada ou assim que constatados. Poderá haver vistoria fotográfica/vídeo antes e após a estadia, com finalidade patrimonial. O LOCATÁRIO responde por danos causados por si, familiares, acompanhantes, visitantes, crianças ou animais — reparação ou reposição mediante comprovação; desgaste natural não é dano. Entrega-se 1 chave; cópias sem autorização são proibidas; perda pode gerar cobrança de reposição/fechadura.
+
+5. SOM, MÚSICA E FESTAS
+
+Músicas e equipamentos de som somente até as 18h00, em volume razoável. Após as 18h00 é proibido uso de caixas de som, aparelhos de música ou equipamento sonoro em volume perceptível fora da unidade (apartamento, varandas e áreas comuns). Conversas normais nas áreas comuns são permitidas sem gritaria ou algazarra. Festas, eventos, confraternizações abertas ou reuniões com pessoas não cadastradas são proibidas sem autorização prévia e expressa. A churrasqueira da unidade é privativa; espaço coletivo depende de disponibilidade/reserva.
+
+6. ÁREAS DE LAZER E PISCINA
+
+A hospedagem dá acesso às áreas compartilhadas do resort (piscina aquecida, beach tennis, salão de jogos, mini mercado, pomar, fireplace, jardins, lago, estacionamento e demais espaços), observadas as regras de cada local. Em regra, áreas comuns podem ser usadas 24h de forma silenciosa e segura. EXCEÇÃO — PISCINA: funcionamento somente até as 22h00; após esse horário fica fechada para limpeza/manutenção — uso proibido no fechamento. Mini mercado: produtos não incluídos na hospedagem; pagar o que retirar.
+
+7. RESPONSABILIDADE DOS PAIS — PISCINA E ÁREAS AQUÁTICAS (REGRA CRÍTICA)
+
+Crianças e adolescentes nas áreas de piscina e lazer aquático são de responsabilidade EXCLUSIVA e INTEGRAL dos pais ou responsáveis legais. A supervisão deve ser DIRETA e CONTÍNUA — o responsável deve permanecer junto à criança, atento e em condições de intervir imediatamente. É EXPRESSAMENTE PROIBIDO deixar menores desacompanhados na piscina, na borda, em decks ou áreas molhadas. O IBIUNATURE AQUA RESORT NÃO oferece serviço de monitoria infantil nem assume a guarda ou vigilância de menores. Acidentes, afogamentos, lesões ou quaisquer danos decorrentes de falta ou falha de supervisão são de responsabilidade exclusiva dos pais/responsáveis, que declaram estar cientes dos riscos inerentes ao uso de piscinas. Cumprir placas de segurança e orientações da administração.
+
+8. CRIANÇAS EM DEMAIS ÁREAS E ANIMAIS
+
+Além da piscina, crianças e adolescentes não podem permanecer desacompanhadas em quadra, fireplace, lago, estacionamento, varandas, escadas, jardins, áreas externas e demais locais de risco. Pets de pequeno porte são permitidos, desde que sob responsabilidade integral do tutor: é PROIBIDO o animal subir no sofá ou nas camas; é PROIBIDO sujar o apartamento (dejetos, pelos excessivos, odores, marcas). O tutor deve recolher dejetos, evitar latidos excessivos, impedir danos e manter higiene. Qualquer dano, sujeira extraordinária, higienização especial ou problema causado pelo pet será cobrado do responsável pela reserva.
+
+9. FIREPLACE, POMAR, JARDINS, LAGO E ESTACIONAMENTO
+
+Fireplace: uso responsável; proibido lançar plásticos, lixo ou materiais inadequados; crianças acompanhadas. Pomar/jardins/lago: preservar; proibido danificar plantas, jogar lixo, bitucas de cigarro ou quaisquer objetos no lago; frutas do pomar só de forma moderada. Estacionamento: apenas locais indicados; não bloquear acessos/portões/vagas; veículos fechados, sem objetos de valor expostos.
+
+10. FUMO — APARTAMENTO E VARANDA
+
+É PROIBIDO fumar dentro do apartamento (ambientes internos). Caso a equipe de limpeza constate odor, resíduos ou indícios de fumo no interior da unidade, será cobrada multa de R$ 500,00 (quinhentos reais) destinada à higienização extraordinária, sem prejuízo de outras cobranças se houver danos. Fumar na varanda é permitido, desde que o LOCATÁRIO e acompanhantes NÃO joguem bitucas de cigarro (nem filtros, cinzas ou embalagens) na área externa do empreendimento e, em hipótese alguma, no lago de peixes. Bitucas devem ser apagadas e descartadas em local adequado. O descumprimento poderá gerar cobrança adicional e medidas cabíveis.
+
+11. DEMAIS PROIBIÇÕES
+
+É proibido: festas sem autorização; som após 18h em desacordo com este termo; fogos/rojões; atividades ou drogas ilícitas; retirar móveis/equipamentos; alterações elétricas/hidráulicas/estruturais; acessar áreas técnicas; danificar patrimônio; jogar lixo por janelas/varandas; acender fogo fora dos locais autorizados; perturbar hóspedes; ultrapassar ocupação autorizada; ceder/sublocar/transferir a unidade; uso comercial sem autorização; qualquer conduta que comprometa segurança ou tranquilidade.
+
+12. LIMPEZA, DESPESAS E OBJETOS PESSOAIS
+
+Sujeira extraordinária, manchas ou serviço além da limpeza normal de troca poderão ser cobrados mediante comprovação — inclusive a multa de R$ 500,00 por fumo no interior do apartamento, quando constatado. Lixo deve ser acondicionado nos locais indicados. O valor da reserva inclui consumo normal de água, energia, gás, condomínio e internet quando disponibilizados; não inclui mini mercado, serviços extras, danos ou multas. Internet é comodidade; interrupções por fatores externos serão tratadas conforme a situação. Conferir pertences na saída; devolução de objetos esquecidos pode gerar custo ao LOCATÁRIO.
+
+13. OBRIGAÇÕES E DESCUMPRIMENTO
+
+O LOCATÁRIO deve usar o imóvel conforme a finalidade, conservar bens, comunicar ocorrências, respeitar horários e demais hóspedes, informar as regras aos acompanhantes, devolver a unidade em condições compatíveis (salvo desgaste natural) e cumprir as normas do resort (placas, avisos e orientações). Infrações graves ou reiteradas — som após 18h, festas, excesso de hóspedes, danos, fumo no interior, bitucas na área externa/lago, agressões, áreas restritas, piscina, menores desacompanhados na piscina ou atos ilícitos — podem gerar advertência, interrupção da conduta e, quando justificável, encerramento antecipado, além de cobrança de danos/despesas/multas comprovadas.
+
+14. COMUNICAÇÕES, LEGISLAÇÃO E ASSINATURA DIGITAL
+
+Condições negociadas por WhatsApp, e-mail ou meios eletrônicos integram a relação quando demonstrável o acordo. Normas internas do resort complementam este termo nas áreas comuns. Natureza: locação por temporada (Lei nº 8.245/1991 quando pertinente) e legislação brasileira. Foro conforme legislação aplicável. A assinatura digital neste formulário (nome, e-mail, telefone, data/hora e traço manuscrito), com cópia ao hóspede e a contratos@ibiunature.com.br, constitui aceite inequívoco [deste termo de check-in | deste termo de Day Use], em substituição ao papel impresso na entrada.
+
+
+5.4 DECLARAÇÃO (texto da caixa de seleção)
+
+[Apartamento] Declaro que li o presente termo de check-in (versão condensada das regras do Contrato de Locação por Temporada do IBIUNATURE AQUA RESORT), recebi as informações necessárias sobre a hospedagem e as normas de utilização, compreendi e aceito suas condições, e assumo responsabilidade pela minha estadia e pelos ocupantes vinculados a esta reserva.
+
+[Day Use] Declaro que li o presente termo (regras do Contrato de Locação por Temporada do IBIUNATURE AQUA RESORT aplicadas ao Day Use), recebi as informações necessárias sobre o uso das áreas de lazer e as normas de utilização, compreendi e aceito suas condições, e assumo responsabilidade pela minha visita e pelos acompanhantes vinculados a este cadastro.
+
+
+6. COMO FUNCIONA A ASSINATURA
+-----------------------------
+
+6.1 NA TELA (FRONTEND)
+- O texto vem da API GET /api/v1/guests/public/registration-contract?stayType=apartment|day_use.
+  É buscado de novo sempre que o tipo de estadia muda; nesse caso a assinatura e o aceite já feitos são apagados.
+- O componente SignaturePad desenha num canvas ajustado à densidade de tela do celular, exige um traço mínimo para valer como assinatura e gera uma imagem PNG.
+- A etapa só é liberada com três condições: o contrato carregou, existe assinatura e a caixa da declaração está marcada.
+- No envio (formulário multipart) vão juntos: contractVersion, contractAccepted=true e o arquivo "signature" (assinatura.png).
+
+6.2 NO SERVIDOR (BACKEND)
+1. Validação (assertContractAccepted):
+   - Versão enviada diferente da vigente: responde 409 CONTRACT_OUTDATED. A tela recarrega o contrato e pede nova assinatura.
+   - contractAccepted diferente de verdadeiro: responde 400.
+   - Assinatura ausente ou que não seja PNG: responde 400.
+2. Assinatura (signContract):
+   - A imagem é salva no armazenamento configurado (S3) na pasta ".../assinatura".
+   - O sistema monta o SNAPSHOT: um JSON com o contrato inteiro como foi exibido, o tipo de estadia, o assinante (nome, e-mail, telefone, tipo e número do documento), data e hora (UTC), IP e navegador (user agent), além do SHA-256 da imagem da assinatura.
+   - Calcula o SHA-256 do snapshot inteiro, que é o hash do documento.
+3. Gravação: tudo vai para a tabela guest_portal_registrations (seção 7).
+4. E-mails: enviados em segundo plano depois que o cadastro é salvo. Se o envio falhar, o cadastro não é desfeito.
+
+Por guardar o snapshot, o documento fica congelado: se o texto do contrato mudar depois, o hóspede continua vendo exatamente o que assinou.
+
+
+7. ONDE FICA GRAVADO
+--------------------
+Tabela guest_portal_registrations (uma linha por hóspede, chave guest_id):
+
+- contract_version ........ ex.: aqua-2026-12-v1
+- contract_signed_at ...... data/hora da assinatura (UTC)
+- contract_signer_name .... nome de quem assinou
+- contract_signature_url .. URL da imagem PNG da assinatura
+- contract_snapshot ....... JSON completo do contrato assinado (MEDIUMTEXT)
+- contract_hash ........... SHA-256 do snapshot (64 caracteres)
+- emails_sent_at .......... quando os e-mails foram enviados
+- email_error ............. erro do envio, se houver
+
+A mesma linha guarda os dados do cadastro: RG, URLs do documento (frente e verso) e da selfie, motivo da viagem, tipo de estadia, status da conferência (pending_review, approved ou rejected), consentimento LGPD, IP e navegador.
+
+Se o hóspede refizer o cadastro, a assinatura é substituída pela nova e o status volta para pending_review.
+
+
+8. E-MAILS ENVIADOS
+-------------------
+Usam a configuração de envio de e-mail da propriedade 10.
+
+PARA O HÓSPEDE (assunto: "Seu cadastro e contrato — IBIUNATURE AQUA RESORT"):
+- Saudação e aviso de que a equipe vai conferir os documentos.
+- Dados da estadia e, se for Day Use: pacote, data, pessoas, valores, número da reserva e status do pagamento.
+- Dados pessoais, contato, endereço, contato de emergência e consentimentos.
+- O contrato assinado completo, com a imagem da assinatura, nome, documento, e-mail, telefone, data e hora (horário de Brasília) e IP.
+
+PARA A EMPRESA, em contratos@ibiunature.com.br (assunto: "Contrato assinado — Nome (Day Use/Apartamento)"):
+- Tudo o que vai para o hóspede.
+- Links para abrir o documento (frente e verso), a selfie e a assinatura.
+- O hash SHA-256 do documento.
+
+
+9. ONDE CONSULTAR DEPOIS
+------------------------
+- Hóspede, no portal: no card do cadastro, o link "Ver meu contrato" (GET /api/v1/guests/me/registration/contract) abre o documento assinado, com botão "Imprimir / PDF".
+- Equipe, no painel do hóspede:
+  - miniatura da assinatura, data e status dos e-mails;
+  - botão "Ver contrato" (GET /api/v1/guests/:id/portal-registration/contract);
+  - botão "Reenviar e-mails" (POST /api/v1/guests/:id/portal-registration/resend-emails), só para administrador ou gerente.
+- Exibição: o documento é montado a partir do snapshot, sem scripts, e mostrado num quadro isolado (iframe com sandbox). A versão de impressão inclui o hash.
+
+
+10. REGRAS PARA QUEM FOR ALTERAR
+--------------------------------
+- O texto fica em backend/src/templates/ibiunatureAquaContract.ts.
+- Toda mudança de texto exige trocar AQUA_CONTRACT_VERSION (ex.: aqua-2027-01-v2). Sem isso, contratos com textos diferentes ficam com a mesma versão. Trocando a versão, quem estiver com a tela aberta recebe CONTRACT_OUTDATED e precisa assinar o texto novo.
+- A cláusula 1 e a cláusula 14 são geradas por função, porque mudam conforme o tipo de estadia.
+- As regras só de apartamento ficam no conjunto APARTMENT_ONLY_RULES, que as tira do resumo no Day Use.
+- Contratos já assinados não mudam: continuam com o snapshot antigo.
+
+
+11. PONTOS DE ATENÇÃO (PARA REVISÃO HUMANA OU JURÍDICA)
+-------------------------------------------------------
+- Horário de check-out: o resumo diz "até as 12h00", mas o cadastro do imóvel no sistema diz checkOutTime = 11:00. Convém alinhar.
+- Dados do LOCADOR: "Hotel Unistays", CNPJ 23.250.168/0001-50, e-mail promautone@gmail.com. Confirmar se a razão social e o CNPJ corretos para o resort são esses.
+- Foro: está como "conforme legislação aplicável", sem cidade definida.
+- Natureza da assinatura: eletrônica simples (traço, dados, IP, data e hash), não é certificado ICP-Brasil. Vale como aceite eletrônico; a força como prova depende desses registros.
+- Responsabilidade dos pais na piscina: é o ponto mais sensível do texto (o resort não oferece monitoria nem salva-vidas por unidade). Por isso aparece em destaque e repetida: no aviso, nas regras e na cláusula 7.
