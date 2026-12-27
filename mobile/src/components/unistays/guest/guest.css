@@ -89,6 +89,20 @@
 .guest-theme .help-card strong{font-size:13px}
 .guest-theme .help-card p{font-size:10px;color:var(--muted-foreground);line-height:1.6;margin-top:4px}
 .guest-theme .help-card .primary-button{grid-column:1/-1}
+.guest-theme .help-card .help-whatsapp,.guest-theme .whatsapp-button{display:flex;align-items:center;justify-content:center;gap:9px;background:#25d366;color:#fff;border:0;text-decoration:none;font-weight:700}
+.guest-theme .help-card .help-whatsapp:hover,.guest-theme .whatsapp-button:hover{background:#1ebe5b}
+.guest-theme .whatsapp-button{width:100%;min-height:54px;border-radius:14px;font-size:15px;margin-top:16px;box-shadow:0 10px 24px -12px rgb(37 211 102/.8)}
+.guest-theme .whatsapp-contact{display:flex;align-items:center;gap:14px}
+.guest-theme .whatsapp-contact h2{font-size:15px}.guest-theme .whatsapp-contact p{font-size:11px;color:var(--muted-foreground);margin-top:2px}
+.guest-theme .whatsapp-avatar{display:grid;place-items:center;flex-shrink:0;width:52px;height:52px;border-radius:50%;background:#25d366;color:#fff;box-shadow:0 0 0 6px rgb(37 211 102/.15)}
+.guest-theme .whatsapp-contact .whatsapp-online{color:#128c4a;font-weight:600}
+.guest-theme .whatsapp-online span{white-space:nowrap}
+.guest-theme .whatsapp-preview-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:6px 0 8px;font-size:12px;font-weight:700}
+.guest-theme .whatsapp-preview-label small{font-size:10px;font-weight:500;color:var(--muted-foreground)}
+.guest-theme .whatsapp-preview{display:block;width:100%;padding:14px;border:1px solid var(--border);border-radius:14px 14px 4px 14px;background:#e7f8ee;color:var(--foreground);font:inherit;font-size:13px;line-height:1.55;resize:vertical}
+.guest-theme .whatsapp-preview:focus{outline:2px solid rgb(37 211 102/.45);outline-offset:1px}
+.guest-theme .whatsapp-inline{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:9px 14px;border-radius:999px;background:#25d366;color:#fff;font-size:12px;font-weight:700;text-decoration:none}
+.guest-theme .whatsapp-inline:hover{background:#1ebe5b}
 .guest-theme .chip-row{display:flex;gap:7px;overflow:auto;padding:4px 0 14px;scrollbar-width:none}
 .guest-theme .chip{background:var(--muted);color:var(--muted-foreground);border-radius:10px;padding:10px 13px;font-size:11px;white-space:nowrap;font-weight:600}
 .guest-theme .chip.selected{background:var(--primary);color:var(--primary-foreground)}
