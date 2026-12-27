@@ -7,7 +7,6 @@ import { AppDataSource } from '@/config/database';
 import { AppError } from '@/middlewares/error.middleware';
 import { PaymentService } from '@/services/payments/PaymentService';
 import { ActivePaymentGatewayService } from '@/services/payments/ActivePaymentGatewayService';
-import { PaymentMethod } from '@/entities/PaymentMethod.entity';
 import { Transaction, TransactionStatus, TransactionType } from '@/entities/Transaction.entity';
 import { Reservation, ReservationStatus } from '@/entities/Reservation.entity';
 import { ensureGuestOrderSchema } from '@/services/ensureGuestOrderSchema';
@@ -440,29 +439,8 @@ export class GuestOrderController {
         txid = charge.txid;
         provider = 'efi';
       } else {
-        // PIX estático: chave no método sincronizado OU na integração ativa (campo pix_key)
         provider = 'static';
-        const activeIntegration = await ActivePaymentGatewayService.getActiveIntegration();
-        const pmRepo = AppDataSource.getRepository(PaymentMethod);
-        const methods = await pmRepo.find({
-          where: checkout.integrationId
-            ? { paymentIntegrationId: checkout.integrationId, isActive: true }
-            : { isActive: true },
-          order: { id: 'ASC' },
-        });
-        const pixMethod = methods.find((m) => {
-          const t = (m.type || '').toLowerCase();
-          const c = (m.code || '').toLowerCase();
-          return t === 'pix' || c === 'pix' || c === 'custom_pix';
-        });
-        const details = pixMethod?.details as Record<string, unknown> | null | undefined;
-        const rawKey =
-          details?.pixKey ??
-          details?.pix_key ??
-          details?.key ??
-          activeIntegration?.pixKey ??
-          null;
-        const pixKey = rawKey != null ? String(rawKey).trim() : '';
+        const pixKey = await ActivePaymentGatewayService.resolveStaticPixKey();
         if (!pixKey) {
           const isEfi = (checkout.provider || '').toLowerCase() === 'efi';
           throw new AppError(

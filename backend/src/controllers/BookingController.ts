@@ -3,7 +3,7 @@ import { BookingService } from '../services/BookingService';
 import { CheckAvailabilityInput, CreateReservationInput } from '../validators/booking.validator';
 import { PaymentService } from '@/services/payments/PaymentService';
 import { AppError } from '@/middlewares/error.middleware';
-import { PaymentMethod } from '@/entities/PaymentMethod.entity';
+import { ActivePaymentGatewayService } from '@/services/payments/ActivePaymentGatewayService';
 import { AppDataSource } from '@/config/database';
 import { createStaticPix, hasError } from 'pix-utils';
 import QRCode from 'qrcode';
@@ -125,16 +125,7 @@ export class BookingController {
                 txid = charge.txid;
             } else {
                 provider = 'static';
-                const pmRepo = AppDataSource.getRepository(PaymentMethod);
-                const methods = await pmRepo.find({ where: { isActive: true }, order: { id: 'ASC' } });
-                const pixMethod = methods.find((m) => {
-                    const t = (m.type || '').toLowerCase();
-                    const c = (m.code || '').toLowerCase();
-                    return t === 'pix' || c === 'pix';
-                });
-                const details = pixMethod?.details as Record<string, unknown> | null | undefined;
-                const rawKey = details?.pixKey ?? details?.pix_key ?? details?.key;
-                const pixKey = rawKey != null ? String(rawKey).trim() : '';
+                const pixKey = await ActivePaymentGatewayService.resolveStaticPixKey();
                 if (!pixKey) {
                     throw new AppError('PIX indisponível: configure Efí (EFI_GN_*) ou uma chave PIX em métodos de pagamento.', 503);
                 }

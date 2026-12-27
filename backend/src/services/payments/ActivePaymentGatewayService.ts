@@ -34,6 +34,23 @@ const MANUAL_METHODS: Array<{ type: string; name: string; code: string }> = [
   { type: 'transfer', name: 'Transferência', code: 'transfer' },
 ];
 
+function guessPixKeyType(key: string): string {
+  const value = key.trim();
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return 'random';
+  if (value.includes('@')) return 'email';
+  const digits = value.replace(/\D/g, '');
+  if (value.startsWith('+')) return 'phone';
+  if (digits.length === 14) return 'cnpj';
+  if (digits.length === 11) return 'cpf';
+  return 'random';
+}
+
+function pixKeyFromDetails(details: unknown): string {
+  const d = (details && typeof details === 'object' ? details : {}) as Record<string, unknown>;
+  const raw = d.pixKey ?? d.pix_key ?? d.key;
+  return raw != null ? String(raw).trim() : '';
+}
+
 function normalizeTypes(input: unknown, provider: string): string[] {
   const caps = PROVIDER_CAPABILITIES[provider] || PROVIDER_CAPABILITIES.other;
   const raw = Array.isArray(input)
@@ -154,9 +171,9 @@ export class ActivePaymentGatewayService {
         paymentIntegrationId: integration.id,
         source: provider === 'custom' ? 'custom_integration' : 'payment_integration',
       };
-      if (type === 'pix' && integration.pixKey && !details.pixKey) {
+      if (type === 'pix' && integration.pixKey && (provider !== 'custom' || !details.pixKey)) {
+        if (details.pixKey !== integration.pixKey) details.pixKeyType = guessPixKeyType(integration.pixKey);
         details.pixKey = integration.pixKey;
-        details.pixKeyType = (details.pixKeyType as string) || 'random';
       }
 
       const customName =
@@ -248,6 +265,29 @@ export class ActivePaymentGatewayService {
     }
   }
 
+  /**
+   * Chave do PIX estático (QR fixo) seguindo a Integração de Pagamentos ativa:
+   * gateway (Efí etc.) → "Chave PIX (recebedor)" da integração; Personalizada → chave do método PIX dela.
+   * Sem integração ativa, usa o primeiro método PIX ativo (cadastros antigos).
+   */
+  static async resolveStaticPixKey(): Promise<string> {
+    await this.ready();
+    const methodRepo = AppDataSource.getRepository(PaymentMethod);
+    const active = await this.getActiveIntegration();
+    const isPix = (m: PaymentMethod) =>
+      String(m.type || '').toLowerCase() === 'pix' || ['pix', 'custom_pix'].includes(String(m.code || '').toLowerCase());
+
+    if (active) {
+      const integrationKey = String(active.pixKey || '').trim();
+      if (active.provider !== 'custom' && integrationKey) return integrationKey;
+      const methods = await methodRepo.find({ where: { paymentIntegrationId: active.id, isActive: true }, order: { id: 'ASC' } });
+      return pixKeyFromDetails(methods.find(isPix)?.details) || integrationKey;
+    }
+
+    const methods = await methodRepo.find({ where: { isActive: true }, order: { id: 'ASC' } });
+    return pixKeyFromDetails(methods.find(isPix)?.details);
+  }
+
   /** Opções públicas unificadas (menu /pedir, booking, webcheckin, etc.). */
   static async getPublicPaymentOptions(): Promise<{
     provider: string | null;
@@ -309,13 +349,7 @@ export class ActivePaymentGatewayService {
     }
 
     if (pixEnabled && !pixAvailable) {
-      const pixMethod =
-        methods.find((m) => String(m.type).toLowerCase() === 'pix') ||
-        methods.find((m) => String(m.code || '').toLowerCase().includes('pix'));
-      const details = (pixMethod?.details || {}) as Record<string, unknown>;
-      const rawKey = details.pixKey ?? details.pix_key ?? details.key ?? active.pixKey;
-      const pixKey = rawKey != null ? String(rawKey).trim() : '';
-      if (pixKey) {
+      if (await this.resolveStaticPixKey()) {
         pixAvailable = true;
         pixMode = 'static';
       }

@@ -2,7 +2,7 @@ import { createStaticPix, hasError } from 'pix-utils';
 import QRCode from 'qrcode';
 import { AppDataSource } from '@/config/database';
 import { Reservation } from '@/entities/Reservation.entity';
-import { PaymentMethod } from '@/entities/PaymentMethod.entity';
+import { ActivePaymentGatewayService } from '@/services/payments/ActivePaymentGatewayService';
 import { AppError } from '@/middlewares/error.middleware';
 import { logger } from '@/utils/logger';
 import { PaymentService } from '@/services/payments';
@@ -108,21 +108,7 @@ export class GuestWebCheckinPixService {
       }
     }
 
-    const pmRepo = AppDataSource.getRepository(PaymentMethod);
-    const methods = await pmRepo.find({
-      where: { isActive: true },
-      order: { id: 'ASC' },
-    });
-
-    const pixMethod = methods.find((m) => {
-      const t = (m.type || '').toLowerCase();
-      const c = (m.code || '').toLowerCase();
-      return t === 'pix' || c === 'pix';
-    });
-
-    const details = pixMethod?.details as Record<string, unknown> | null | undefined;
-    const rawKey = details?.pixKey ?? details?.pix_key ?? details?.key;
-    const pixKey = rawKey != null ? String(rawKey).trim() : '';
+    const pixKey = await ActivePaymentGatewayService.resolveStaticPixKey();
 
     if (!pixKey) {
       if (efiError) {
