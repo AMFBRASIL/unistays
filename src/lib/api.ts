@@ -502,6 +502,64 @@ export interface UserProfile {
   propertyIds?: number[];
 }
 
+export interface DiscountAuthRules {
+  enabled: boolean;
+  thresholdPercent: number;
+  applyToFixedDiscounts: boolean;
+  maxDiscountPercent: number | null;
+  requireReason: boolean;
+  maxAttempts: number;
+  lockoutMinutes: number;
+  passwordRotationDays: number | null;
+}
+
+export interface DiscountAuthPolicy extends DiscountAuthRules {
+  configured: boolean;
+}
+
+export interface DiscountAuthSettings extends DiscountAuthRules {
+  hasPassword: boolean;
+  passwordSource: 'database' | 'env' | 'none';
+  passwordUpdatedAt: string | null;
+  passwordUpdatedBy: string | null;
+  passwordExpired: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  stats: { authorized: number; denied: number; locked: number; lastAuthorizedAt: string | null };
+}
+
+export type DiscountAuthEvent =
+  | 'authorized'
+  | 'denied'
+  | 'locked'
+  | 'blocked_max'
+  | 'password_changed'
+  | 'password_removed'
+  | 'rules_updated';
+
+export interface DiscountAuthLog {
+  id: number;
+  event: DiscountAuthEvent;
+  userId: number | null;
+  userName: string | null;
+  discountPercent: number | null;
+  discountAmount: number | null;
+  grossTotal: number | null;
+  reason: string | null;
+  context: string | null;
+  ip: string | null;
+  createdAt: string;
+}
+
+export interface DiscountAuthValidateInput {
+  password: string;
+  discountPercent: number;
+  discountAmount: number;
+  grossTotal: number;
+  reason?: string;
+  context?: string;
+}
+
 /** Item do histórico de pontos de fidelidade do hóspede */
 export interface GuestLoyaltyHistoryItem {
   id: number;
@@ -640,11 +698,47 @@ class ApiClient {
     });
   }
 
-  async validateDiscountPassword(password: string): Promise<ApiResponse<{ valid: boolean }>> {
-    return this.request<{ valid: boolean }>('/auth/validate-discount-password', {
+  async validateDiscountPassword(
+    input: DiscountAuthValidateInput,
+  ): Promise<ApiResponse<{ valid: boolean; required: boolean; authorizedPercent: number | null }>> {
+    return this.request('/discount-authorization/validate', {
       method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getDiscountAuthPolicy(): Promise<ApiResponse<DiscountAuthPolicy>> {
+    return this.request<DiscountAuthPolicy>('/discount-authorization/policy');
+  }
+
+  async getDiscountAuthSettings(): Promise<ApiResponse<DiscountAuthSettings>> {
+    return this.request<DiscountAuthSettings>('/discount-authorization/settings');
+  }
+
+  async updateDiscountAuthRules(rules: Partial<DiscountAuthRules>): Promise<ApiResponse<DiscountAuthSettings>> {
+    return this.request<DiscountAuthSettings>('/discount-authorization/settings', {
+      method: 'PUT',
+      body: JSON.stringify(rules),
+    });
+  }
+
+  async setDiscountAuthPassword(password: string): Promise<ApiResponse<DiscountAuthSettings>> {
+    return this.request<DiscountAuthSettings>('/discount-authorization/password', {
+      method: 'PUT',
       body: JSON.stringify({ password }),
     });
+  }
+
+  async removeDiscountAuthPassword(): Promise<ApiResponse<DiscountAuthSettings>> {
+    return this.request<DiscountAuthSettings>('/discount-authorization/password', { method: 'DELETE' });
+  }
+
+  async getDiscountAuthLogs(params: { event?: string; limit?: number } = {}): Promise<ApiResponse<DiscountAuthLog[]>> {
+    const qs = new URLSearchParams();
+    if (params.event) qs.set('event', params.event);
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs}` : '';
+    return this.request<DiscountAuthLog[]>(`/discount-authorization/logs${suffix}`);
   }
 
   async register(data: {

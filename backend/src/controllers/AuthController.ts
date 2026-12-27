@@ -6,6 +6,7 @@ import { generateToken, generateRefreshToken } from '@/utils/jwt';
 import { AppError } from '@/middlewares/error.middleware';
 import { RegisterInput, LoginInput } from '@/validators/auth.validator';
 import { StorageService } from '@/services/StorageService';
+import { DiscountAuthorizationController } from '@/controllers/DiscountAuthorizationController';
 
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -264,24 +265,6 @@ export class AuthController {
   }
 
   async validateDiscountPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const { password } = req.body as { password?: string };
-      const expected = process.env.RESERVATION_DISCOUNT_AUTH_PASSWORD?.trim();
-
-      if (!expected) {
-        throw new AppError('Senha de autorização de desconto não configurada no servidor', 503);
-      }
-
-      if (!password || password !== expected) {
-        throw new AppError('Senha incorreta', 403);
-      }
-
-      res.json({
-        success: true,
-        data: { valid: true },
-      });
-    } catch (error) {
-      next(error);
-    }
+    return new DiscountAuthorizationController().validate(req, res, next);
   }
 }

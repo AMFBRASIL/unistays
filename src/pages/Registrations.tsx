@@ -47,6 +47,7 @@ import {
   Cloud,
   FileSignature,
   Zap,
+  KeyRound,
 } from "lucide-react";
 import { SMTPConfigModal } from "@/components/registrations/SMTPConfigModal";
 import { OAuthGoogleModal } from "@/components/registrations/OAuthGoogleModal";
@@ -89,6 +90,7 @@ import { EquipmentsListModal } from "@/components/registrations/EquipmentsListMo
 import { SalesChannelsModal } from "@/components/registrations/BookingChannelsListModal";
 import { ContractsModal } from "@/components/registrations/ContractsModal";
 import { BankAccountsModal } from "@/components/registrations/BankAccountsModal";
+import { DiscountAuthorizationSheet } from "@/components/registrations/DiscountAuthorizationSheet";
 
 interface RegistrationCategory {
   id: string;
@@ -245,6 +247,15 @@ const registrationCategories: RegistrationCategory[] = [
     count: 12,
     color: "text-purple-600",
     bgColor: "bg-purple-500/10",
+  },
+  {
+    id: "discount-authorization",
+    icon: KeyRound,
+    title: "Autorização de Descontos",
+    description: "Senha, limites e auditoria dos descontos nas reservas",
+    count: 1,
+    color: "text-amber-600",
+    bgColor: "bg-amber-500/10",
   },
   {
     id: "email-templates",
@@ -566,6 +577,7 @@ export default function Registrations() {
   const [bookingChannelsModalOpen, setBookingChannelsModalOpen] = useState(false);
   const [contractsModalOpen, setContractsModalOpen] = useState(false);
   const [bankAccountsModalOpen, setBankAccountsModalOpen] = useState(false);
+  const [discountAuthOpen, setDiscountAuthOpen] = useState(false);
 
   const filteredCategories = categories.filter((category) => {
     const matchesSearch = category.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -575,14 +587,14 @@ export default function Registrations() {
 
     const filterMapping: Record<string, string[]> = {
       accommodation: ["room-types", "rooms", "amenities", "policies"],
-      financial: ["payment-integrations", "rate-plans", "promotions", "seasons", "chart-of-accounts", "financial-categories", "bank-accounts"],
+      financial: ["payment-integrations", "rate-plans", "promotions", "seasons", "chart-of-accounts", "financial-categories", "bank-accounts", "discount-authorization"],
       fiscal: ["invoice-params", "fiscal-params"],
       services: ["extras", "meals", "parking", "suppliers", "equipment-categories", "equipments"],
       web: ["webcheckin", "dayuse-params", "booking-engine-params"],
       stock: ["stock-config", "stock-locations"],
       products: ["products", "products-mobile", "units", "product-categories", "product-config"],
       integrations: ["smtp-config", "oauth-google", "webhooks", "api", "connected-apps", "booking-channels", "payment-integrations"],
-      system: ["companies", "documents", "settings", "storage", "email-templates", "ai-config", "contracts"],
+      system: ["companies", "documents", "settings", "storage", "email-templates", "ai-config", "contracts", "discount-authorization"],
     };
 
     return matchesSearch && filterMapping[activeFilter]?.includes(category.id);
@@ -715,6 +727,9 @@ export default function Registrations() {
         break;
       case "contracts":
         setContractsModalOpen(true);
+        break;
+      case "discount-authorization":
+        setDiscountAuthOpen(true);
         break;
       default:
         // Handle other categories
@@ -902,6 +917,7 @@ export default function Registrations() {
       />
       <ContractsModal open={contractsModalOpen} onOpenChange={setContractsModalOpen} />
       <BankAccountsModal open={bankAccountsModalOpen} onOpenChange={setBankAccountsModalOpen} />
+      <DiscountAuthorizationSheet open={discountAuthOpen} onOpenChange={setDiscountAuthOpen} />
       <NewRegistrationModal open={newRegistrationModalOpen} onOpenChange={setNewRegistrationModalOpen} />
     </DashboardLayout>
   );

@@ -100,10 +100,27 @@ import {
   Loader2,
   Wrench,
   ShieldAlert,
+  ShieldCheck,
+  KeyRound,
+  Eye,
+  EyeOff,
   Check
 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import type { DiscountAuthPolicy } from "@/lib/api";
+
+const DEFAULT_DISCOUNT_POLICY: DiscountAuthPolicy = {
+  enabled: true,
+  thresholdPercent: 5,
+  applyToFixedDiscounts: true,
+  maxDiscountPercent: null,
+  requireReason: true,
+  maxAttempts: 5,
+  lockoutMinutes: 15,
+  passwordRotationDays: null,
+  configured: true,
+};
 
 type PropertyType = "hotel" | "apart-hotel" | "loft" | "temporada";
 type StayType = "daily" | "weekly" | "monthly" | "longstay";
@@ -514,34 +531,12 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const [discountPasswordModalOpen, setDiscountPasswordModalOpen] = useState(false);
   const [discountPasswordInput, setDiscountPasswordInput] = useState("");
-  const [discountValidated, setDiscountValidated] = useState(false);
+  const [showDiscountPassword, setShowDiscountPassword] = useState(false);
+  const [discountAuthError, setDiscountAuthError] = useState<string | null>(null);
+  const [authorizedDiscountPercent, setAuthorizedDiscountPercent] = useState<number | null>(null);
   const [isValidatingDiscountPassword, setIsValidatingDiscountPassword] = useState(false);
-
-  const handleValidateDiscountPassword = async () => {
-    if (!discountPasswordInput.trim()) {
-      toast.error("Digite a senha de autorização.");
-      return;
-    }
-
-    setIsValidatingDiscountPassword(true);
-    try {
-      const res = await api.validateDiscountPassword(discountPasswordInput);
-      if (res.success) {
-        setDiscountValidated(true);
-        setDiscountPasswordModalOpen(false);
-        setDiscountPasswordInput("");
-        toast.success("Desconto autorizado.");
-      } else {
-        toast.error(res.error?.message || "Senha incorreta.");
-        setDiscountPasswordInput("");
-      }
-    } catch {
-      toast.error("Não foi possível validar a senha.");
-      setDiscountPasswordInput("");
-    } finally {
-      setIsValidatingDiscountPassword(false);
-    }
-  };
+  const [discountPolicy, setDiscountPolicy] = useState<DiscountAuthPolicy>(DEFAULT_DISCOUNT_POLICY);
+  const initialDiscountRef = useRef<{ discount: number; type: string } | null>(null);
 
   const [isSaving, setIsSaving] = useState(false);
   const [isSearchingGuests, setIsSearchingGuests] = useState(false);
@@ -574,11 +569,18 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
   }, [user, mode, formData.operatorName]);
 
   useEffect(() => {
-    if (open) {
-      setDiscountValidated(false);
-      setDiscountPasswordModalOpen(false);
-      setDiscountPasswordInput("");
-    }
+    if (!open) return;
+    setAuthorizedDiscountPercent(null);
+    setDiscountPasswordModalOpen(false);
+    setDiscountPasswordInput("");
+    setDiscountAuthError(null);
+    let active = true;
+    void api.getDiscountAuthPolicy().then((res) => {
+      if (active && res.success && res.data) setDiscountPolicy(res.data);
+    });
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   // Na etapa Canal: sem canal de venda selecionado → comissão % fica 0
@@ -783,6 +785,8 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
       if (merged.checkIn) merged.checkIn = dateLocale.extractDateOnly(merged.checkIn);
       if (merged.checkOut) merged.checkOut = dateLocale.extractDateOnly(merged.checkOut);
       setFormData(merged);
+      initialDiscountRef.current =
+        mode === "edit" ? { discount: Number(merged.discount) || 0, type: String(merged.discountType ?? "percent") } : null;
       setActiveTab("info");
       setShowSuccess(false);
       setProtocolNumber("");
@@ -926,7 +930,7 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
     setFormData((prev) => ({ ...prev, selectedExtras: next }));
   };
 
-  const calculateTotal = () => {
+  const calculateTotal = (options?: { ignoreDiscount?: boolean }) => {
     const roomsToCalculate = formData.selectedRooms.length > 0 ? formData.selectedRooms : formData.roomId ? [formData.roomId] : [];
     if (roomsToCalculate.length === 0) return 0;
     const nights = calculateNights();
@@ -990,7 +994,7 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
     if (formData.petFriendly) totalBasePrice += 50 * nights;
     if (formData.spa) totalBasePrice += 120;
     if (formData.laundry) totalBasePrice += 80;
-    if (formData.discount > 0) {
+    if (formData.discount > 0 && !options?.ignoreDiscount) {
       if (formData.discountType === "percent") totalBasePrice -= totalBasePrice * (formData.discount / 100);
       else totalBasePrice -= formData.discount;
     }
@@ -1029,6 +1033,101 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
       effectiveRatePlans,
     ]
   );
+
+  // Autorização de desconto: regra configurada em Cadastros → Autorização de Descontos
+  const grossTotalBeforeDiscount = calculateTotal({ ignoreDiscount: true });
+  const discountValue = Number(formData.discount) || 0;
+  const discountAmountValue =
+    formData.discountType === "percent" ? (grossTotalBeforeDiscount * discountValue) / 100 : discountValue;
+  const effectiveDiscountPercent =
+    discountValue <= 0
+      ? 0
+      : formData.discountType === "percent"
+        ? discountValue
+        : grossTotalBeforeDiscount > 0
+          ? (discountValue / grossTotalBeforeDiscount) * 100
+          : 0;
+  const discountUnchangedFromSaved =
+    !!initialDiscountRef.current &&
+    initialDiscountRef.current.discount === discountValue &&
+    initialDiscountRef.current.type === formData.discountType;
+  const discountRuleApplies =
+    discountPolicy.enabled &&
+    discountValue > 0 &&
+    !discountUnchangedFromSaved &&
+    (formData.discountType === "percent" || discountPolicy.applyToFixedDiscounts);
+  const discountAboveMax =
+    discountRuleApplies &&
+    discountPolicy.maxDiscountPercent != null &&
+    effectiveDiscountPercent > discountPolicy.maxDiscountPercent + 0.001;
+  const discountNeedsAuth = discountRuleApplies && effectiveDiscountPercent > discountPolicy.thresholdPercent + 0.001;
+  const discountAuthorized =
+    discountNeedsAuth && authorizedDiscountPercent != null && effectiveDiscountPercent <= authorizedDiscountPercent + 0.001;
+  const discountBlocked = discountAboveMax || (discountNeedsAuth && !discountAuthorized);
+  const formatPercent = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString("pt-BR")}%`;
+
+  const openDiscountAuth = () => {
+    setDiscountAuthError(null);
+    setDiscountPasswordInput("");
+    setShowDiscountPassword(false);
+    setDiscountPasswordModalOpen(true);
+  };
+
+  const limitDiscountToThreshold = () => {
+    const threshold = discountPolicy.thresholdPercent;
+    const limited =
+      formData.discountType === "percent" ? threshold : Math.floor(grossTotalBeforeDiscount * threshold) / 100;
+    updateForm("discount", limited);
+    setDiscountPasswordModalOpen(false);
+    setDiscountPasswordInput("");
+    toast.info(`Desconto ajustado para o limite sem senha (${formatPercent(threshold)}).`);
+  };
+
+  const checkDiscountAuthorization = () => {
+    if (discountAboveMax) {
+      toast.error(
+        `Desconto de ${formatPercent(effectiveDiscountPercent)} acima do máximo permitido (${formatPercent(discountPolicy.maxDiscountPercent ?? 0)}).`,
+      );
+      return false;
+    }
+    if (discountNeedsAuth && !discountAuthorized) {
+      openDiscountAuth();
+      return false;
+    }
+    return true;
+  };
+
+  const handleValidateDiscountPassword = async () => {
+    if (!discountPasswordInput.trim()) {
+      setDiscountAuthError("Digite a senha de autorização.");
+      return;
+    }
+    if (discountPolicy.requireReason && !formData.discountReason?.trim()) {
+      setDiscountAuthError("Informe o motivo do desconto.");
+      return;
+    }
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    setIsValidatingDiscountPassword(true);
+    setDiscountAuthError(null);
+    const res = await api.validateDiscountPassword({
+      password: discountPasswordInput,
+      discountPercent: round2(effectiveDiscountPercent),
+      discountAmount: round2(discountAmountValue),
+      grossTotal: round2(grossTotalBeforeDiscount),
+      reason: formData.discountReason?.trim() || undefined,
+      context: mode === "edit" ? "reservation_edit" : "reservation_create",
+    });
+    setIsValidatingDiscountPassword(false);
+    if (res.success) {
+      setAuthorizedDiscountPercent(effectiveDiscountPercent);
+      setDiscountPasswordModalOpen(false);
+      setDiscountPasswordInput("");
+      toast.success(`Desconto de ${formatPercent(effectiveDiscountPercent)} autorizado.`);
+    } else {
+      setDiscountAuthError(res.error?.message || "Não foi possível validar a senha.");
+      setDiscountPasswordInput("");
+    }
+  };
 
   // Valor final a exibir: comissão sobre o valor integral; líquido = total − comissão
   const valorFinalExibido = useMemo(() => {
@@ -1077,6 +1176,11 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
   const handleSave = async () => {
     if (!formData.checkIn || !formData.checkOut) {
       toast.error("Datas de Check-in e Check-out são obrigatórias.");
+      return;
+    }
+    if (discountBlocked) {
+      setActiveTab("payments");
+      checkDiscountAuthorization();
       return;
     }
     const isMultiRoom = formData.selectedRooms.length >= 2;
@@ -1553,6 +1657,7 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
         return;
       }
     }
+    if (activeTab === "payments" && !checkDiscountAuthorization()) return;
     const currentIndex = tabs.findIndex(t => t.id === activeTab);
     if (currentIndex < tabs.length - 1) {
       setActiveTab(tabs[currentIndex + 1].id);
@@ -3146,24 +3251,13 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
                       type="number"
                       placeholder="0"
                       value={formData.discount || ""}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        const num = parseFloat(raw) || 0;
-                        const isPercent = formData.discountType === "percent";
-                        if (isPercent && num > 5 && !discountValidated) {
-                          setFormData((prev) => ({ ...prev, discount: num }));
-                          setDiscountPasswordModalOpen(true);
-                        } else {
-                          if (num <= 5 && isPercent) setDiscountValidated(false);
-                          updateForm("discount", num);
-                        }
+                      onChange={(e) => updateForm("discount", Math.max(0, parseFloat(e.target.value) || 0))}
+                      onBlur={() => {
+                        if (discountBlocked) checkDiscountAuthorization();
                       }}
-                      className="flex-1"
+                      className={cn("flex-1", discountBlocked && "border-amber-400 focus-visible:ring-amber-300")}
                     />
-                    <Select value={formData.discountType} onValueChange={(v) => {
-                      updateForm("discountType", v);
-                      if (v === "fixed" || (v === "percent" && (formData.discount || 0) <= 5)) setDiscountValidated(false);
-                    }}>
+                    <Select value={formData.discountType} onValueChange={(v) => updateForm("discountType", v)}>
                       <SelectTrigger className="w-20">
                         <SelectValue />
                       </SelectTrigger>
@@ -3173,12 +3267,49 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
                       </SelectContent>
                     </Select>
                   </div>
+                  {discountValue > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      {formData.discountType === "fixed" && grossTotalBeforeDiscount > 0 && (
+                        <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground">
+                          ≈ {formatPercent(effectiveDiscountPercent)} do total
+                        </span>
+                      )}
+                      {discountAboveMax ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 font-medium text-red-600">
+                          <AlertCircle className="h-3 w-3" />
+                          Acima do máximo de {formatPercent(discountPolicy.maxDiscountPercent ?? 0)}
+                        </span>
+                      ) : discountNeedsAuth ? (
+                        discountAuthorized ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-600">
+                            <ShieldCheck className="h-3 w-3" />
+                            Autorizado por senha
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={openDiscountAuth}
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 font-medium text-amber-700 hover:bg-amber-500/20"
+                          >
+                            <KeyRound className="h-3 w-3" />
+                            Requer autorização · Autorizar
+                          </button>
+                        )
+                      ) : discountPolicy.enabled && !discountUnchangedFromSaved ? (
+                        <span className="text-muted-foreground">
+                          Livre até {formatPercent(discountPolicy.thresholdPercent)} sem senha
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               </div>
 
               {formData.discount > 0 && (
                 <div className="mt-4">
-                  <Label className="mb-2">Motivo do Desconto</Label>
+                  <Label className="mb-2">
+                    Motivo do Desconto{discountNeedsAuth && discountPolicy.requireReason ? " *" : ""}
+                  </Label>
                   <Input
                     placeholder="Ex: Cliente VIP, Promoção sazonal..."
                     value={formData.discountReason}
@@ -4652,63 +4783,125 @@ export function NewReservationModal({ open, onOpenChange, initialData, mode = "c
         reservation={summaryData}
       />
 
-      {/* Modal de validação de senha para desconto acima de 5% */}
+      {/* Autorização de desconto acima do limite configurado em Cadastros */}
       <Dialog
         open={discountPasswordModalOpen}
         onOpenChange={(open) => {
           if (!open) {
-            if (!discountValidated) {
-              setFormData((prev) => ({ ...prev, discount: 5 }));
-              toast.info("Desconto limitado a 5% sem validação.");
-            }
             setDiscountPasswordInput("");
+            setDiscountAuthError(null);
           }
           setDiscountPasswordModalOpen(open);
         }}
       >
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ShieldAlert className="h-5 w-5 text-amber-500" />
-              Validação de desconto
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10">
+                <ShieldAlert className="h-5 w-5 text-amber-500" />
+              </span>
+              Autorização de desconto
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Descontos acima de 5% exigem senha de autorização.
+            Descontos acima de {formatPercent(discountPolicy.thresholdPercent)} exigem a senha de autorização da gerência.
           </p>
-          <div className="space-y-2">
-            <Label htmlFor="discount-password">Senha</Label>
-            <Input
-              id="discount-password"
-              type="password"
-              placeholder="Digite a senha"
-              value={discountPasswordInput}
-              onChange={(e) => setDiscountPasswordInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void handleValidateDiscountPassword();
-                }
-              }}
-            />
+
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-muted/40 p-3 text-center">
+            <div>
+              <p className="text-[11px] text-muted-foreground">Total</p>
+              <p className="text-sm font-semibold">
+                R$ {grossTotalBeforeDiscount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted-foreground">Desconto</p>
+              <p className="text-sm font-semibold text-amber-600">
+                {formatPercent(effectiveDiscountPercent)} · R${" "}
+                {discountAmountValue.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted-foreground">Com desconto</p>
+              <p className="text-sm font-semibold">
+                R$ {reservationTotalWithDiscount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setFormData((prev) => ({ ...prev, discount: 5 }));
-                setDiscountPasswordInput("");
-                setDiscountPasswordModalOpen(false);
-              }}
-            >
-              Cancelar
+
+          {!discountPolicy.configured && (
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              Nenhuma senha cadastrada. Um administrador precisa cadastrar em Cadastros → Autorização de Descontos.
+            </div>
+          )}
+
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="discount-reason">
+                Motivo do desconto{discountPolicy.requireReason ? " *" : ""}
+              </Label>
+              <Input
+                id="discount-reason"
+                placeholder="Ex: Cliente VIP, cortesia da gerência..."
+                value={formData.discountReason}
+                onChange={(e) => updateForm("discountReason", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="discount-password">Senha de autorização</Label>
+              <div className="relative">
+                <Input
+                  id="discount-password"
+                  type={showDiscountPassword ? "text" : "password"}
+                  placeholder="Digite a senha"
+                  autoComplete="off"
+                  autoFocus
+                  value={discountPasswordInput}
+                  onChange={(e) => {
+                    setDiscountPasswordInput(e.target.value);
+                    setDiscountAuthError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleValidateDiscountPassword();
+                    }
+                  }}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  aria-label={showDiscountPassword ? "Ocultar senha" : "Mostrar senha"}
+                  onClick={() => setShowDiscountPassword((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
+                >
+                  {showDiscountPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            {discountAuthError && (
+              <div className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {discountAuthError}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-between">
+            <Button variant="ghost" onClick={limitDiscountToThreshold} className="text-muted-foreground">
+              Usar {formatPercent(discountPolicy.thresholdPercent)} sem senha
             </Button>
             <Button
               onClick={() => void handleValidateDiscountPassword()}
-              disabled={isValidatingDiscountPassword}
+              disabled={isValidatingDiscountPassword || !discountPolicy.configured}
             >
-              <Check className="h-4 w-4 mr-1" />
-              {isValidatingDiscountPassword ? "Validando..." : "Validar"}
+              {isValidatingDiscountPassword ? (
+                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-4 w-4 mr-1" />
+              )}
+              {isValidatingDiscountPassword ? "Validando..." : "Autorizar desconto"}
             </Button>
           </div>
         </DialogContent>
