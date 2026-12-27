@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { api } from "@/lib/api";
 import { useGuestAuth } from "@/contexts/GuestAuthContext";
+import { GuestRegistrationStatusCard } from "@/components/guest-portal/GuestRegistrationStatusCard";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1124,6 +1125,8 @@ export default function GuestPortal() {
                     </div>
                   </CardContent>
                 </Card>
+
+                <GuestRegistrationStatusCard hasReservations={myReservations.length > 0} />
 
                 {/* Quick Services Grid */}
                 <div>

@@ -122,6 +122,41 @@ export const webCheckinUpload = multer({
   },
 });
 
+const guestRegistrationMulter = multer({
+  storage,
+  fileFilter: ((_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+    if (['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+      cb(null, true);
+      return;
+    }
+    cb(new AppError('Envie as fotos em JPG, PNG ou WEBP.', 400));
+  }) as any,
+  limits: { fileSize: env.UPLOAD_MAX_SIZE, files: 4, fields: 60 },
+}).fields([
+  { name: 'documentFront', maxCount: 1 },
+  { name: 'documentBack', maxCount: 1 },
+  { name: 'selfie', maxCount: 1 },
+  { name: 'signature', maxCount: 1 },
+]);
+
+/** Cadastro do portal do hóspede: frente/verso do documento + selfie, com erros do multer em português. */
+export const guestRegistrationUpload = (req: Request, res: Response, next: NextFunction) => {
+  guestRegistrationMulter(req, res, (err: unknown) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) {
+      const maxMb = Math.round(env.UPLOAD_MAX_SIZE / (1024 * 1024));
+      const message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? `Cada foto pode ter no máximo ${maxMb} MB.`
+          : err.code === 'LIMIT_UNEXPECTED_FILE'
+            ? 'Arquivo inesperado no envio.'
+            : 'Não foi possível receber as fotos. Tente novamente.';
+      return next(new AppError(message, 400));
+    }
+    next(err);
+  });
+};
+
 export const uploadCertificate = multer({
   storage: certificateStorage,
   fileFilter: certificateFilter as any,

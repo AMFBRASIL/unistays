@@ -261,6 +261,9 @@ export default function GuestOrder() {
     return saved || "all";
   });
   const [guestName, setGuestName] = useState(() => String(readOrderSession(routeKey).guestName || ""));
+  const [nameConfirmed, setNameConfirmed] = useState(
+    () => String(readOrderSession(routeKey).guestName || "").trim().length >= 2,
+  );
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -666,6 +669,8 @@ export default function GuestOrder() {
     // Convidado → meio da integração ativa (hoje: PIX)
     if (!guestName.trim() || guestName.trim().length < 2) {
       toast.error("Informe seu nome para identificar o pedido.");
+      setCartOpen(false);
+      setNameConfirmed(false);
       return;
     }
     const pixOk =
@@ -1277,6 +1282,79 @@ export default function GuestOrder() {
     );
   }
 
+  if (mode === "guest" && !nameConfirmed) {
+    const trimmedName = guestName.trim();
+    const nameOk = trimmedName.length >= 2;
+    return (
+      <div
+        className="min-h-screen text-white flex flex-col"
+        style={{
+          fontFamily: "'DM Sans', sans-serif",
+          background:
+            "radial-gradient(1000px 500px at 20% -10%, #1aa6a0 0%, transparent 55%), linear-gradient(165deg, #062a2e 0%, #0b4a52 55%, #073a40 100%)",
+        }}
+      >
+        <div className="flex-1 flex flex-col justify-center px-5 py-10 max-w-md mx-auto w-full">
+          <button
+            type="button"
+            onClick={() => setAccessMode("choose")}
+            className="text-sm text-teal-200/80 mb-6 self-start hover:text-white"
+          >
+            ← Voltar
+          </button>
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15">
+            <UserRound className="h-7 w-7 text-teal-100" />
+          </span>
+          <h1 className="mt-5 text-3xl font-extrabold leading-tight" style={{ fontFamily: "Syne, sans-serif" }}>
+            Como devemos te chamar?
+          </h1>
+          <p className="mt-2 text-teal-100/80 text-sm">
+            É o nome que a equipe vai chamar na entrega e que identifica o seu pagamento.
+          </p>
+          <form
+            className="mt-8 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!nameOk) {
+                toast.error("Informe seu nome para identificar o pedido.");
+                return;
+              }
+              setGuestName(trimmedName);
+              setNameConfirmed(true);
+              window.scrollTo({ top: 0 });
+            }}
+          >
+            <div>
+              <label htmlFor="guest-order-name" className="text-xs uppercase tracking-wide text-teal-200/70">
+                Seu nome
+              </label>
+              <input
+                id="guest-order-name"
+                autoFocus
+                autoComplete="name"
+                autoCapitalize="words"
+                enterKeyHint="go"
+                maxLength={60}
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder="Ex.: Maria"
+                className="mt-1.5 h-14 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-lg text-white placeholder:text-white/40 outline-none focus:ring-2 focus:ring-teal-400/40"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!nameOk}
+              className="w-full rounded-2xl bg-amber-400 text-[#073a40] font-bold py-4 flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <ShoppingBag className="h-5 w-5" />
+              Ver cardápio
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   // Member not logged in → login form
   if (mode === "member" && !isAuthenticated) {
     return (
@@ -1452,14 +1530,21 @@ export default function GuestOrder() {
 
       <main className="relative mx-auto max-w-lg px-3 pb-32 pt-3">
         {mode === "guest" && (
-          <div className="mb-3">
-            <label className="sr-only">Seu nome</label>
-            <input
-              value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
-              placeholder="Seu nome para o pedido"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
-            />
+          <div className="mb-3 flex items-center gap-3 rounded-xl border border-teal-900/5 bg-white px-3 py-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-50">
+              <UserRound className="h-4 w-4 text-teal-700" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] text-slate-500">Pedido em nome de</p>
+              <p className="truncate font-semibold text-slate-800">{guestName.trim()}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNameConfirmed(false)}
+              className="shrink-0 text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Alterar
+            </button>
           </div>
         )}
 

@@ -61,6 +61,7 @@ import { toast } from "sonner";
 import { NewGuestModal } from "@/components/guests/NewGuestModal";
 import { GuestDetailSheet } from "@/components/guests/GuestDetailSheet";
 import { NewReservationModal } from "@/components/reservations/NewReservationModal";
+import { GuestPortalRegistrationsBanner } from "@/components/guests/GuestPortalRegistrationsBanner";
 import { SendMessageModal } from "@/components/guests/SendMessageModal";
 
 interface Guest {
@@ -128,6 +129,7 @@ export default function Guests() {
   const [filterCity, setFilterCity] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
+  const [guestSheetTab, setGuestSheetTab] = useState<"financeiro" | "perfil">("financeiro");
   const [guestSheetRefreshKey, setGuestSheetRefreshKey] = useState(0);
   const [isNewGuestModalOpen, setIsNewGuestModalOpen] = useState(false);
   const [isNewReservationModalOpen, setIsNewReservationModalOpen] = useState(false);
@@ -286,6 +288,33 @@ export default function Guests() {
             </Button>
           </div>
         </div>
+
+        <GuestPortalRegistrationsBanner
+          onOpenGuest={(item) => {
+            setGuestSheetTab("perfil");
+            setSelectedGuest(
+              guests.find((g) => g.id === item.guest.id) ?? {
+                id: item.guest.id,
+                uuid: "",
+                name: item.guest.name,
+                email: item.guest.email || "",
+                phone: item.guest.phone || "",
+                document: item.guest.documentNumber || "",
+                documentType: item.guest.documentType || undefined,
+                nationality: "",
+                city: item.guest.city || "",
+                state: item.guest.state || undefined,
+                avatar: item.selfieUrl || undefined,
+                tier: "bronze",
+                totalStays: 0,
+                totalSpent: 0,
+                tags: [],
+                preferences: [],
+                createdAt: item.createdAt,
+              }
+            );
+          }}
+        />
 
         {/* Stats Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -630,8 +659,12 @@ export default function Guests() {
           initialGuest={selectedGuest}
           refreshKey={guestSheetRefreshKey}
           loyaltyPointsOverride={selectedGuest?.loyaltyPoints}
+          initialTab={guestSheetTab}
           onOpenChange={(open) => {
-            if (!open) setSelectedGuest(null);
+            if (!open) {
+              setSelectedGuest(null);
+              setGuestSheetTab("financeiro");
+            }
           }}
           onEdit={(guest) => {
             setGuestToEdit(guest as Guest);

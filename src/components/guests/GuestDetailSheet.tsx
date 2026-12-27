@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
+import { GuestPortalRegistrationPanel } from "@/components/guests/GuestPortalRegistrationPanel";
 import hotelLobby from "@/assets/website-hotel-lobby.jpg";
 import {
   ArrowDownCircle,
@@ -96,6 +97,7 @@ interface Props {
   onRemovePoints?: (guest: GuestSheetGuest) => void;
   onLoyaltyHistory?: (guest: GuestSheetGuest) => void;
   loyaltyPointsOverride?: number;
+  initialTab?: "financeiro" | "perfil" | "reservas" | "fidelidade";
 }
 
 const tierConfig = {
@@ -272,6 +274,7 @@ export function GuestDetailSheet({
   onRemovePoints,
   onLoyaltyHistory,
   loyaltyPointsOverride,
+  initialTab = "financeiro",
 }: Props) {
   const [guest, setGuest] = useState<GuestSheetGuest | null>(initialGuest || null);
   const [loading, setLoading] = useState(false);
@@ -583,7 +586,7 @@ export function GuestDetailSheet({
               </Button>
             </div>
 
-            <Tabs defaultValue="financeiro" className="flex min-h-0 flex-1 flex-col">
+            <Tabs defaultValue={initialTab} className="flex min-h-0 flex-1 flex-col">
               <TabsList className="mx-4 mt-3 grid grid-cols-4 sm:mx-6">
                 <TabsTrigger value="financeiro">Financeiro</TabsTrigger>
                 <TabsTrigger value="perfil">Perfil</TabsTrigger>
@@ -681,6 +684,10 @@ export function GuestDetailSheet({
                 </TabsContent>
 
                 <TabsContent value="perfil" className="mt-0 space-y-4">
+                  <GuestPortalRegistrationPanel
+                    guestId={Number(displayGuest.id)}
+                    onLinkUnit={onNewReservation ? () => onNewReservation(displayGuest) : undefined}
+                  />
                   <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                     <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
                       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">

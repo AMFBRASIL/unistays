@@ -31,6 +31,8 @@ interface GuestAuthContextType {
     logout: () => void;
     /** Atualiza o perfil do hóspede a partir da API (após PUT /guests/me ou web check-in). */
     refreshGuestUser: () => Promise<void>;
+    /** Abre a sessão com o token devolvido pelo cadastro do portal. */
+    startSession: (token: string, guest: unknown, redirectTo?: string | false) => void;
 }
 
 const GuestAuthContext = createContext<GuestAuthContextType | undefined>(undefined);
@@ -142,6 +144,18 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    const startSession = (token: string, guest: unknown, redirectTo?: string | false) => {
+        const g = (guest || {}) as Record<string, unknown>;
+        const merged = {
+            ...g,
+            name: (g.name as string) || `${(g.firstName as string) || ''} ${(g.lastName as string) || ''}`.trim(),
+        } as GuestUser;
+        localStorage.setItem('guestToken', token);
+        localStorage.setItem('guest_user', JSON.stringify(merged));
+        setGuestUser(merged);
+        if (redirectTo !== false) navigate(redirectTo || resolvePostLoginRedirect());
+    };
+
     const logout = () => {
         localStorage.removeItem('guestToken');
         localStorage.removeItem('guest_user');
@@ -179,6 +193,7 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
             loginWithReservation,
             logout,
             refreshGuestUser,
+            startSession,
         }}>
             {children}
         </GuestAuthContext.Provider>

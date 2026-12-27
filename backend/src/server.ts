@@ -22,6 +22,7 @@ import roomTypeRoutes from '@/routes/roomType.routes';
 import amenityRoutes from '@/routes/amenity.routes';
 import unitOfMeasureRoutes from '@/routes/unitOfMeasure.routes';
 import stockConfigRoutes from '@/routes/stockConfig.routes';
+import dayUseRoutes from '@/routes/dayUse.routes';
 import productGroupRoutes from '@/routes/productGroup.routes';
 import productConfigRoutes from '@/routes/productConfig.routes';
 import productCategoryRoutes from '@/routes/productCategory.routes';
@@ -122,6 +123,10 @@ const ensureDataSourceInitialized = async () => {
     await ensurePaymentIntegrationSchema();
     const { ensureApiKeySchema } = await import('@/services/publicApi/ensureApiKeySchema');
     await ensureApiKeySchema();
+    const { ensureGuestPortalRegistrationSchema } = await import('@/services/guestPortal/ensureGuestPortalRegistrationSchema');
+    await ensureGuestPortalRegistrationSchema();
+    const { ensureDayUseSchema } = await import('@/services/dayUse/ensureDayUseSchema');
+    await ensureDayUseSchema();
     workflowListenersRegistered = true;
   }
 };
@@ -268,6 +273,7 @@ app.use(`/api/${env.API_VERSION}/meals`, mealRoutes);
 app.use(`/api/${env.API_VERSION}/parking`, parkingRoutes);
 app.use(`/api/${env.API_VERSION}/units-of-measure`, unitOfMeasureRoutes);
 app.use(`/api/${env.API_VERSION}/stock-config`, stockConfigRoutes);
+app.use(`/api/${env.API_VERSION}/day-use`, dayUseRoutes);
 app.use(`/api/${env.API_VERSION}/product-groups`, productGroupRoutes);
 app.use(`/api/${env.API_VERSION}/product-config`, productConfigRoutes);
 app.use(`/api/${env.API_VERSION}/product-categories`, productCategoryRoutes);

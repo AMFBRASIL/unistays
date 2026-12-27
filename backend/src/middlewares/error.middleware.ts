@@ -4,11 +4,13 @@ import { logger } from '@/utils/logger';
 export class AppError extends Error {
   statusCode: number;
   isOperational: boolean;
+  details?: Record<string, unknown>;
 
-  constructor(message: string, statusCode: number = 500) {
+  constructor(message: string, statusCode: number = 500, details?: Record<string, unknown>) {
     super(message);
     this.statusCode = statusCode;
     this.isOperational = true;
+    this.details = details;
     Error.captureStackTrace(this, this.constructor);
   }
 }
@@ -34,6 +36,7 @@ export const errorHandler = (
     success: false,
     error: {
       message,
+      ...(err instanceof AppError && err.details),
       ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
     },
   });

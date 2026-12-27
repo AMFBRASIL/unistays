@@ -47,6 +47,7 @@ import LoyaltyProgram from "./pages/LoyaltyProgram";
 import GuestPortal from "./pages/GuestPortal";
 import GuestPortalLogin from "./pages/GuestPortalLogin";
 import GuestPortalResetPassword from "./pages/GuestPortalResetPassword";
+import GuestPortalRegister from "./pages/GuestPortalRegister";
 import { GuestAuthProvider } from "@/contexts/GuestAuthContext";
 import { ProtectedGuestRoute } from "@/components/ProtectedGuestRoute";
 import CommunicationHub from "./pages/CommunicationHub";
@@ -148,6 +149,7 @@ const App = () => (
               {/* Guest Portal Routes */}
               <Route path="/guest-portal/login" element={<GuestPortalLogin />} />
               <Route path="/guest-portal/reset-password" element={<GuestPortalResetPassword />} />
+              <Route path="/guest-portal/cadastro" element={<GuestPortalRegister />} />
               <Route path="/guest-portal" element={
                 <ProtectedGuestRoute>
                   <GuestPortal />

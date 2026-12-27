@@ -57,6 +57,255 @@ export interface ApiResponse<T> {
   data?: T;
   error?: {
     message: string;
+    code?: string;
+  };
+}
+
+export type GuestPortalRegistrationStatus = 'pending_review' | 'approved' | 'rejected';
+export type GuestStayType = 'apartment' | 'day_use';
+
+export type DayUsePaymentMode = 'pix_on_signup' | 'on_arrival';
+export type DayUseCancellationPolicy = 'free' | 'flexible' | 'moderate' | 'strict';
+export type DayUseBookingStatus = 'pending_payment' | 'paid' | 'pay_on_arrival' | 'cancelled';
+
+export interface DayUseSettings {
+  propertyId: number;
+  enabled: boolean;
+  openTime: string;
+  closeTime: string;
+  availableDays: number[];
+  dailyCapacity: number;
+  maxGuestsPerBooking: number;
+  minAdvanceHours: number;
+  maxAdvanceDays: number;
+  allowSameDay: boolean;
+  sameDayCutoff: string | null;
+  childAgeMin: number;
+  childAgeMax: number;
+  paymentMode: DayUsePaymentMode;
+  cancellationPolicy: DayUseCancellationPolicy;
+  cancellationHours: number;
+  refundPercentage: number;
+  rulesText: string | null;
+  saved: boolean;
+  updatedAt: string | null;
+}
+
+export interface DayUsePackage {
+  id: number;
+  propertyId: number;
+  name: string;
+  description: string | null;
+  includes: string[];
+  pricingType: 'per_person' | 'per_group';
+  priceAdult: number;
+  priceChild: number;
+  weekendPriceAdult: number | null;
+  weekendPriceChild: number | null;
+  groupSize: number | null;
+  minPeople: number;
+  maxPeople: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  highlight: boolean;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface DayUseFee {
+  id: number;
+  propertyId: number;
+  name: string;
+  description: string | null;
+  chargeType: 'per_person' | 'per_booking' | 'percent';
+  amount: number;
+  appliesTo: 'all' | 'adults';
+  isRequired: boolean;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface DayUseQuoteLine {
+  kind: 'package' | 'fee';
+  label: string;
+  detail: string | null;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  feeId?: number;
+  required?: boolean;
+}
+
+export interface DayUseQuote {
+  propertyId: number;
+  packageId: number;
+  packageName: string;
+  visitDate: string;
+  weekday: number;
+  isWeekend: boolean;
+  startTime: string;
+  endTime: string;
+  adults: number;
+  children: number;
+  lines: DayUseQuoteLine[];
+  subtotal: number;
+  feesTotal: number;
+  total: number;
+  selectedFeeIds: number[];
+  paymentMode: DayUsePaymentMode;
+}
+
+export interface DayUseQuoteInput {
+  packageId: number;
+  visitDate: string;
+  adults: number;
+  children: number;
+  feeIds?: number[];
+}
+
+export interface DayUseBooking {
+  id: number;
+  uuid: string;
+  bookingNumber: string;
+  propertyId: number;
+  guestId: number;
+  guestName: string | null;
+  packageId: number | null;
+  packageName: string;
+  visitDate: string;
+  adults: number;
+  children: number;
+  lines: DayUseQuoteLine[];
+  subtotal: number;
+  feesTotal: number;
+  total: number;
+  status: DayUseBookingStatus;
+  paymentMode: DayUsePaymentMode;
+  pixProvider: 'efi' | 'static' | null;
+  paidAt: string | null;
+  confirmedByName: string | null;
+  cancelledAt: string | null;
+  source: string;
+  notes: string | null;
+  createdAt: string | null;
+}
+
+export interface DayUsePix {
+  provider: 'efi' | 'static';
+  txid: string | null;
+  brCode: string;
+  qrCodeDataUrl: string;
+  amount: number;
+  expiresAt: string | null;
+}
+
+export interface DayUseSignupResult {
+  booking: DayUseBooking;
+  pix: DayUsePix | null;
+  pixError: string | null;
+}
+
+export interface DayUseBookingWindow {
+  today: string;
+  minDate: string;
+  maxDate: string;
+}
+
+export interface DayUsePublicOffer {
+  available: boolean;
+  propertyId: number;
+  propertyName: string | null;
+  settings: Pick<
+    DayUseSettings,
+    | 'openTime'
+    | 'closeTime'
+    | 'availableDays'
+    | 'maxGuestsPerBooking'
+    | 'childAgeMin'
+    | 'childAgeMax'
+    | 'paymentMode'
+    | 'cancellationPolicy'
+    | 'cancellationHours'
+    | 'refundPercentage'
+    | 'rulesText'
+  >;
+  window: DayUseBookingWindow;
+  packages: DayUsePackage[];
+  fees: DayUseFee[];
+  pixAvailable: boolean;
+  /** PIX dinâmico (Efí) com confirmação automática; false = chave estática, recepção confirma. */
+  pixAutoConfirm: boolean;
+}
+
+export interface DayUseConfig {
+  settings: DayUseSettings;
+  packages: DayUsePackage[];
+  fees: DayUseFee[];
+  stats: { upcoming: number; pendingPayment: number; paidTotal: number };
+  window: DayUseBookingWindow;
+  pixAutoConfirm?: boolean;
+}
+
+export interface GuestPortalRegistration {
+  id: number;
+  guestId: number;
+  propertyId: number | null;
+  rgNumber: string | null;
+  rgIssuer: string | null;
+  rgState: string | null;
+  documentFrontUrl: string | null;
+  documentBackUrl: string | null;
+  selfieUrl: string | null;
+  travelPurpose: string | null;
+  stayType: GuestStayType | null;
+  status: GuestPortalRegistrationStatus;
+  reviewNotes: string | null;
+  reviewedBy: number | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  consentAt: string;
+  contract: GuestRegistrationContractInfo | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GuestRegistrationContractInfo {
+  version: string | null;
+  signedAt: string;
+  signerName: string | null;
+  signatureUrl: string | null;
+  emailsSentAt: string | null;
+  emailError: string | null;
+}
+
+export interface GuestRegistrationContract {
+  version: string;
+  title: string;
+  subtitle: string;
+  locador: { nome: string; documento: string; email: string };
+  copyEmail: string;
+  parentsNotice: string;
+  keyRules: string[];
+  clauses: { id: string; title: string; body: string }[];
+  declaration: string;
+}
+
+export interface SignedContractDocument {
+  title: string;
+  signedAt: string;
+  html: string;
+}
+
+export interface GuestPortalRegistrationListItem extends GuestPortalRegistration {
+  guest: {
+    id: number;
+    name: string;
+    email: string | null;
+    phone: string | null;
+    documentType: string | null;
+    documentNumber: string | null;
+    city: string | null;
+    state: string | null;
   };
 }
 
@@ -352,6 +601,7 @@ class ApiClient {
           success: false,
           error: {
             message: errMsg,
+            ...(typeof data.error?.code === 'string' && { code: data.error.code }),
           },
         };
       }
@@ -4113,6 +4363,165 @@ class ApiClient {
       false,
       true
     );
+  }
+
+  /** Cadastro completo do hóspede pelo portal (multipart: dados + documentFront, documentBack, selfie). */
+  async guestRegisterFull(form: FormData): Promise<
+    ApiResponse<{
+      token: string;
+      guest: unknown;
+      registration: GuestPortalRegistration | null;
+      dayUse: DayUseSignupResult | null;
+    }>
+  > {
+    return this.request('/guests/public/register', { method: 'POST', body: form }, false, false, true);
+  }
+
+  /** Hóspede logado completa/atualiza o cadastro com documentos. */
+  async guestCompleteRegistration(form: FormData): Promise<
+    ApiResponse<{ guest: unknown; registration: GuestPortalRegistration | null; dayUse: DayUseSignupResult | null }>
+  > {
+    return this.request('/guests/me/registration', { method: 'POST', body: form }, false, true);
+  }
+
+  async getRegistrationContract(stayType: GuestStayType): Promise<ApiResponse<GuestRegistrationContract>> {
+    return this.request(`/guests/public/registration-contract?stayType=${stayType}`, { method: 'GET' }, true, false, true);
+  }
+
+  async getMySignedContract(): Promise<ApiResponse<SignedContractDocument>> {
+    return this.request('/guests/me/registration/contract', { method: 'GET' }, true, true);
+  }
+
+  async getGuestSignedContract(guestId: number): Promise<ApiResponse<SignedContractDocument>> {
+    return this.request(`/guests/${guestId}/portal-registration/contract`, { method: 'GET' });
+  }
+
+  async resendGuestRegistrationEmails(
+    guestId: number,
+  ): Promise<ApiResponse<{ sentTo: string[]; errors: string[]; registration: GuestPortalRegistration | null }>> {
+    return this.request(`/guests/${guestId}/portal-registration/resend-emails`, { method: 'POST' });
+  }
+
+  async getDayUseOffer(propertyId: number): Promise<ApiResponse<DayUsePublicOffer>> {
+    return this.request(`/guests/public/day-use/offer?propertyId=${propertyId}`, { method: 'GET' }, true, false, true);
+  }
+
+  async quoteDayUsePublic(propertyId: number, data: DayUseQuoteInput): Promise<ApiResponse<{ quote: DayUseQuote }>> {
+    return this.request(
+      '/guests/public/day-use/quote',
+      { method: 'POST', body: JSON.stringify({ ...data, propertyId }) },
+      true,
+      false,
+      true,
+    );
+  }
+
+  async getMyDayUseBookings(): Promise<ApiResponse<{ bookings: DayUseBooking[] }>> {
+    return this.request('/guests/me/day-use', { method: 'GET' }, true, true);
+  }
+
+  async getMyDayUsePayment(uuid: string): Promise<ApiResponse<{ booking: DayUseBooking; pix: DayUsePix | null }>> {
+    return this.request(`/guests/me/day-use/${encodeURIComponent(uuid)}/payment`, { method: 'GET' }, true, true);
+  }
+
+  async getDayUseConfig(propertyId: number): Promise<ApiResponse<DayUseConfig>> {
+    return this.request(`/day-use/config?propertyId=${propertyId}`, { method: 'GET' });
+  }
+
+  async saveDayUseSettings(
+    propertyId: number,
+    data: Partial<Omit<DayUseSettings, 'propertyId' | 'saved' | 'updatedAt'>>,
+  ): Promise<ApiResponse<{ settings: DayUseSettings }>> {
+    return this.request('/day-use/settings', { method: 'PUT', body: JSON.stringify({ ...data, propertyId }) });
+  }
+
+  async saveDayUsePackage(
+    propertyId: number,
+    data: Partial<Omit<DayUsePackage, 'id' | 'propertyId'>>,
+    id?: number,
+  ): Promise<ApiResponse<{ package: DayUsePackage }>> {
+    return this.request(id ? `/day-use/packages/${id}` : '/day-use/packages', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify({ ...data, propertyId }),
+    });
+  }
+
+  async deleteDayUsePackage(propertyId: number, id: number): Promise<ApiResponse<{ archived: boolean }>> {
+    return this.request(`/day-use/packages/${id}?propertyId=${propertyId}`, { method: 'DELETE' });
+  }
+
+  async saveDayUseFee(
+    propertyId: number,
+    data: Partial<Omit<DayUseFee, 'id' | 'propertyId'>>,
+    id?: number,
+  ): Promise<ApiResponse<{ fee: DayUseFee }>> {
+    return this.request(id ? `/day-use/fees/${id}` : '/day-use/fees', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify({ ...data, propertyId }),
+    });
+  }
+
+  async deleteDayUseFee(propertyId: number, id: number): Promise<ApiResponse<unknown>> {
+    return this.request(`/day-use/fees/${id}?propertyId=${propertyId}`, { method: 'DELETE' });
+  }
+
+  async quoteDayUse(propertyId: number, data: DayUseQuoteInput): Promise<ApiResponse<{ quote: DayUseQuote }>> {
+    return this.request('/day-use/quote', { method: 'POST', body: JSON.stringify({ ...data, propertyId }) });
+  }
+
+  async listDayUseBookings(params: {
+    propertyId?: number;
+    guestId?: number;
+    status?: DayUseBookingStatus;
+    from?: string;
+  }): Promise<ApiResponse<{ bookings: DayUseBooking[] }>> {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    return this.request(`/day-use/bookings?${qs.toString()}`, { method: 'GET' });
+  }
+
+  async markDayUseBookingPaid(id: number): Promise<ApiResponse<{ booking: DayUseBooking }>> {
+    return this.request(`/day-use/bookings/${id}/mark-paid`, { method: 'POST' });
+  }
+
+  async cancelDayUseBooking(id: number, reason?: string): Promise<ApiResponse<{ booking: DayUseBooking }>> {
+    return this.request(`/day-use/bookings/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
+  }
+
+  /** birthDate vem formatado pelo MySQL (YYYY-MM-DD), sem conversão de fuso. */
+  async getGuestRegistration(): Promise<
+    ApiResponse<{ registration: GuestPortalRegistration | null; birthDate?: string | null }>
+  > {
+    return this.request('/guests/me/registration', { method: 'GET' }, true, true);
+  }
+
+  async listGuestPortalRegistrations(params: {
+    status?: GuestPortalRegistrationStatus | '';
+    search?: string;
+  } = {}): Promise<ApiResponse<{ pending: number; items: GuestPortalRegistrationListItem[] }>> {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.search) qs.set('search', params.search);
+    const query = qs.toString();
+    return this.request(`/guests/portal-registrations${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async getGuestPortalRegistration(
+    guestId: number,
+  ): Promise<ApiResponse<{ registration: GuestPortalRegistration | null }>> {
+    return this.request(`/guests/${guestId}/portal-registration`, { method: 'GET' });
+  }
+
+  async reviewGuestPortalRegistration(
+    guestId: number,
+    data: { status: GuestPortalRegistrationStatus; reviewNotes?: string },
+  ): Promise<ApiResponse<{ registration: GuestPortalRegistration | null }>> {
+    return this.request(`/guests/${guestId}/portal-registration`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
   }
 
   /** Solicita e-mail com link para criar/redefinir senha do portal (público). */

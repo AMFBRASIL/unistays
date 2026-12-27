@@ -70,7 +70,7 @@ import { PoliciesModal } from "@/components/registrations/PoliciesModal";
 import { DocumentsModal } from "@/components/registrations/DocumentsModal";
 import { GeneralSettingsModal } from "@/components/registrations/GeneralSettingsModal";
 import { WebCheckinModal } from "@/components/registrations/WebCheckinModal";
-import { DayUseListModal } from "@/components/registrations/DayUseListModal";
+import { DayUseSettingsSheet } from "@/components/registrations/DayUseSettingsSheet";
 import { BookingEngineModal } from "@/components/registrations/BookingEngineModal";
 import { ChartOfAccountsModal } from "@/components/registrations/ChartOfAccountsModal";
 import { FinancialCategoryModal } from "@/components/registrations/FinancialCategoryModal";
@@ -277,8 +277,8 @@ const registrationCategories: RegistrationCategory[] = [
   {
     id: "dayuse-params",
     icon: CalendarCheck,
-    title: "Parametrização DayUse",
-    description: "Configurações do módulo DayUse",
+    title: "Parametrização Day Use",
+    description: "Pacotes, taxas, horários e cobrança do Day Use",
     count: 8,
     color: "text-sky-600",
     bgColor: "bg-sky-500/10",
@@ -865,7 +865,7 @@ export default function Registrations() {
       <DocumentsModal open={documentsModalOpen} onOpenChange={setDocumentsModalOpen} />
       <GeneralSettingsModal open={generalSettingsModalOpen} onOpenChange={setGeneralSettingsModalOpen} />
       <WebCheckinModal open={webCheckinModalOpen} onOpenChange={setWebCheckinModalOpen} />
-      <DayUseListModal open={dayUseListModalOpen} onOpenChange={setDayUseListModalOpen} />
+      <DayUseSettingsSheet open={dayUseListModalOpen} onOpenChange={setDayUseListModalOpen} />
       <BookingEngineModal open={bookingEngineModalOpen} onOpenChange={setBookingEngineModalOpen} />
       <ChartOfAccountsModal open={chartOfAccountsModalOpen} onOpenChange={setChartOfAccountsModalOpen} />
       <FinancialCategoryModal open={financialCategoryModalOpen} onOpenChange={setFinancialCategoryModalOpen} />
