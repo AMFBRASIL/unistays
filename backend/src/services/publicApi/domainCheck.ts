@@ -120,12 +120,14 @@ function certNames(cert: PeerCertificate | null) {
     .split(',')
     .map((s) => s.trim().replace(/^DNS:/, ''))
     .filter(Boolean);
-  const subject = cert.subject?.CN || null;
-  const issuerObj = cert.issuer;
+  const first = (value: unknown): string | null => {
+    const item = Array.isArray(value) ? value[0] : value;
+    return item ? String(item) : null;
+  };
   return {
-    subject,
+    subject: first(cert.subject?.CN),
     altNames,
-    issuer: issuerObj?.O || issuerObj?.CN || null,
+    issuer: first(cert.issuer?.O) || first(cert.issuer?.CN),
     validTo: cert.valid_to ? new Date(cert.valid_to).toISOString() : null,
   };
 }
