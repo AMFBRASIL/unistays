@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  BookOpenText,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -70,6 +71,7 @@ import { PermissionMatrix } from "./apiConfig/PermissionMatrix";
 import { ApiDocs } from "./apiConfig/ApiDocs";
 import { ApiConsole } from "./apiConfig/ApiConsole";
 import { ApiLogs } from "./apiConfig/ApiLogs";
+import { ApiManualDialog } from "./apiConfig/ApiManualDialog";
 import {
   CodeBlock,
   CopyButton,
@@ -235,6 +237,7 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
   const [keyFilter, setKeyFilter] = useState<"all" | "active" | "inactive">("all");
   const [consoleEndpoint, setConsoleEndpoint] = useState("auth.login");
   const [logsKeyId, setLogsKeyId] = useState<number | null>(null);
+  const [manual, setManual] = useState<{ keyId: number | null } | null>(null);
 
   const baseUrl = catalog?.baseUrl || stats?.baseUrl || DEFAULT_BASE_URL;
 
@@ -688,6 +691,19 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
             <code className="min-w-0 flex-1 truncate font-mono text-sm font-semibold text-zinc-900">{baseUrl}/</code>
             <DnsPill status={dnsStatus} />
             <CopyButton value={`${baseUrl}/`} label="URL base copiada" />
+            {!isEditor && catalog ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 shrink-0 gap-1.5 border-zinc-300 px-2.5 text-xs font-medium sm:px-3"
+                onClick={() => setManual({ keyId: null })}
+                title="Gerar manual de integração dos endpoints"
+              >
+                <BookOpenText className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Manual</span>
+              </Button>
+            ) : null}
             {!isEditor ? (
               <Button
                 type="button"
@@ -799,6 +815,7 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
                         setLogsKeyId(key.id);
                         setView("logs");
                       }}
+                      onManual={() => setManual({ keyId: key.id })}
                     />
                   ))}
                 </div>
@@ -816,6 +833,7 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
                 setConsoleEndpoint(id);
                 setView("console");
               }}
+              onManual={() => setManual({ keyId: null })}
             />
           ) : null}
 
@@ -860,6 +878,18 @@ export function APIConfigModal({ open, onOpenChange }: APIConfigModalProps) {
           {view === "secret" && secret ? <SecretView secret={secret} baseUrl={baseUrl} /> : null}
         </div>
       </LateralSheet>
+
+      {catalog ? (
+        <ApiManualDialog
+          open={!!manual}
+          onOpenChange={(value) => !value && setManual(null)}
+          catalog={catalog}
+          baseUrl={baseUrl}
+          keys={keys}
+          properties={properties}
+          initialKeyId={manual?.keyId ?? null}
+        />
+      ) : null}
 
       <AlertDialog open={!!confirm} onOpenChange={(value) => !value && !confirming && setConfirm(null)}>
         <AlertDialogContent>
@@ -1392,6 +1422,7 @@ function KeyCard({
   onRotate,
   onDelete,
   onLogs,
+  onManual,
 }: {
   apiKey: ApiKeyItem;
   totalEndpoints: number;
@@ -1402,6 +1433,7 @@ function KeyCard({
   onRotate: () => void;
   onDelete: () => void;
   onLogs: () => void;
+  onManual: () => void;
 }) {
   const state = keyState(apiKey);
   const [secret, setSecret] = useState<string | null>(null);
@@ -1569,6 +1601,9 @@ function KeyCard({
         </Button>
         <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={onLogs}>
           <ListChecks className="h-3.5 w-3.5" /> Logs
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={onManual}>
+          <BookOpenText className="h-3.5 w-3.5" /> Manual
         </Button>
         <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={onRotate}>
           <RotateCw className="h-3.5 w-3.5" /> Rotacionar

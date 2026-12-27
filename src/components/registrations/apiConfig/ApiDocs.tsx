@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, KeyRound, Lock, Search, ShieldCheck, TerminalSquare } from "lucide-react";
+import { BookOpenText, ChevronDown, KeyRound, Lock, Search, ShieldCheck, TerminalSquare } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -31,10 +31,12 @@ export function ApiDocs({
   catalog,
   baseUrl,
   onTry,
+  onManual,
 }: {
   catalog: PublicApiCatalog;
   baseUrl: string;
   onTry: (endpointId: string) => void;
+  onManual?: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [module, setModule] = useState<string>("all");
@@ -51,6 +53,22 @@ export function ApiDocs({
 
   return (
     <div className="space-y-5">
+      {onManual ? (
+        <div className="flex flex-col gap-3 rounded-2xl bg-zinc-900 p-4 text-white sm:flex-row sm:items-center">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
+            <BookOpenText className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Manual de integração para o app</p>
+            <p className="text-xs text-zinc-300">
+              Autenticação, todos os endpoints, exemplos, erros e a chave de acesso em PDF, Markdown ou OpenAPI.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1.5" onClick={onManual}>
+            <BookOpenText className="h-3.5 w-3.5" /> Gerar manual
+          </Button>
+        </div>
+      ) : null}
       <div className="grid gap-3 lg:grid-cols-3">
         <InfoCard
           icon={KeyRound}
