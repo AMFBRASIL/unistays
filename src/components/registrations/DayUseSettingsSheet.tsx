@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  AlertTriangle,
   Baby,
   Building2,
   CalendarCheck,
@@ -19,6 +20,7 @@ import {
   Percent,
   Plus,
   Receipt,
+  RefreshCw,
   Save,
   ShieldCheck,
   Sparkles,
@@ -311,6 +313,7 @@ export function DayUseSettingsSheet({ open, onOpenChange }: DayUseSettingsSheetP
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [config, setConfig] = useState<DayUseConfig | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [dirty, setDirty] = useState(false);
 
@@ -332,10 +335,13 @@ export function DayUseSettingsSheet({ open, onOpenChange }: DayUseSettingsSheetP
 
   const load = useCallback(async (id: number) => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.getDayUseConfig(id);
       if (!res.success || !res.data) {
-        toast.error(res.error?.message || "Não foi possível carregar o Day Use");
+        const message = res.error?.message || "Não foi possível carregar o Day Use";
+        setLoadError(message);
+        toast.error(message);
         return;
       }
       setConfig(res.data);
@@ -1397,7 +1403,19 @@ export function DayUseSettingsSheet({ open, onOpenChange }: DayUseSettingsSheetP
             <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
               <div className="space-y-3">
                 <Field label="Pacote">
-                  <Select value={sim.packageId ? String(sim.packageId) : ""} onValueChange={(v) => setSim({ ...sim, packageId: Number(v) })}>
+                  <Select
+                    value={sim.packageId ? String(sim.packageId) : ""}
+                    onValueChange={(v) => {
+                      const pkg = simPackages.find((p) => p.id === Number(v));
+                      const people = sim.adults + sim.children;
+                      let adults = sim.adults;
+                      if (pkg && people < pkg.minPeople) adults += pkg.minPeople - people;
+                      if (pkg?.maxPeople && adults + sim.children > pkg.maxPeople) {
+                        adults = Math.max(1, pkg.maxPeople - sim.children);
+                      }
+                      setSim({ ...sim, packageId: Number(v), adults });
+                    }}
+                  >
                     <SelectTrigger className="h-11">
                       <SelectValue placeholder="Escolha" />
                     </SelectTrigger>
@@ -1490,6 +1508,23 @@ export function DayUseSettingsSheet({ open, onOpenChange }: DayUseSettingsSheetP
   };
 
   const renderStep = () => {
+    if (!loading && loadError) {
+      return (
+        <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-20 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <p className="font-semibold text-slate-900">Não foi possível carregar o Day Use</p>
+          <p className="text-sm text-slate-500">{loadError}</p>
+          {/não encontrada/i.test(loadError) ? (
+            <p className="text-xs text-slate-500">O servidor ainda está na versão anterior. Refaça o deploy do backend.</p>
+          ) : null}
+          <Button variant="outline" onClick={() => propertyId && void load(propertyId)}>
+            <RefreshCw className="mr-2 h-4 w-4" /> Tentar novamente
+          </Button>
+        </div>
+      );
+    }
     if (loading || !form) {
       return (
         <div className="flex items-center justify-center gap-2 py-24 text-slate-500">

@@ -656,6 +656,7 @@ export class GuestController {
           nights: res.nights,
           reservationNumber: res.reservationNumber,
           confirmationCode: res.confirmationCode,
+          propertyId: res.propertyId ?? res.unit?.propertyId ?? null,
           propertyName: res.property?.name || res.unit?.property?.name || null,
           room: res.unit?.name || res.unit?.roomType?.name || 'Quarto não atribuído',
           roomType: res.unit?.roomType?.name || 'Standard',

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  type DayUsePackage,
   type DayUsePublicOffer,
   type DayUseQuote,
   type DayUseSignupResult,
@@ -422,6 +423,27 @@ function ProcessingModal({ email, dayUse }: { email: string; dayUse: boolean }) 
   );
 }
 
+function packagePeopleLimits(pkg: DayUsePackage | undefined, maxPerBooking: number) {
+  const max = Math.max(1, Math.min(maxPerBooking, pkg?.maxPeople ?? maxPerBooking));
+  return { min: Math.min(Math.max(1, pkg?.minPeople ?? 1), max), max };
+}
+
+function packageFits(pkg: DayUsePackage, people: number, maxPerBooking: number) {
+  const { min, max } = packagePeopleLimits(pkg, maxPerBooking);
+  return people >= min && people <= max;
+}
+
+/** Ajusta adultos e crianças ao mínimo e máximo de pessoas do pacote (sobra sai primeiro das crianças). */
+function fitPartyToPackage(pkg: DayUsePackage | undefined, adults: number, children: number, maxPerBooking: number) {
+  const { min, max } = packagePeopleLimits(pkg, maxPerBooking);
+  let a = Math.max(1, adults);
+  let c = Math.max(0, children);
+  if (a + c > max) c = Math.max(0, max - a);
+  if (a + c > max) a = Math.max(1, max - c);
+  if (a + c < min) a = min - c;
+  return { adults: a, children: c };
+}
+
 function Counter({
   label,
   hint,
@@ -526,6 +548,16 @@ export default function GuestPortalRegister() {
       .catch(() => setOffer(null))
       .finally(() => setOfferLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (form.stayType !== "day_use" || !offer?.settings) return;
+    const pkg = offer.packages.find((p) => p.id === form.dayUsePackageId);
+    if (!pkg) return;
+    const fit = fitPartyToPackage(pkg, form.dayUseAdults, form.dayUseChildren, offer.settings.maxGuestsPerBooking);
+    if (fit.adults !== form.dayUseAdults || fit.children !== form.dayUseChildren) {
+      setForm((prev) => ({ ...prev, dayUseAdults: fit.adults, dayUseChildren: fit.children }));
+    }
+  }, [form.stayType, form.dayUsePackageId, form.dayUseAdults, form.dayUseChildren, offer]);
 
   const quoteKey = `${form.stayType}|${form.dayUseDate}|${form.dayUsePackageId}|${form.dayUseAdults}|${form.dayUseChildren}|${form.dayUseFeeIds.join(",")}`;
   useEffect(() => {
@@ -951,14 +983,18 @@ export default function GuestPortalRegister() {
       set("stayType", type);
       return;
     }
-    setForm((prev) => ({
-      ...prev,
-      stayType: "day_use",
-      dayUseDate: prev.dayUseDate || dateChips[0]?.iso || "",
-      dayUsePackageId:
-        prev.dayUsePackageId ||
-        (offer.packages.length === 1 ? offer.packages[0].id : offer.packages.find((p) => p.highlight)?.id || 0),
-    }));
+    setForm((prev) => {
+      const people = prev.dayUseAdults + prev.dayUseChildren;
+      const ordered = [...offer.packages.filter((p) => p.highlight), ...offer.packages.filter((p) => !p.highlight)];
+      const fallback =
+        ordered.find((p) => packageFits(p, people, offer.settings.maxGuestsPerBooking))?.id || ordered[0]?.id || 0;
+      return {
+        ...prev,
+        stayType: "day_use",
+        dayUseDate: prev.dayUseDate || dateChips[0]?.iso || "",
+        dayUsePackageId: offer.packages.some((p) => p.id === prev.dayUsePackageId) ? prev.dayUsePackageId : fallback,
+      };
+    });
   };
 
   const cancellationText = (() => {
@@ -974,6 +1010,8 @@ export default function GuestPortalRegister() {
     const s = offer?.settings;
     const optionalFees = offer?.fees.filter((f) => !f.isRequired) ?? [];
     const selectedPackage = offer?.packages.find((p) => p.id === form.dayUsePackageId);
+    const featuredPackageId = offer?.packages.find((p) => p.highlight)?.id;
+    const people = packagePeopleLimits(selectedPackage, s?.maxGuestsPerBooking ?? 10);
     const visitWeekday = form.dayUseDate ? new Date(`${form.dayUseDate}T12:00:00`).getDay() : -1;
     const weekendVisit = visitWeekday === 0 || visitWeekday === 6;
     return (
@@ -1122,13 +1160,20 @@ export default function GuestPortalRegister() {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="font-semibold text-slate-900">{p.name}</p>
-                            {p.highlight ? (
+                            {p.id === featuredPackageId && offer.packages.length > 1 ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                                 <Star className="h-3 w-3" /> Mais procurado
                               </span>
                             ) : null}
                           </div>
-                          {p.description ? <p className="mt-1 text-sm text-slate-600">{p.description}</p> : null}
+                          {p.description && p.description.trim().toLowerCase() !== p.name.trim().toLowerCase() ? (
+                            <p className="mt-1 text-sm text-slate-600">{p.description}</p>
+                          ) : null}
+                          {p.minPeople > 1 ? (
+                            <p className="mt-1 text-xs font-medium text-slate-500">
+                              {p.maxPeople ? `De ${p.minPeople} a ${p.maxPeople} pessoas` : `Mínimo de ${p.minPeople} pessoas`}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-lg font-bold text-teal-800">{brl(adultPrice)}</p>
@@ -1171,18 +1216,24 @@ export default function GuestPortalRegister() {
                 label="Adultos"
                 hint={`A partir de ${s.childAgeMax + 1} anos`}
                 value={form.dayUseAdults}
-                min={1}
-                max={s.maxGuestsPerBooking - form.dayUseChildren}
+                min={Math.max(1, people.min - form.dayUseChildren)}
+                max={people.max - form.dayUseChildren}
                 onChange={(v) => set("dayUseAdults", v)}
               />
               <Counter
                 label="Crianças"
                 hint={`De ${s.childAgeMin} a ${s.childAgeMax} anos`}
                 value={form.dayUseChildren}
-                min={0}
-                max={s.maxGuestsPerBooking - form.dayUseAdults}
+                min={Math.max(0, people.min - form.dayUseAdults)}
+                max={people.max - form.dayUseAdults}
                 onChange={(v) => set("dayUseChildren", v)}
               />
+              {selectedPackage && (people.min > 1 || selectedPackage.maxPeople) ? (
+                <p className="text-xs text-slate-500">
+                  {selectedPackage.name}:{" "}
+                  {people.min > 1 ? `de ${people.min} a ${people.max} pessoas` : `até ${people.max} pessoas`} por reserva.
+                </p>
+              ) : null}
               {s.childAgeMin > 0 ? (
                 <p className="text-xs text-slate-500">Crianças com menos de {s.childAgeMin} anos não pagam e não precisam ser informadas.</p>
               ) : null}

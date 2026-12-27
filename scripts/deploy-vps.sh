@@ -19,6 +19,8 @@ fail() {
   exit 1
 }
 
+trap 'log "ERRO: deploy interrompido na linha $LINENO (comando: $BASH_COMMAND) — a API continua na versão anterior"' ERR
+
 log "========== Início do deploy =========="
 log "Projeto: $PROJECT_DIR | Branch: $GIT_BRANCH | PM2: $PM2_NAME"
 
@@ -111,11 +113,17 @@ fi
 # ---------------------------------------------------------------------------
 # Verificação rápida
 # ---------------------------------------------------------------------------
-sleep 2
-if curl -sf "http://127.0.0.1:3020/health" >/dev/null; then
-  log "Health check OK: http://127.0.0.1:3020/health"
-else
+sleep 3
+HEALTH="$(curl -sf "http://127.0.0.1:3020/health" || true)"
+if [[ -z "$HEALTH" ]]; then
   log "AVISO: health check falhou — veja: pm2 logs $PM2_NAME --lines 30"
+else
+  UPTIME="$(echo "$HEALTH" | grep -o '"uptime":[0-9]*' | cut -d: -f2 || true)"
+  if [[ -n "$UPTIME" && "$UPTIME" -gt 120 ]]; then
+    log "AVISO: a API da porta 3020 está no ar há ${UPTIME}s, então não foi reiniciada. Outro processo ocupa a porta: veja 'pm2 list' e 'ss -ltnp | grep 3020'"
+  else
+    log "Health check OK: API reiniciada há ${UPTIME:-?}s"
+  fi
 fi
 
 log "========== Deploy concluído =========="
