@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -122,7 +122,8 @@ export const webCheckinUpload = multer({
   },
 });
 
-const guestRegistrationMulter = multer({
+// Tipado como RequestHandler do express: no VPS o multer resolve outra cópia de @types/express-serve-static-core.
+const guestRegistrationMulter: RequestHandler = multer({
   storage,
   fileFilter: ((_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
     if (['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.mimetype)) {
@@ -137,7 +138,7 @@ const guestRegistrationMulter = multer({
   { name: 'documentBack', maxCount: 1 },
   { name: 'selfie', maxCount: 1 },
   { name: 'signature', maxCount: 1 },
-]);
+]) as unknown as RequestHandler;
 
 /** Cadastro do portal do hóspede: frente/verso do documento + selfie, com erros do multer em português. */
 export const guestRegistrationUpload = (req: Request, res: Response, next: NextFunction) => {
