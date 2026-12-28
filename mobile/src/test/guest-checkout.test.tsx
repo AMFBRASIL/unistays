@@ -78,7 +78,7 @@ describe('Entrega e pagamento', () => {
 
 describe('Conversão dos dados da API', () => {
  it('converte o produto do cardápio público', () => {
-  expect(mapProduct({ id: 3, name: 'Coca-Cola', description: null, price: 7, image: null, categoryName: 'Bebidas', isFeatured: true, stockQuantity: 4, trackInventory: true })).toMatchObject({ id: '3', category: 'Bebidas', stock: 4, featured: true, image: '' });
+  expect(mapProduct({ id: 3, name: 'Coca-Cola', description: null, price: 7, image: null, categoryName: 'Bebidas', isFeatured: true, isPromotion: true, stockQuantity: 4, trackInventory: true })).toMatchObject({ id: '3', category: 'Bebidas', stock: 4, featured: true, promotion: true, image: '' });
  });
  it('mantém etapa, pagamento e itens do pedido', () => {
   const order = mapOrder(apiOrder);
@@ -89,5 +89,6 @@ describe('Conversão dos dados da API', () => {
   expect(paymentStateLabel(mapOrder({ ...apiOrder, status: 'pending_payment', stage: 0 }))).toBe('Aguardando pagamento');
   expect(paymentStateLabel(mapOrder({ ...apiOrder, status: 'awaiting_proof', stage: 0 }))).toBe('Comprovante em análise');
   expect(paymentStateLabel(mapOrder({ ...apiOrder, chargeType: 'room', payment: 'Conta da hospedagem' }))).toBe('Lançado na conta');
+  expect(paymentStateLabel(mapOrder({ ...apiOrder, status: 'cancelled', cancelled: true, stage: 0 }))).toBe('Cancelado');
  });
 });

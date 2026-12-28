@@ -1,5 +1,5 @@
 export const branding = { name: 'Ibiunature Aqua' };
-export interface Product { id: string; name: string; description: string; price: number; category: string; image: string; stock?: number; trackInventory?: boolean; featured?: boolean }
+export interface Product { id: string; name: string; description: string; price: number; category: string; image: string; stock?: number; trackInventory?: boolean; featured?: boolean; promotion?: boolean }
 export interface CartItem { product: Product; quantity: number; notes: string; extra: boolean; preparation?: string }
 export type OrderOwner = 'guest'|'visitor'|'manager';
 export interface GuestOrder {
@@ -18,7 +18,7 @@ export const orderStatuses = ['Pedido recebido','Pedido aceito','Em preparo','Pr
 export function isStayCharge(order:GuestOrder) { return !order.cancelled&&order.payment==='Conta da hospedagem'; }
 export function stayBalance(orders:GuestOrder[]) { return Math.round(orders.filter(isStayCharge).reduce((sum,order)=>sum+order.total,0)*100)/100; }
 export function paymentStateLabel(order: GuestOrder) {
- if (order.cancelled&&order.paymentState!=='confirmed') return 'Cancelado';
+ if (order.cancelled) return 'Cancelado';
  if (order.payment==='Conta da hospedagem') return 'Lançado na conta';
  if (order.paymentState==='pending') return 'Aguardando pagamento';
  if (order.paymentState==='awaiting') return order.payment==='Cartão' ? 'Pagamento na entrega' : 'Comprovante em análise';

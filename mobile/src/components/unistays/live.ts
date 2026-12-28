@@ -39,7 +39,7 @@ export interface ApiContext { property: ApiProperty; unit: { id: number; number:
 export interface ApiSummary { date: string; units: number; occupied: number; occupancy: number; occupancyChange: number; arrivals: number; departures: number; activeReservations: number; guests: number }
 export interface ApiFinance { month: string; revenue: number; received: number; pending: number; previous: number; growth: number | null; recent: Array<{ id: number; name: string; description: string; method: string | null; amount: number; date: string }>; charges: ApiOrder[] }
 export interface ApiReports { from: string; to: string; revenue: number; growth: number | null; occupancy: number; roomNights: number; adr: number; revpar: number; lodging: number; consumption: number; daily: Array<{ date: string; occupancy: number }>; channels: Array<{ channel: string; percent: number }> }
-export interface ApiMenuProduct { id: number; name: string; description: string | null; price: number; image: string | null; categoryName: string | null; isFeatured: boolean; stockQuantity: number; trackInventory: boolean }
+export interface ApiMenuProduct { id: number; name: string; description: string | null; price: number; image: string | null; categoryName: string | null; isFeatured: boolean; isPromotion?: boolean; stockQuantity: number; trackInventory: boolean }
 export interface DayUsePackage { id: number; name: string; description: string | null; includes: string[]; pricingType: 'per_person' | 'per_group'; priceAdult: number; priceChild: number; weekendPriceAdult: number | null; weekendPriceChild: number | null; groupSize: number | null; minPeople: number; maxPeople: number | null; startTime: string | null; endTime: string | null; highlight: boolean }
 export interface DayUseFee { id: number; name: string; description: string | null; chargeType: 'per_person' | 'per_booking' | 'percent'; amount: number; appliesTo: 'all' | 'adults'; isRequired: boolean }
 export interface DayUseOffer {
@@ -50,7 +50,9 @@ export interface DayUseOffer {
 export interface DayUseQuote { packageId: number; packageName: string; visitDate: string; startTime: string; endTime: string; adults: number; children: number; lines: Array<{ kind: 'package' | 'fee'; label: string; detail: string | null; quantity: number; unitPrice: number; amount: number; feeId?: number; required?: boolean }>; subtotal: number; feesTotal: number; total: number; paymentMode: 'pix_on_signup' | 'on_arrival' }
 export interface DayUseSignup { booking: { uuid: string; bookingNumber: string; packageName: string; visitDate: string; adults: number; children: number; total: number; status: 'pending_payment' | 'paid' | 'pay_on_arrival' | 'cancelled' }; pix: { provider: 'efi' | 'static'; brCode: string; qrCodeDataUrl: string; amount: number; expiresAt: string | null } | null; pixError: string | null }
 export interface RegistrationContractDoc { version: string; title: string; subtitle: string; parentsNotice: string; keyRules: string[]; clauses: Array<{ id: string; title: string; body: string }>; declaration: string; copyEmail: string }
-export interface ApiMenu { property: { id: number; name: string; slug: string }; categories: Array<{ id: number | null; name: string; count: number }>; products: ApiMenuProduct[]; pixAvailable: boolean }
+export interface GuestCheckoutMethod { id: number; name: string; code: string | null; type: string; mode?: 'immediate' | 'static' | 'manual' }
+export interface ApiMenuPaymentOptions { provider: string | null; integrationName: string | null; pixAvailable: boolean; pixMode?: 'immediate' | 'static' | null; guestCheckoutAvailable?: boolean; guestCheckoutMethods?: GuestCheckoutMethod[] }
+export interface ApiMenu { property: { id: number; name: string; slug: string }; categories: Array<{ id: number | null; name: string; count: number }>; products: ApiMenuProduct[]; pixAvailable: boolean; paymentOptions?: ApiMenuPaymentOptions }
 
 // ---------------------------------------------------------------------------
 // Conversões para os tipos das telas
@@ -88,7 +90,7 @@ export function productImage(src: string | null | undefined, size: 'thumb' | 'pr
 export function mapProduct(p: ApiMenuProduct): Product {
  return {
   id: String(p.id), name: p.name, description: p.description || '', price: Number(p.price) || 0, category: p.categoryName || 'Outros',
-  image: productImage(p.image), stock: Number(p.stockQuantity) || 0, trackInventory: p.trackInventory, featured: p.isFeatured,
+  image: productImage(p.image), stock: Number(p.stockQuantity) || 0, trackInventory: p.trackInventory, featured: !!p.isFeatured, promotion: !!p.isPromotion,
  };
 }
 

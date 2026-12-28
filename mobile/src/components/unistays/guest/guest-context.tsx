@@ -7,7 +7,7 @@ import { checkoutSchema, customerNameSchema, productLimit, productQuantity, chan
 export interface PlacedOrder { uuid:string; orderNumber:string; status:string; total:number; location:string; payment:string; pix:{provider:string;brCode:string;qrCodeDataUrl:string}|null }
 export interface RequestExtras { serviceId?:number|undefined; quantity?:number|undefined; preferredTime?:string|undefined; photo?:File|null|undefined }
 interface GuestState {
- cart: CartItem[]; orders: GuestOrder[]; requests: ServiceRequest[]; menu: Product[]; categories: string[]; menuLoading: boolean; menuError: string; pixAvailable: boolean;
+ cart: CartItem[]; orders: GuestOrder[]; requests: ServiceRequest[]; menu: Product[]; categories: string[]; menuLoading: boolean; menuError: string; pixAvailable: boolean; checkoutMethods: Array<{ id: number; name: string; type: string; mode?: 'immediate' | 'static' | 'manual' }>; paymentIntegrationName: string;
  add: (item: CartItem) => void; update: (index:number,delta:number) => void; clearCart: () => void;
  customerName: string; setCustomerName: (name:string) => void; changeProduct: (id:string,delta:number) => void;
  placeOrder: (location:string,payment:string) => Promise<PlacedOrder>; completeOrder: () => void;
@@ -25,7 +25,7 @@ export function GuestProvider({children}:{children:ReactNode}) {
  const submitting=useRef(false);
  const menuQuery=useQuery({queryKey:['menu',propertyId??0],queryFn:()=>appApi.menu(propertyId??0),enabled:guestSide&&!!propertyId,staleTime:60_000,refetchInterval:120_000});
  const menu=useMemo(()=>(menuQuery.data?.products??[]).map(mapProduct),[menuQuery.data]);
- const categories=useMemo(()=>['Destaques',...(menuQuery.data?.categories??[]).map(category=>category.name).filter((value,index,list)=>value&&list.indexOf(value)===index)],[menuQuery.data]);
+ const categories=useMemo(()=>{const names=(menuQuery.data?.categories??[]).map(category=>category.name).filter((value,index,list)=>value&&list.indexOf(value)===index);const products=menuQuery.data?.products??[];return ['Todos',...(products.some(product=>product.isPromotion)?['Promoções']:[]),...(products.some(product=>product.isFeatured)?['Destaques']:[]),...names];},[menuQuery.data]);
  const setCustomerName=(value:string)=>{const parsed=customerNameSchema.safeParse(value);if(parsed.success)saveCustomerName(parsed.data)};
  const orders=guestSide?allOrders:[];
  const requests=guestSide?allRequests:[];
@@ -66,7 +66,9 @@ export function GuestProvider({children}:{children:ReactNode}) {
   if(customerName)form.append('requesterName',customerName);if(extras.photo)form.append('photo',extras.photo);
   await appApi.createRequest(form);await refresh(['app','requests']);
  };
- const value:GuestState={cart,orders,requests,menu,categories,menuLoading:menuQuery.isLoading,menuError:menuQuery.error instanceof Error?menuQuery.error.message:'',pixAvailable:menuQuery.data?.pixAvailable!==false,customerName,setCustomerName,changeProduct,add,update,clearCart,placeOrder,completeOrder,request,repeat,cancelOrder};
+ const listedMethods=menuQuery.data?.paymentOptions?.guestCheckoutMethods;
+ const checkoutMethods=(listedMethods??(menuQuery.data?.pixAvailable?[{id:0,name:'PIX',type:'pix'}]:[])).filter(method=>method.type==='pix');
+ const value:GuestState={cart,orders,requests,menu,categories,menuLoading:menuQuery.isLoading,menuError:menuQuery.error instanceof Error?menuQuery.error.message:'',pixAvailable:checkoutMethods.length>0,checkoutMethods,paymentIntegrationName:menuQuery.data?.paymentOptions?.integrationName??'',customerName,setCustomerName,changeProduct,add,update,clearCart,placeOrder,completeOrder,request,repeat,cancelOrder};
  return <Context.Provider value={value}>{children}</Context.Provider>
 }
 export function useGuest(){const value=useContext(Context);if(!value)throw new Error('GuestProvider ausente');return value}
