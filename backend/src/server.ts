@@ -331,6 +331,8 @@ app.use(`/api/${env.API_VERSION}/contract-templates`, contractTemplateRoutes);
 app.use(`/api/${env.API_VERSION}/property-bank-accounts`, propertyBankAccountRoutes);
 import discountAuthorizationRoutes from '@/routes/discountAuthorization.routes';
 app.use(`/api/${env.API_VERSION}/discount-authorization`, discountAuthorizationRoutes);
+import guestServicesRoutes from '@/routes/guestServices.routes';
+app.use(`/api/${env.API_VERSION}/guest-services`, guestServicesRoutes);
 
 /** Em produção, serve o build do React quando o Nginx encaminha tudo para o Node (aaPanel). */
 function registerFrontendStatic(app: express.Application): void {

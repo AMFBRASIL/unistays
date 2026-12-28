@@ -16,6 +16,10 @@ export interface ApiRequest {
  category: string; description: string; location: string; quantity: number | null; preferredTime: string | null; photoUrl: string | null; status: number; cancelled: boolean;
  priority: string; responsible: string | null; createdAt: string;
 }
+export interface ApiGuestService {
+ id: number; name: string; description: string; icon: string; audience: 'all' | 'guest'; askQuantity: boolean; maxQuantity: number; askTime: boolean; askPhoto: boolean; requireDescription: boolean;
+ descriptionPlaceholder: string | null; etaMinutes: number | null; availableDays: number[] | null; availableFrom: string | null; availableTo: string | null; availableNow: boolean;
+}
 export interface ApiMessage { id: number; sender: 'guest' | 'team'; text: string; authorName: string | null; createdAt: string }
 export interface ApiConversation { key: string; name: string; detail: string; visitor: boolean; guestId: number | null; reservationId: number | null; unread: number; lastMessage: ApiMessage | null }
 export interface ApiReview { id: number; propertyId: number; propertyName: string | null; reservationId: number | null; guestName: string; rating: number; category: string; comment: string; createdAt: string }
@@ -109,7 +113,7 @@ export function mapRequest(r: ApiRequest, property: string, owner?: OrderOwner):
  return {
   id: r.id, key: r.key, source: r.source, reservationId: r.reservationId != null ? String(r.reservationId) : null, owner: owner ?? (r.visitor ? 'visitor' : 'guest'),
   property, category: r.category, description: r.description, status: r.status, location: r.location || '—', time: formatTime(r.createdAt),
-  responsible: r.responsible || 'Equipe', priority: r.priority, requester: r.requesterName || undefined, photoUrl: r.photoUrl,
+  responsible: r.responsible || 'Equipe', priority: r.priority, requester: r.requesterName || undefined, photoUrl: r.photoUrl, quantity: r.quantity, preferredTime: r.preferredTime,
  };
 }
 
@@ -165,6 +169,7 @@ export const appApi = {
  context: (query: { propertyId?: number | undefined; unit?: string | undefined }) => apiRequest<ApiContext>('/app/context', { query, auth: false }),
  me: () => apiRequest<ApiMe>('/app/me'),
  orders: () => apiRequest<{ orders: ApiOrder[] }>('/app/orders').then(r => r.orders),
+ services: (propertyId: number) => apiRequest<{ services: ApiGuestService[] }>('/app/services', { query: { propertyId }, auth: false }).then(r => r.services),
  requests: () => apiRequest<{ requests: ApiRequest[] }>('/app/requests').then(r => r.requests),
  createRequest: (form: FormData) => apiRequest<{ request: ApiRequest }>('/app/requests', { method: 'POST', body: form }).then(r => r.request),
  messages: (propertyId: number) => apiRequest<{ messages: ApiMessage[] }>('/app/messages', { query: { propertyId } }).then(r => r.messages),

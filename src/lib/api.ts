@@ -560,6 +560,38 @@ export interface DiscountAuthValidateInput {
   context?: string;
 }
 
+/** Serviço que o hóspede solicita pelo app (Cadastros → Serviços do Hóspede) */
+export interface GuestServiceInput {
+  name: string;
+  description: string;
+  icon: string;
+  department: string;
+  priority: 'normal' | 'high';
+  /** null = todos os empreendimentos */
+  propertyIds: number[] | null;
+  audience: 'all' | 'guest';
+  askQuantity: boolean;
+  maxQuantity: number;
+  askTime: boolean;
+  askPhoto: boolean;
+  requireDescription: boolean;
+  descriptionPlaceholder: string | null;
+  etaMinutes: number | null;
+  /** 0 = domingo … 6 = sábado; null = todos os dias */
+  availableDays: number[] | null;
+  availableFrom: string | null;
+  availableTo: string | null;
+  isActive: boolean;
+}
+
+export interface GuestService extends GuestServiceInput {
+  id: number;
+  sortOrder: number;
+  updatedAt: string | null;
+  /** Últimos 30 dias; vem apenas na listagem */
+  stats?: { total: number; open: number; avgResolutionMinutes: number | null; lastRequestAt: string | null };
+}
+
 /** Item do histórico de pontos de fidelidade do hóspede */
 export interface GuestLoyaltyHistoryItem {
   id: number;
@@ -739,6 +771,30 @@ class ApiClient {
     if (params.limit) qs.set('limit', String(params.limit));
     const suffix = qs.toString() ? `?${qs}` : '';
     return this.request<DiscountAuthLog[]>(`/discount-authorization/logs${suffix}`);
+  }
+
+  async getGuestServices(): Promise<ApiResponse<{ services: GuestService[] }>> {
+    return this.request('/guest-services');
+  }
+
+  async createGuestService(input: GuestServiceInput): Promise<ApiResponse<{ service: GuestService }>> {
+    return this.request('/guest-services', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  async updateGuestService(id: number, input: GuestServiceInput): Promise<ApiResponse<{ service: GuestService }>> {
+    return this.request(`/guest-services/${id}`, { method: 'PUT', body: JSON.stringify(input) });
+  }
+
+  async setGuestServiceActive(id: number, active: boolean): Promise<ApiResponse<{ service: GuestService }>> {
+    return this.request(`/guest-services/${id}/active`, { method: 'PATCH', body: JSON.stringify({ active }) });
+  }
+
+  async reorderGuestServices(ids: number[]): Promise<ApiResponse<{ reordered: boolean }>> {
+    return this.request('/guest-services/reorder', { method: 'PUT', body: JSON.stringify({ ids }) });
+  }
+
+  async deleteGuestService(id: number): Promise<ApiResponse<{ removed: boolean }>> {
+    return this.request(`/guest-services/${id}`, { method: 'DELETE' });
   }
 
   async register(data: {

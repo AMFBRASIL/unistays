@@ -22,6 +22,7 @@ const writeLimiter = rateLimit({
 });
 
 router.get('/context', controller.context);
+router.get('/services', controller.listServices);
 
 router.use('/staff', authenticate, controller.ensureStaff);
 router.get('/staff/properties', controller.staffProperties);

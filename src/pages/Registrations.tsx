@@ -48,6 +48,7 @@ import {
   FileSignature,
   Zap,
   KeyRound,
+  ConciergeBell,
 } from "lucide-react";
 import { SMTPConfigModal } from "@/components/registrations/SMTPConfigModal";
 import { OAuthGoogleModal } from "@/components/registrations/OAuthGoogleModal";
@@ -91,6 +92,7 @@ import { SalesChannelsModal } from "@/components/registrations/BookingChannelsLi
 import { ContractsModal } from "@/components/registrations/ContractsModal";
 import { BankAccountsModal } from "@/components/registrations/BankAccountsModal";
 import { DiscountAuthorizationSheet } from "@/components/registrations/DiscountAuthorizationSheet";
+import { GuestServicesSheet } from "@/components/registrations/GuestServicesSheet";
 
 interface RegistrationCategory {
   id: string;
@@ -193,6 +195,15 @@ const registrationCategories: RegistrationCategory[] = [
     count: 15,
     color: "text-indigo-600",
     bgColor: "bg-indigo-500/10",
+  },
+  {
+    id: "guest-services",
+    icon: ConciergeBell,
+    title: "Serviços do Hóspede",
+    description: "O que o hóspede solicita pelo app: toalhas, limpeza, manutenção…",
+    count: 0,
+    color: "text-teal-600",
+    bgColor: "bg-teal-500/10",
   },
   {
     id: "meals",
@@ -530,10 +541,17 @@ export default function Registrations() {
     }
   }, []);
 
+  const updateGuestServicesCount = useCallback((count: number) => {
+    setCategories((prev) => prev.map((c) => (c.id === "guest-services" ? { ...c, count } : c)));
+  }, []);
+
   useEffect(() => {
     void refreshBookingChannelsCount();
     void refreshProductsCount();
-  }, [refreshBookingChannelsCount, refreshProductsCount]);
+    void api.getGuestServices().then((res) => {
+      if (res.success && Array.isArray(res.data?.services)) updateGuestServicesCount(res.data.services.length);
+    });
+  }, [refreshBookingChannelsCount, refreshProductsCount, updateGuestServicesCount]);
 
   // Modal states
   const [smtpModalOpen, setSmtpModalOpen] = useState(false);
@@ -578,6 +596,7 @@ export default function Registrations() {
   const [contractsModalOpen, setContractsModalOpen] = useState(false);
   const [bankAccountsModalOpen, setBankAccountsModalOpen] = useState(false);
   const [discountAuthOpen, setDiscountAuthOpen] = useState(false);
+  const [guestServicesOpen, setGuestServicesOpen] = useState(false);
 
   const filteredCategories = categories.filter((category) => {
     const matchesSearch = category.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -589,8 +608,8 @@ export default function Registrations() {
       accommodation: ["room-types", "rooms", "amenities", "policies"],
       financial: ["payment-integrations", "rate-plans", "promotions", "seasons", "chart-of-accounts", "financial-categories", "bank-accounts", "discount-authorization"],
       fiscal: ["invoice-params", "fiscal-params"],
-      services: ["extras", "meals", "parking", "suppliers", "equipment-categories", "equipments"],
-      web: ["webcheckin", "dayuse-params", "booking-engine-params"],
+      services: ["guest-services", "extras", "meals", "parking", "suppliers", "equipment-categories", "equipments"],
+      web: ["guest-services", "webcheckin", "dayuse-params", "booking-engine-params"],
       stock: ["stock-config", "stock-locations"],
       products: ["products", "products-mobile", "units", "product-categories", "product-config"],
       integrations: ["smtp-config", "oauth-google", "webhooks", "api", "connected-apps", "booking-channels", "payment-integrations"],
@@ -730,6 +749,9 @@ export default function Registrations() {
         break;
       case "discount-authorization":
         setDiscountAuthOpen(true);
+        break;
+      case "guest-services":
+        setGuestServicesOpen(true);
         break;
       default:
         // Handle other categories
@@ -918,6 +940,7 @@ export default function Registrations() {
       <ContractsModal open={contractsModalOpen} onOpenChange={setContractsModalOpen} />
       <BankAccountsModal open={bankAccountsModalOpen} onOpenChange={setBankAccountsModalOpen} />
       <DiscountAuthorizationSheet open={discountAuthOpen} onOpenChange={setDiscountAuthOpen} />
+      <GuestServicesSheet open={guestServicesOpen} onOpenChange={setGuestServicesOpen} onCountChange={updateGuestServicesCount} />
       <NewRegistrationModal open={newRegistrationModalOpen} onOpenChange={setNewRegistrationModalOpen} />
     </DashboardLayout>
   );

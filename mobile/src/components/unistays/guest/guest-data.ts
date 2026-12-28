@@ -7,7 +7,7 @@ export interface GuestOrder {
  paymentState?: 'confirmed'|'charged'|'pending'|'awaiting'; status: number; time: string; cancelled: boolean;
  uuid?: string; orderNumber?: string; rawStatus?: string; pixBrCode?: string | null; propertyId?: number; createdAt?: string;
 }
-export interface ServiceRequest { id: number; reservationId:string|null; owner: OrderOwner; property: string; category: string; description: string; status: number; location: string; time: string; responsible: string; priority: string; key?: string; source?: 'app'|'portal'; requester?: string | undefined; photoUrl?: string | null }
+export interface ServiceRequest { id: number; reservationId:string|null; owner: OrderOwner; property: string; category: string; description: string; status: number; location: string; time: string; responsible: string; priority: string; key?: string; source?: 'app'|'portal'; requester?: string | undefined; photoUrl?: string | null; quantity?: number | null; preferredTime?: string | null }
 export interface StayMessage { id:number; owner:OrderOwner; reservationId:string|null; property:string; sender:'guest'|'team'; text:string; time:string }
 export const money = (value: number) => value.toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
 export const itemTotal = (item: CartItem) => Math.round(item.product.price * item.quantity * 100) / 100;

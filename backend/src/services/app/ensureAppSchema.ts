@@ -1,5 +1,6 @@
 import { AppDataSource } from '@/config/database';
 import { ensureGuestOrderSchema } from '@/services/ensureGuestOrderSchema';
+import { createGuestServiceTables } from '@/services/guestServices/guestServiceSchema';
 
 let ensured: Promise<void> | null = null;
 
@@ -110,4 +111,6 @@ async function createTables(): Promise<void> {
       KEY idx_app_stay_terms_reservation (reservation_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  await createGuestServiceTables();
 }

@@ -5,7 +5,7 @@ import { useUnistays } from '../store';
 import { appApi, mapProduct } from '../live';
 import { checkoutSchema, customerNameSchema, productLimit, productQuantity, changeProductQuantity, validCheckoutCart, repeatOrderItems } from './checkout';
 export interface PlacedOrder { uuid:string; orderNumber:string; status:string; total:number; location:string; payment:string; pix:{provider:string;brCode:string;qrCodeDataUrl:string}|null }
-export interface RequestExtras { quantity?:number|undefined; preferredTime?:string|undefined; photo?:File|null|undefined }
+export interface RequestExtras { serviceId?:number|undefined; quantity?:number|undefined; preferredTime?:string|undefined; photo?:File|null|undefined }
 interface GuestState {
  cart: CartItem[]; orders: GuestOrder[]; requests: ServiceRequest[]; menu: Product[]; categories: string[]; menuLoading: boolean; menuError: string; pixAvailable: boolean;
  add: (item: CartItem) => void; update: (index:number,delta:number) => void; clearCart: () => void;
@@ -58,7 +58,7 @@ export function GuestProvider({children}:{children:ReactNode}) {
  const repeat=(order:GuestOrder)=>{if(order.owner!==owner||(order.propertyId&&order.propertyId!==propertyId))return false;const items=repeatOrderItems(order.items,menu);if(!items.length)return false;setCart(items);if(!customerName)setCustomerName(order.guest);return true};
  const request=async(category:string,description:string,location:string,extras:RequestExtras={})=>{
   const form=new FormData();form.append('category',category);form.append('description',description);form.append('location',location);
-  if(propertyId)form.append('propertyId',String(propertyId));if(extras.quantity)form.append('quantity',String(extras.quantity));if(extras.preferredTime)form.append('preferredTime',extras.preferredTime);
+  if(propertyId)form.append('propertyId',String(propertyId));if(extras.serviceId)form.append('serviceId',String(extras.serviceId));if(extras.quantity)form.append('quantity',String(extras.quantity));if(extras.preferredTime)form.append('preferredTime',extras.preferredTime);
   if(customerName)form.append('requesterName',customerName);if(extras.photo)form.append('photo',extras.photo);
   await appApi.createRequest(form);await refresh(['app','requests']);
  };

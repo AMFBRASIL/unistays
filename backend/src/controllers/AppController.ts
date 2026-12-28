@@ -8,6 +8,7 @@ import { AppError } from '@/middlewares/error.middleware';
 import type { AuthRequest } from '@/middlewares/auth.middleware';
 import { StorageService } from '@/services/StorageService';
 import { ensureAppSchema } from '@/services/app/ensureAppSchema';
+import { GuestServiceCatalog } from '@/services/guestServices/GuestServiceCatalog';
 import { GuestOrderController, sanitizeVisitorToken } from '@/controllers/GuestOrderController';
 
 type Actor =
@@ -480,6 +481,16 @@ export class AppController {
     }
   };
 
+  /** GET /app/services?propertyId= — serviços que o hóspede pode solicitar (Cadastros → Serviços do Hóspede). */
+  listServices = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const property = await resolveProperty({ propertyId: numberParam(req.query.propertyId), slug: text(req.query.slug, 80) });
+      res.json({ success: true, data: { services: await GuestServiceCatalog.listForApp(Number(property.id)) } });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   /** GET /app/requests */
   listRequests = async (req: AppRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -504,8 +515,9 @@ export class AppController {
       const location = text(req.body?.location, 120);
       const quantity = Math.min(99, Math.max(1, parseInt(String(req.body?.quantity || '1'), 10) || 1));
       const preferredTime = /^\d{2}:\d{2}$/.test(String(req.body?.preferredTime || '')) ? String(req.body.preferredTime) : null;
-      if (!category) throw new AppError('Escolha o serviço desejado.', 400);
-      if (!description) throw new AppError('Conte para a gente o que você precisa.', 400);
+      const serviceId = numberParam(req.body?.serviceId);
+      if (!serviceId && !category) throw new AppError('Escolha o serviço desejado.', 400);
+      if (!serviceId && !description) throw new AppError('Conte para a gente o que você precisa.', 400);
       if (!location) throw new AppError('Informe o local do atendimento.', 400);
 
       let propertyId = numberParam(req.body?.propertyId);
@@ -519,8 +531,15 @@ export class AppController {
       }
       const property = await resolveProperty({ propertyId });
 
+      // Sem serviceId = versão antiga do app ainda aberta no aparelho: mantém o fluxo por nome.
+      const service = serviceId ? await GuestServiceCatalog.assertRequestable(serviceId, Number(property.id), actor.kind === 'guest') : null;
+      if (service?.requireDescription && !description) throw new AppError('Conte para a gente o que você precisa.', 400);
+      if (service?.askQuantity && quantity > service.maxQuantity) {
+        throw new AppError(`Quantidade máxima para ${service.name}: ${service.maxQuantity}.`, 400);
+      }
+
       let photoUrl: string | null = null;
-      const photo = filesOf(req, 'photo')[0];
+      const photo = service && !service.askPhoto ? undefined : filesOf(req, 'photo')[0];
       if (photo) {
         const uploaded = await StorageService.uploadFile(photo, req, `app/requests/${property.id}`);
         photoUrl = uploaded.url;
@@ -530,8 +549,8 @@ export class AppController {
       await AppDataSource.query(
         `INSERT INTO app_requests (
            uuid, property_id, guest_id, reservation_id, visitor_token, requester_name,
-           category, description, location, quantity, preferred_time, photo_url, priority
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           category, description, location, quantity, preferred_time, photo_url, priority, service_id, department
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           uuid,
           property.id,
@@ -539,13 +558,15 @@ export class AppController {
           reservationId,
           actor.kind === 'visitor' ? actor.visitorToken : null,
           await this.actorName(actor, req.body?.requesterName),
-          category,
-          description,
+          service ? service.name : category,
+          description || 'Sem observações',
           location,
-          quantity,
-          preferredTime,
+          service && !service.askQuantity ? null : quantity,
+          service && !service.askTime ? null : preferredTime,
           photoUrl,
-          category === 'Manutenção' ? 'high' : 'normal',
+          service ? service.priority : category === 'Manutenção' ? 'high' : 'normal',
+          service?.id ?? null,
+          service?.department ?? null,
         ],
       );
       const rows = await AppDataSource.query(`SELECT * FROM app_requests WHERE uuid = ? LIMIT 1`, [uuid]);
