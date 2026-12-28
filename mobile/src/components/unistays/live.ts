@@ -7,7 +7,7 @@ import type { CartItem, GuestOrder, OrderOwner, Product, ServiceRequest, StayMes
 // ---------------------------------------------------------------------------
 export interface ApiOrderItem { productId: number; name: string; price: number; image: string | null; quantity: number; preparation: string | null; notes: string | null }
 export interface ApiOrder {
- id: number; uuid: string; orderNumber: string; status: string; stage: number; cancelled: boolean; chargeType: string; payment: string; paymentConfirmed: boolean;
+ id: number; uuid: string; orderNumber: string; status: string; stage: number; cancelled: boolean; cancelledBy?: string | null; cancelReason?: string | null; cancelMode?: 'self' | 'contact' | null; chargeType: string; payment: string; paymentConfirmed: boolean;
  total: number; guestName: string; guestId: number | null; propertyId: number; propertyName: string | null; reservationId: number | null; unitNumber: string | null;
  location: string; notes: string | null; visitor: boolean; items: ApiOrderItem[]; pixBrCode: string | null; createdAt: string; paidAt: string | null;
 }
@@ -105,7 +105,7 @@ export function mapOrder(o: ApiOrder, owner?: OrderOwner): GuestOrder {
   id: o.id, uuid: o.uuid, orderNumber: o.orderNumber, rawStatus: o.status, reservationId: o.reservationId != null ? String(o.reservationId) : null,
   owner: owner ?? (o.visitor ? 'visitor' : 'guest'), guest: o.guestName, property: o.propertyName || '', propertyId: o.propertyId, items: orderItems(o.items),
   total: o.total, location: o.location, payment: o.payment, paymentState, status: o.stage, time: formatTime(o.createdAt), cancelled: o.cancelled,
-  pixBrCode: o.pixBrCode, createdAt: o.createdAt,
+  pixBrCode: o.pixBrCode, createdAt: o.createdAt, cancelledBy: o.cancelledBy ?? null, cancelReason: o.cancelReason ?? null, cancelMode: o.cancelMode ?? null,
  };
 }
 
@@ -170,6 +170,7 @@ export const appApi = {
  me: () => apiRequest<ApiMe>('/app/me'),
  orders: () => apiRequest<{ orders: ApiOrder[] }>('/app/orders').then(r => r.orders),
  services: (propertyId: number) => apiRequest<{ services: ApiGuestService[] }>('/app/services', { query: { propertyId }, auth: false }).then(r => r.services),
+ cancelMyOrder: (uuid: string, reason: string) => apiRequest<{ order: ApiOrder }>(`/app/orders/${uuid}/cancel`, { method: 'POST', body: { reason } }).then(r => r.order),
  requests: () => apiRequest<{ requests: ApiRequest[] }>('/app/requests').then(r => r.requests),
  createRequest: (form: FormData) => apiRequest<{ request: ApiRequest }>('/app/requests', { method: 'POST', body: form }).then(r => r.request),
  messages: (propertyId: number) => apiRequest<{ messages: ApiMessage[] }>('/app/messages', { query: { propertyId } }).then(r => r.messages),

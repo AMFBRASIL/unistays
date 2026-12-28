@@ -9,7 +9,7 @@ import type { AuthRequest } from '@/middlewares/auth.middleware';
 import { StorageService } from '@/services/StorageService';
 import { ensureAppSchema } from '@/services/app/ensureAppSchema';
 import { GuestServiceCatalog } from '@/services/guestServices/GuestServiceCatalog';
-import { GuestOrderController, sanitizeVisitorToken } from '@/controllers/GuestOrderController';
+import { GuestOrderController, guestCancelMode, sanitizeVisitorToken } from '@/controllers/GuestOrderController';
 
 type Actor =
   | { kind: 'guest'; guestId: number; key: string }
@@ -125,6 +125,9 @@ function mapOrder(row: any) {
     status,
     stage: orderStage(status, row.app_stage != null ? Number(row.app_stage) : null),
     cancelled: status === 'cancelled',
+    cancelledBy: row.cancelled_by ? String(row.cancelled_by) : null,
+    cancelReason: row.cancel_reason ? String(row.cancel_reason) : null,
+    cancelMode: guestCancelMode(row),
     chargeType,
     payment: meta && (meta as any).payment ? String((meta as any).payment) : paymentLabel(chargeType),
     paymentConfirmed: ['paid', 'preparing', 'delivered'].includes(status),
@@ -476,6 +479,24 @@ export class AppController {
         [param],
       );
       res.json({ success: true, data: { orders: rows.map(mapOrder) } });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /** POST /app/orders/:uuid/cancel { reason? } — o próprio hóspede desiste do pedido. */
+  guestCancelOrder = async (req: AppRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const actor = req.appActor!;
+      const order = await this.loadOrder(String(req.params.uuid || ''));
+      const owns =
+        actor.kind === 'guest'
+          ? Number(order.guest_id) === actor.guestId
+          : !!order.app_visitor_token && String(order.app_visitor_token) === actor.visitorToken;
+      if (!owns) throw new AppError('Pedido não encontrado.', 404);
+      await orders.cancelByGuest(order, text(req.body?.reason, 200) || null);
+      const refreshed = await this.loadOrder(String(order.uuid));
+      res.json({ success: true, data: { order: mapOrder(refreshed) } });
     } catch (error) {
       next(error);
     }
@@ -1048,7 +1069,8 @@ export class AppController {
       const propertyId = numberParam(req.query.propertyId);
       const days = Math.min(30, Math.max(1, parseInt(String(req.query.days || '3'), 10) || 3));
       const params: unknown[] = [days];
-      let where = `go.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY) AND go.status <> 'pending_payment'`;
+      let where = `go.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY) AND go.status <> 'pending_payment'
+        AND NOT (go.status = 'cancelled' AND go.cancelled_by <=> 'guest' AND go.charge_type = 'pix')`;
       if (propertyId) {
         where += ' AND go.property_id = ?';
         params.push(propertyId);
@@ -1109,9 +1131,13 @@ export class AppController {
       const order = await this.loadOrder(String(req.params.uuid || ''));
       if (String(order.status) === 'cancelled') throw new AppError('Pedido já cancelado.', 400);
       if (String(order.status) === 'delivered') throw new AppError('Pedido entregue não pode ser cancelado.', 400);
-      await AppDataSource.query(`UPDATE guest_orders SET status = 'cancelled', updated_at = NOW() WHERE id = ?`, [order.id]);
+      await AppDataSource.query(
+        `UPDATE guest_orders SET status = 'cancelled', cancelled_by = 'staff', cancelled_at = NOW(), updated_at = NOW() WHERE id = ?`,
+        [order.id],
+      );
       order.status = 'cancelled';
       await orders.restoreStockForOrder(order);
+      await orders.voidRoomCharge(order);
       const refreshed = await this.loadOrder(String(order.uuid));
       res.json({ success: true, data: { order: mapOrder(refreshed) } });
     } catch (error) {

@@ -15,6 +15,10 @@ declare module 'sdk-node-apis-efi' {
       params: Record<string, unknown>,
       body: Record<string, unknown>
     ): Promise<Record<string, unknown>>;
+    pixUpdateCharge(
+      params: { txid: string },
+      body: Record<string, unknown>
+    ): Promise<Record<string, unknown>>;
     pixDetailCharge(
       params: { txid: string }
     ): Promise<Record<string, unknown>>;

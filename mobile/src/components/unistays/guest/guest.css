@@ -166,6 +166,14 @@
 .guest-theme .timeline-step.current{font-weight:650}
 .guest-theme .timeline-step small{margin-left:auto;font-size:9px}
 .guest-theme .order-card .secondary-button{margin-top:13px}
+.guest-theme .cancel-order-button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:42px;margin-top:8px;border:1px solid color-mix(in srgb,var(--destructive) 35%,transparent);border-radius:10px;background:transparent;color:var(--destructive);font-size:11px;font-weight:600}
+.guest-theme .status-pill.cancelled,.guest-theme .payment-status.cancelled{background:var(--muted);color:var(--muted-foreground)}
+.guest-theme .cancel-contact{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.guest-theme .cancel-contact p{font-size:11px;line-height:1.5;color:var(--muted-foreground)}
+.guest-theme .cancel-summary{margin:0;padding:12px 14px}
+.guest-theme .cancel-label{font-size:12px;font-weight:600}.guest-theme .cancel-label small{font-weight:400;color:var(--muted-foreground)}
+.guest-theme .cancel-reasons{display:flex;flex-wrap:wrap;gap:8px}
+.guest-theme .primary-button.danger-button{background:var(--destructive);color:#fff}
 .guest-theme .meta-line{display:flex;align-items:center;gap:5px;color:var(--muted-foreground);font-size:10px;margin-top:12px}
 .guest-theme .tabs{display:flex;background:var(--muted);border-radius:12px;padding:4px;margin-bottom:20px}
 .guest-theme .tabs a{flex:1;text-align:center;padding:10px;font-size:11px;font-weight:600;border-radius:9px}

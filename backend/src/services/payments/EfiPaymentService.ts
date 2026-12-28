@@ -416,4 +416,18 @@ export class EfiPaymentService {
       throw new AppError(message, 502);
     }
   }
+
+  /** Invalida uma cobrança PIX ainda não paga (PATCH /v2/cob/:txid): o QR Code deixa de aceitar pagamento. */
+  static async cancelPixCharge(txid: string): Promise<void> {
+    const cfg = await this.resolveConfig();
+    if (!cfg) throw new AppError('Gateway Efí não configurado.', 503);
+    try {
+      const efipay = new EfiPay(this.buildClientOptions(cfg));
+      await efipay.pixUpdateCharge({ txid }, { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' });
+    } catch (err: unknown) {
+      const message = humanizeEfiError(err, cfg.sandbox);
+      logger.warn('[EfiPaymentService] pixUpdateCharge', { message });
+      throw new AppError(message, 502);
+    }
+  }
 }

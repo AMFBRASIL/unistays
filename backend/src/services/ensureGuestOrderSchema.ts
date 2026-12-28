@@ -110,6 +110,10 @@ export async function ensureGuestOrderSchema(): Promise<void> {
       'app_visitor_token',
       'app_visitor_token VARCHAR(64) NULL AFTER app_meta, ADD KEY idx_guest_orders_visitor (app_visitor_token)',
     );
+    // Cancelamento: quem cancelou (guest | staff), motivo e quando
+    await addColumnIfMissing('guest_orders', 'cancelled_by', 'cancelled_by VARCHAR(20) NULL AFTER app_visitor_token');
+    await addColumnIfMissing('guest_orders', 'cancel_reason', 'cancel_reason VARCHAR(200) NULL AFTER cancelled_by');
+    await addColumnIfMissing('guest_orders', 'cancelled_at', 'cancelled_at DATETIME NULL AFTER cancel_reason');
   } catch (error) {
     console.error('[ensureGuestOrderSchema] Falha:', error);
   }

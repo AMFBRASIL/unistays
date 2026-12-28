@@ -14,6 +14,7 @@ export type WhatsAppTopic =
   | { kind: 'wifi' }
   | { kind: 'services' }
   | { kind: 'order'; id: string | number }
+  | { kind: 'cancel-order'; id: string | number }
   | { kind: 'request'; id: string | number; category?: string };
 
 export const WHATSAPP_QUICK_TOPICS: Array<{ label: string; topic: WhatsAppTopic }> = [
@@ -34,6 +35,7 @@ const subject = (topic: WhatsAppTopic): string => {
     case 'wifi': return 'Poderia me passar a rede e a senha do Wi-Fi?';
     case 'services': return 'Gostaria de informações sobre os serviços e as reservas de espaços.';
     case 'order': return `Tenho uma dúvida sobre o meu pedido #${topic.id}.`;
+    case 'cancel-order': return `Gostaria de cancelar o meu pedido #${topic.id}. Ainda é possível?`;
     case 'request': return `Gostaria de falar sobre a minha solicitação #${topic.id}${topic.category ? ` (${topic.category})` : ''}.`;
     default: return 'Gostaria de falar com a recepção.';
   }

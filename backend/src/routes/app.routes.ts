@@ -44,6 +44,7 @@ router.post('/staff/terms', appUpload, controller.staffCreateTerm);
 
 router.get('/me', controller.actor, controller.me);
 router.get('/orders', controller.actor, controller.listOrders);
+router.post('/orders/:uuid/cancel', writeLimiter, controller.actor, controller.guestCancelOrder);
 router.get('/requests', controller.actor, controller.listRequests);
 router.post('/requests', writeLimiter, controller.actor, appUpload, controller.createRequest);
 router.get('/messages', controller.actor, controller.listMessages);

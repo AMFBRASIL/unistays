@@ -55,4 +55,8 @@ export class PaymentService {
     }
     throw new AppError('Consulta de PIX indisponível: Efí não configurada.', 503);
   }
+
+  static async cancelPixCharge(txid: string): Promise<void> {
+    return EfiPaymentService.cancelPixCharge(txid);
+  }
 }

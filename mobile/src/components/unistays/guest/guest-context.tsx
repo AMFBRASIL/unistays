@@ -12,7 +12,7 @@ interface GuestState {
  customerName: string; setCustomerName: (name:string) => void; changeProduct: (id:string,delta:number) => void;
  placeOrder: (location:string,payment:string) => Promise<PlacedOrder>; completeOrder: () => void;
  request: (category:string,description:string,location:string,extras?:RequestExtras) => Promise<void>;
- repeat: (order:GuestOrder) => boolean;
+ repeat: (order:GuestOrder) => boolean; cancelOrder: (order:GuestOrder,reason:string) => Promise<void>;
 }
 const Context = createContext<GuestState | null>(null);
 function itemLine(item:CartItem){return `${item.quantity}× ${item.product.name}${item.preparation&&item.preparation!=='Padrão'?` (${item.preparation})`:''}${item.notes?` — ${item.notes}`:''}`;}
@@ -56,13 +56,17 @@ export function GuestProvider({children}:{children:ReactNode}) {
  };
  const completeOrder=()=>{setCart([]);void refresh(['app','orders'],['menu']);};
  const repeat=(order:GuestOrder)=>{if(order.owner!==owner||(order.propertyId&&order.propertyId!==propertyId))return false;const items=repeatOrderItems(order.items,menu);if(!items.length)return false;setCart(items);if(!customerName)setCustomerName(order.guest);return true};
+ const cancelOrder=async(order:GuestOrder,reason:string)=>{
+  if(!order.uuid)throw new Error('Pedido não identificado. Atualize a página e tente novamente.');
+  try{await appApi.cancelMyOrder(order.uuid,reason);}finally{await refresh(['app','orders'],['menu']);}
+ };
  const request=async(category:string,description:string,location:string,extras:RequestExtras={})=>{
   const form=new FormData();form.append('category',category);form.append('description',description);form.append('location',location);
   if(propertyId)form.append('propertyId',String(propertyId));if(extras.serviceId)form.append('serviceId',String(extras.serviceId));if(extras.quantity)form.append('quantity',String(extras.quantity));if(extras.preferredTime)form.append('preferredTime',extras.preferredTime);
   if(customerName)form.append('requesterName',customerName);if(extras.photo)form.append('photo',extras.photo);
   await appApi.createRequest(form);await refresh(['app','requests']);
  };
- const value:GuestState={cart,orders,requests,menu,categories,menuLoading:menuQuery.isLoading,menuError:menuQuery.error instanceof Error?menuQuery.error.message:'',pixAvailable:menuQuery.data?.pixAvailable!==false,customerName,setCustomerName,changeProduct,add,update,clearCart,placeOrder,completeOrder,request,repeat};
+ const value:GuestState={cart,orders,requests,menu,categories,menuLoading:menuQuery.isLoading,menuError:menuQuery.error instanceof Error?menuQuery.error.message:'',pixAvailable:menuQuery.data?.pixAvailable!==false,customerName,setCustomerName,changeProduct,add,update,clearCart,placeOrder,completeOrder,request,repeat,cancelOrder};
  return <Context.Provider value={value}>{children}</Context.Provider>
 }
 export function useGuest(){const value=useContext(Context);if(!value)throw new Error('GuestProvider ausente');return value}

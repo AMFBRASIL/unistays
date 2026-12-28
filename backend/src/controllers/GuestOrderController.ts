@@ -130,6 +130,21 @@ function resolvePublicImageUrl(raw: unknown, req: Request): string | null {
   return value.startsWith('/') ? `${origin}${value}` : `${origin}/${value.replace(/^\/+/, '')}`;
 }
 
+/**
+ * Como o hóspede pode cancelar o pedido:
+ * - self: direto no app, sem estorno (PIX não pago, cartão não confirmado, conta do quarto antes do preparo)
+ * - contact: já houve pagamento ou preparo; só com a recepção
+ */
+export function guestCancelMode(order: { status: unknown; charge_type?: unknown }): 'self' | 'contact' | null {
+  const status = String(order.status);
+  const charge = String(order.charge_type || 'pix');
+  if (status === 'cancelled' || status === 'delivered') return null;
+  if (status === 'pending_payment') return 'self';
+  if (status === 'awaiting_proof' && charge === 'card') return 'self';
+  if (status === 'paid' && charge === 'room') return 'self';
+  return 'contact';
+}
+
 export class GuestOrderController {
   private schemaReady = false;
 
@@ -1097,6 +1112,82 @@ export class GuestOrderController {
     order.stock_reserved = 0;
   }
 
+  /** Cancelou um consumo da conta do quarto → o lançamento pendente sai da hospedagem. */
+  async voidRoomCharge(order: any): Promise<void> {
+    if (String(order.charge_type) !== 'room' || !order.transaction_id) return;
+    await AppDataSource.query(
+      `UPDATE transactions SET status = 'cancelled', updated_at = NOW() WHERE id = ? AND status = 'pending'`,
+      [order.transaction_id],
+    );
+  }
+
+  /** Equipe reabriu o pedido → o consumo volta para a conta do quarto. */
+  private async reopenRoomCharge(order: any): Promise<void> {
+    if (String(order.charge_type) !== 'room' || !order.transaction_id) return;
+    await AppDataSource.query(
+      `UPDATE transactions SET status = 'pending', updated_at = NOW() WHERE id = ? AND status = 'cancelled'`,
+      [order.transaction_id],
+    );
+  }
+
+  /** Cancelamento feito pelo próprio hóspede. Quem chama já conferiu que o pedido é dele. */
+  async cancelByGuest(order: any, reason: string | null): Promise<void> {
+    const status = String(order.status);
+    if (status === 'cancelled') throw new AppError('Este pedido já foi cancelado.', 409);
+    if (status === 'delivered') throw new AppError('Este pedido já foi entregue.', 409);
+    if (guestCancelMode(order) !== 'self') {
+      throw new AppError('Este pedido já foi pago ou está em preparo. Fale com a recepção para cancelar.', 409);
+    }
+
+    if (status === 'pending_payment' && order.pix_provider === 'efi' && order.pix_txid) {
+      await this.releasePixBeforeCancel(order);
+    }
+    if (String(order.charge_type) === 'room' && order.transaction_id) {
+      const tx = await AppDataSource.query(`SELECT status FROM transactions WHERE id = ? LIMIT 1`, [order.transaction_id]);
+      if (String(tx?.[0]?.status) === 'completed') {
+        throw new AppError('Este consumo já foi pago na sua conta. Fale com a recepção para cancelar.', 409);
+      }
+    }
+
+    // Condicionado ao status lido: se a equipe avançou ou o PIX caiu neste instante, não cancela.
+    const result = await AppDataSource.query(
+      `UPDATE guest_orders
+       SET status = 'cancelled', cancelled_by = 'guest', cancel_reason = ?, cancelled_at = NOW(), updated_at = NOW()
+       WHERE id = ? AND status = ?`,
+      [reason, order.id, status],
+    );
+    if (!Number(result?.affectedRows)) {
+      throw new AppError('O pedido acabou de ser atualizado. Confira o andamento antes de cancelar.', 409);
+    }
+    order.status = 'cancelled';
+    await this.restoreStockForOrder(order);
+    await this.voidRoomCharge(order);
+  }
+
+  /** Confirma com o banco que o PIX não foi pago e invalida o código. */
+  private async releasePixBeforeCancel(order: any): Promise<void> {
+    const txid = String(order.pix_txid);
+    const assertUnpaid = async () => {
+      let paid: boolean;
+      try {
+        paid = (await PaymentService.getPixChargeStatus(txid)).paid;
+      } catch {
+        throw new AppError('Não conseguimos confirmar com o banco se este PIX foi pago. Tente novamente em instantes.', 503);
+      }
+      if (paid) {
+        await this.markPaidAndFinance(order);
+        throw new AppError('Seu PIX já foi confirmado e o pedido foi liberado. Fale com a recepção para cancelar.', 409);
+      }
+    };
+    await assertUnpaid();
+    try {
+      await PaymentService.cancelPixCharge(txid);
+    } catch {
+      // A cobrança pode ter vencido ou sido paga entre a consulta e o cancelamento.
+      await assertUnpaid();
+    }
+  }
+
   /** Cliente confirmou PIX → aguarda validação visual do comprovante no bar (+ reserva estoque) */
   private async markAwaitingProof(order: any): Promise<void> {
     if (String(order.status) !== 'pending_payment') return;
@@ -1448,6 +1539,8 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
       proofUrl: row.proof_url ? String(row.proof_url) : null,
       proofAiStatus: row.proof_ai_status ? String(row.proof_ai_status) : 'none',
       proofAi,
+      cancelledBy: row.cancelled_by ? String(row.cancelled_by) : null,
+      cancelReason: row.cancel_reason ? String(row.cancel_reason) : null,
       paidAt: row.paid_at || null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -1471,6 +1564,8 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
         : `'awaiting_proof','paid','preparing','delivered','cancelled'`;
       let where = `go.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
         AND go.status IN (${statuses})`;
+      // PIX cancelado pelo hóspede antes de pagar nunca chegou à fila do bar
+      if (!isAdmin) where += ` AND NOT (go.status = 'cancelled' AND go.cancelled_by <=> 'guest' AND go.charge_type = 'pix')`;
 
       if (propertyId && !Number.isNaN(propertyId)) {
         where += ` AND go.property_id = ?`;
@@ -1555,11 +1650,12 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
         await this.markPaidAndFinance(order);
       } else if (nextStatus === 'cancelled') {
         await AppDataSource.query(
-          `UPDATE guest_orders SET status = 'cancelled', updated_at = NOW() WHERE uuid = ?`,
+          `UPDATE guest_orders SET status = 'cancelled', cancelled_by = 'staff', cancelled_at = NOW(), updated_at = NOW() WHERE uuid = ?`,
           [uuid],
         );
         order.status = 'cancelled';
         await this.restoreStockForOrder(order);
+        await this.voidRoomCharge(order);
       } else {
         await AppDataSource.query(
           `UPDATE guest_orders SET status = ?, updated_at = NOW() WHERE uuid = ?`,
@@ -1571,7 +1667,14 @@ Extraia TODOS os dados visíveis e responda APENAS um JSON válido (sem markdown
             `SELECT * FROM guest_orders WHERE uuid = ? LIMIT 1`,
             [uuid],
           );
-          if (refreshedOrder?.[0]) await this.reserveStockForOrder(refreshedOrder[0]);
+          if (refreshedOrder?.[0]) {
+            await this.reserveStockForOrder(refreshedOrder[0]);
+            await this.reopenRoomCharge(refreshedOrder[0]);
+          }
+          await AppDataSource.query(
+            `UPDATE guest_orders SET cancelled_by = NULL, cancel_reason = NULL, cancelled_at = NULL WHERE uuid = ?`,
+            [uuid],
+          );
         }
       }
 
