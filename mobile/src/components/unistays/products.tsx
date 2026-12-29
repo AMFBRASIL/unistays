@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, FileCode2, FileText, Image as ImageIcon, LoaderCircle, Minus, Package, Plus, Search, Sparkles, Tag, Trash2, Wand2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Camera, Check, ChevronLeft, FileCode2, FileText, Image as ImageIcon, LoaderCircle, Minus, Package, Plus, Search, Sparkles, Tag, Trash2, Wand2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { absoluteUrl } from '@/lib/api';
@@ -37,6 +37,39 @@ const failure = (error: unknown) => toast.error(error instanceof Error ? error.m
 
 function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   return <button type="button" className={`product-toggle ${on ? 'on' : ''}`} aria-pressed={on} aria-label={label} onClick={onClick}><i /></button>;
+}
+
+function CategoryStrip({ watch, children }: { watch: string; children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const [prev, setPrev] = useState(false);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const update = () => {
+      const chips = Array.from(el.children) as HTMLElement[];
+      const contentWidth = chips.reduce((sum, chip, index) => sum + chip.offsetWidth + (index ? 8 : 0), 0);
+      const overflow = contentWidth > el.clientWidth + 4;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+      setPrev(el.scrollLeft > 4);
+      setMore(overflow && !atEnd);
+    };
+    update();
+    const frame = requestAnimationFrame(update);
+    el.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, [watch]);
+  return <div className={`product-chip-scroll${prev ? ' has-prev' : ''}${more ? ' has-more' : ''}`}>
+    {prev && <button type="button" className="product-chip-more prev" aria-label="Voltar categorias" onClick={() => row.current?.scrollBy({ left: -168, behavior: 'smooth' })}><ChevronLeft size={18} /></button>}
+    <div className="product-chips" ref={row}>{children}</div>
+    {more && <button type="button" className="product-chip-more" aria-label="Ver mais categorias" onClick={() => row.current?.scrollBy({ left: 168, behavior: 'smooth' })}><Plus size={16} /></button>}
+  </div>;
 }
 
 function Stepper({ value, onChange, tone = 'primary' }: { value: string; onChange: (value: string) => void; tone?: 'primary' | 'in' | 'out' }) {
@@ -340,11 +373,11 @@ export function ProductsScreen() {
         <button type="button" className={`card ${statusFilter === 'out' ? 'selected' : ''}`} onClick={() => setStatusFilter(statusFilter === 'out' ? 'all' : 'out')}><small>Zerados</small><strong>{stats.out}</strong></button>
       </div>
       <label className="product-search"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar nome, SKU ou código de barras" /></label>
-      <div className="product-chips">
+      <CategoryStrip watch={`${categories.map(item => item.id).join(',')}|${statusFilter}`}>
         <button type="button" className={category === 'all' ? 'selected' : ''} onClick={() => setCategory('all')}>Todas</button>
         {categories.map(item => <button type="button" key={item.id} className={category === String(item.id) ? 'selected' : ''} onClick={() => setCategory(String(item.id))}>{item.name}</button>)}
         <button type="button" className={statusFilter === 'inactive' ? 'selected' : ''} onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}>Inativos</button>
-      </div>
+      </CategoryStrip>
       {loading ? <Loading text="Carregando produtos…" /> : error ? <ErrorState message={error} retry={() => void load()} /> : visible.length === 0 ? <Empty /> : visible.map(product => {
         const status = productStatus(product, product.propertyStock);
         const photo = productPhoto(product);
@@ -399,7 +432,7 @@ export function ProductsScreen() {
           </section>
           <section className="card product-form-card">
             <p className="product-section-label">Categoria</p>
-            {categories.length === 0 ? <p className="helper-text">Nenhuma categoria cadastrada.</p> : <div className="product-chips">{categories.map(item => <button type="button" key={item.id} className={form.category === String(item.id) ? 'selected' : ''} onClick={() => setForm(current => ({ ...current, category: String(item.id) }))}>{item.name}</button>)}</div>}
+            {categories.length === 0 ? <p className="helper-text">Nenhuma categoria cadastrada.</p> : <CategoryStrip watch={categories.map(item => item.id).join(',')}>{categories.map(item => <button type="button" key={item.id} className={form.category === String(item.id) ? 'selected' : ''} onClick={() => setForm(current => ({ ...current, category: String(item.id) }))}>{item.name}</button>)}</CategoryStrip>}
             <label className="form-label">Unidade<select value={form.unit} onChange={event => setForm(current => ({ ...current, unit: event.target.value }))}><option value="">Selecione</option>{units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}{unit.abbreviation ? ` (${unit.abbreviation})` : ''}</option>)}</select></label>
             <div className="product-price-grid">
               <label className="form-label">Custo<input value={form.costPrice} inputMode="numeric" onChange={event => setForm(current => ({ ...current, costPrice: maskBRL(event.target.value) }))} placeholder="0,00" /></label>
