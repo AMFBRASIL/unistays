@@ -30,6 +30,7 @@ import { Route as NotificacoesRouteImport } from './routes/notificacoes'
 import { Route as OperacoesRouteImport } from './routes/operacoes'
 import { Route as PedidosRouteImport } from './routes/pedidos'
 import { Route as PerfilRouteImport } from './routes/perfil'
+import { Route as ProdutosRouteImport } from './routes/produtos'
 import { Route as QrCodeRouteImport } from './routes/qr-code'
 import { Route as RelatoriosRouteImport } from './routes/relatorios'
 import { Route as ReservasRouteImport } from './routes/reservas'
@@ -156,6 +157,11 @@ const PedidosRoute = PedidosRouteImport.update({
 const PerfilRoute = PerfilRouteImport.update({
   id: '/perfil',
   path: '/perfil',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProdutosRoute = ProdutosRouteImport.update({
+  id: '/produtos',
+  path: '/produtos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QrCodeRoute = QrCodeRouteImport.update({
@@ -291,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/operacoes': typeof OperacoesRoute
   '/pedidos': typeof PedidosRoute
   '/perfil': typeof PerfilRoute
+  '/produtos': typeof ProdutosRoute
   '/qr-code': typeof QrCodeRoute
   '/relatorios': typeof RelatoriosRoute
   '/reservas': typeof ReservasRoute
@@ -336,6 +343,7 @@ export interface FileRoutesByTo {
   '/operacoes': typeof OperacoesRoute
   '/pedidos': typeof PedidosRoute
   '/perfil': typeof PerfilRoute
+  '/produtos': typeof ProdutosRoute
   '/qr-code': typeof QrCodeRoute
   '/relatorios': typeof RelatoriosRoute
   '/reservas': typeof ReservasRoute
@@ -382,6 +390,7 @@ export interface FileRoutesById {
   '/operacoes': typeof OperacoesRoute
   '/pedidos': typeof PedidosRoute
   '/perfil': typeof PerfilRoute
+  '/produtos': typeof ProdutosRoute
   '/qr-code': typeof QrCodeRoute
   '/relatorios': typeof RelatoriosRoute
   '/reservas': typeof ReservasRoute
@@ -429,6 +438,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/pedidos'
     | '/perfil'
+    | '/produtos'
     | '/qr-code'
     | '/relatorios'
     | '/reservas'
@@ -474,6 +484,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/pedidos'
     | '/perfil'
+    | '/produtos'
     | '/qr-code'
     | '/relatorios'
     | '/reservas'
@@ -519,6 +530,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/pedidos'
     | '/perfil'
+    | '/produtos'
     | '/qr-code'
     | '/relatorios'
     | '/reservas'
@@ -565,6 +577,7 @@ export interface RootRouteChildren {
   OperacoesRoute: typeof OperacoesRoute
   PedidosRoute: typeof PedidosRoute
   PerfilRoute: typeof PerfilRoute
+  ProdutosRoute: typeof ProdutosRoute
   QrCodeRoute: typeof QrCodeRoute
   RelatoriosRoute: typeof RelatoriosRoute
   ReservasRoute: typeof ReservasRoute
@@ -736,6 +749,13 @@ declare module '@tanstack/react-router' {
       path: '/perfil'
       fullPath: '/perfil'
       preLoaderRoute: typeof PerfilRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/produtos': {
+      id: '/produtos'
+      path: '/produtos'
+      fullPath: '/produtos'
+      preLoaderRoute: typeof ProdutosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/qr-code': {
@@ -917,6 +937,7 @@ const rootRouteChildren: RootRouteChildren = {
   OperacoesRoute: OperacoesRoute,
   PedidosRoute: PedidosRoute,
   PerfilRoute: PerfilRoute,
+  ProdutosRoute: ProdutosRoute,
   QrCodeRoute: QrCodeRoute,
   RelatoriosRoute: RelatoriosRoute,
   ReservasRoute: ReservasRoute,
