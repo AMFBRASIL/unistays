@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Camera, Check, ChevronLeft, FileCode2, FileText, Image as ImageIcon, LoaderCircle, Minus, Package, Plus, Search, Sparkles, Tag, Trash2, Wand2, X } from 'lucide-react';
+import { Camera, Check, ChevronLeft, ChevronRight, FileCode2, FileText, Image as ImageIcon, LoaderCircle, Minus, Package, Plus, Search, Sparkles, Tag, Trash2, Wand2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { absoluteUrl } from '@/lib/api';
@@ -68,7 +68,7 @@ function CategoryStrip({ watch, children }: { watch: string; children: ReactNode
   return <div className={`product-chip-scroll${prev ? ' has-prev' : ''}${more ? ' has-more' : ''}`}>
     {prev && <button type="button" className="product-chip-more prev" aria-label="Voltar categorias" onClick={() => row.current?.scrollBy({ left: -168, behavior: 'smooth' })}><ChevronLeft size={18} /></button>}
     <div className="product-chips" ref={row}>{children}</div>
-    {more && <button type="button" className="product-chip-more" aria-label="Ver mais categorias" onClick={() => row.current?.scrollBy({ left: 168, behavior: 'smooth' })}><Plus size={16} /></button>}
+    {more && <button type="button" className="product-chip-more" aria-label="Ver mais categorias" onClick={() => row.current?.scrollBy({ left: 168, behavior: 'smooth' })}><ChevronRight size={18} /></button>}
   </div>;
 }
 
